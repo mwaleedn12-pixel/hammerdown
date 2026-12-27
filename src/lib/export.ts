@@ -1,15 +1,19 @@
-import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import { Franchise, Player, AuctionEventLog } from "@/types/auction";
+import type { jsPDF as PdfDocument } from "jspdf";
+import type { Franchise, Player, AuctionEventLog } from "@/types/auction";
 import { formatPKR } from "./rules";
 
-export function exportAuctionToExcel(
+async function loadPdfTools(){
+  const [{default:jsPDF},{default:autoTable}]=await Promise.all([import("jspdf"),import("jspdf-autotable")]);
+  return {jsPDF,autoTable};
+}
+
+export async function exportAuctionToExcel(
   franchises: Franchise[],
   players: Player[],
   eventLogs: AuctionEventLog[],
   auctionTitle: string = "PSL 12 Mock Auction Final Report"
 ) {
+  const XLSX=await import("xlsx");
   const wb = XLSX.utils.book_new();
 
   // 1. Franchise Summary Sheet
@@ -117,11 +121,12 @@ export function exportAuctionToCSV(players: Player[], filename: string = "PSL12_
   document.body.removeChild(link);
 }
 
-export function generateAuctionPDF(
+export async function generateAuctionPDF(
   franchises: Franchise[],
   players: Player[],
   auctionTitle: string = "PSL 12 Automated Mock Auction Final Report"
 ) {
+  const {jsPDF,autoTable}=await loadPdfTools();
   const doc = new jsPDF();
 
   // Title
@@ -250,7 +255,8 @@ export function exportPlayersToCsv(players: Player[], franchises: Franchise[]) {
 /**
  * Export the currently visible player pool to an Excel workbook.
  */
-export function exportPlayersToExcel(players: Player[], franchises: Franchise[]) {
+export async function exportPlayersToExcel(players: Player[], franchises: Franchise[]) {
+  const XLSX=await import("xlsx");
   const rows = players.map((player) => {
     const franchise = franchises.find((team) => team.id === player.soldToFranchiseId);
     return {
@@ -332,6 +338,7 @@ export function exportSquadsToCsv(franchises: Franchise[], players: Player[]) {
 
 /** Export a single franchise's grouped squad and confirmed Playing XI as a PDF. */
 export async function exportFranchiseTeamSheetPDF(franchise: Franchise, players: Player[]) {
+  const {jsPDF,autoTable}=await loadPdfTools();
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const rgb = (value: string): [number, number, number] => {
     const normalized = value.replace("#", "");
@@ -407,7 +414,7 @@ export async function exportFranchiseTeamSheetPDF(franchise: Franchise, players:
       headStyles: { fillColor: primary, textColor: [255, 255, 255], fontStyle: "bold", fontSize: 8 },
       columnStyles: { 0: { cellWidth: 62 }, 1: { cellWidth: 25, halign: "right" } },
     });
-    columnY[column] = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || columnY[column] + 18;
+    columnY[column] = (doc as PdfDocument & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || columnY[column] + 18;
     columnY[column] += 6;
   }
 

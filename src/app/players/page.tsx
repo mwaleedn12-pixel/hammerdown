@@ -7,7 +7,7 @@ import { useAuction } from "@/context/AuctionContext";
 import { Player, PlayerCategory, PlayerRole } from "@/types/auction";
 import { formatPKR } from "@/lib/rules";
 import { getCricinfoUrl } from "@/lib/cricinfo";
-import { parseUploadedDocument, ExtractedPlayerRow } from "@/lib/documentParser";
+import type { ExtractedPlayerRow } from "@/lib/documentParser";
 import { PlayerDetailModal } from "@/components/PlayerDetailModal";
 import { exportPlayersToExcel } from "@/lib/export";
 import {
@@ -168,6 +168,7 @@ export default function PlayerCentrePage() {
     setImportSuccess(null);
 
     try {
+      const {parseUploadedDocument}=await import("@/lib/documentParser");
       const rows = await parseUploadedDocument(file, players);
       setExtractedRows(rows);
     } catch (err: any) {

@@ -10,6 +10,7 @@ import type { RtmChoice } from "@/types/auction";
 export function RtmModal() {
   const {
     rtmState: r,
+    serverNow=Date.now,
     settings,
     franchises,
     players,
@@ -19,7 +20,7 @@ export function RtmModal() {
     respondRtm,
   } = useAuction();
   const ref = useRef<HTMLDialogElement>(null);
-  const [now, tick] = useState(Date.now);
+  const [now, tick] = useState(serverNow);
   const [error, report] = useState("");
   const [sending, send] = useState(false);
   const [price, edit] = useState("");
@@ -39,13 +40,13 @@ export function RtmModal() {
     if (!eligible) return;
     report("");
     edit("");
-    tick(Date.now());
+    tick(serverNow());
     const interval = setInterval(() => {
-      tick(Date.now());
-      if (Date.now() >= (r?.expiresAt ?? 0)) clearInterval(interval);
+      tick(serverNow());
+      if (serverNow() >= (r?.expiresAt ?? 0)) clearInterval(interval);
     }, 250);
     return () => clearInterval(interval);
-  }, [eligible, r?.expiresAt, r?.stage]);
+  }, [eligible, r?.expiresAt, r?.stage, serverNow]);
   if (!r || !visible) return null;
   const old = franchises.find((f) => f.id === r.originalFranchiseId);
   const player = players.find((p) => p.id === r.playerId);

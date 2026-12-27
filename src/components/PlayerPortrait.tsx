@@ -15,10 +15,13 @@ export function portraitUrl(player: Player) {
 
 // An illustrated cricket kit, never another player's face. One component handles
 // both missing assets and broken image URLs across compact and full-size cards.
-export function PlayerPortrait({player:p,className="",alt=""}:{player:Player;className?:string;alt?:string}){
+export function PlayerPortrait({player:p,className="",alt="",small=false}:{player:Player;className?:string;alt?:string;small?:boolean}){
   const [failed,fail]=useState("");
   const uid="kit"+useId().replace(/:/g,"");
-  const src=portraitUrl(p);
+  const original=portraitUrl(p);
+  const thumb=small && /^\/(psl12|psl-additions|ipl\/retained)\/[\w.-]+\.(png|webp)$/i.test(original)
+    ? "/thumbnails"+original+".webp" : "";
+  const src=thumb && failed!==thumb && failed!==original ? thumb : original;
   if(src && failed!==src) return <img className={className} src={src} alt={alt}
     loading="lazy" decoding="async" onError={()=>fail(src)}/>;
   const initials=p.name.replace(/\s*\(.+\)$/,"").trim().split(/\s+/).filter((_,i,a)=>!i||i===a.length-1).map(n=>n[0]).join("").toUpperCase();

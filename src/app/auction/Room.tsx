@@ -35,6 +35,7 @@ import { visibleInAuction } from "@/lib/platform";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PauseRequests, OwnerAlert } from "@/components/PauseRequests";
 import { TabRefresh } from "@/components/TabRefresh";
+import { LiveCountdown } from "@/components/LiveCountdown";
 import { useAuction } from "@/context/AuctionContext";
 import { getNextMinimumIncrement, validateBid } from "@/lib/rules";
 import { AudioToggle } from "@/components/AudioToggle";
@@ -742,14 +743,15 @@ function Faces({ players, max = 4 }: { players: Player[]; max?: number }) {
 }
 
 function DecisionClock({ deadline }: { deadline?: number }) {
-  const [now,setNow]=useState(Date.now);
+  const {serverNow=Date.now}=useAuction();
+  const [now,setNow]=useState(serverNow);
   useEffect(()=>{
     const interval=setInterval(()=>{
-      setNow(Date.now());
-      if(Date.now()>=(deadline??0))clearInterval(interval);
+      setNow(serverNow());
+      if(serverNow()>=(deadline??0))clearInterval(interval);
     },250);
     return ()=>clearInterval(interval);
-  },[deadline]);
+  },[deadline,serverNow]);
   const remaining=Math.ceil(((deadline??0)-now)/1000);
   return <b>{remaining>0 ? remaining+"s" : "…"}</b>;
 }
@@ -852,8 +854,8 @@ export function Room({
   const unsoldCount=useMemo(()=>players.filter(x=>x.status==="unsold").length,[players]);
   const bidSeconds=settings.defaultTimerSeconds || 30;
   const leader = franchises.find((t) => t.id === bid?.franchiseId);
-  const call=live && bid && bid.playerId===p?.id && app.isTimerRunning && !app.rtmState?.active
-    ? closingCall(timer,bidSeconds) : "";
+  const call=(remaining:number)=> live && bid && bid.playerId===p?.id && app.isTimerRunning && !app.rtmState?.active
+    ? closingCall(remaining,bidSeconds) : "";
   const next = bid
     ? bid.amount + getNextMinimumIncrement(bid.amount, settings.basePrices)
     : p?.basePrice || 0;
@@ -945,6 +947,7 @@ export function Room({
     timer <= 0 ||
     !!app.rtmState ||
     leader === mine ||
+    app.connectionQuality==="offline" ||
     app.bidPending ||
     myStatus === "out";
   const blockedReason = opened && mine && leader !== mine && myStatus !== "out"
@@ -955,7 +958,7 @@ export function Room({
   const needsSetup =
     !players.some((x) => x.status === "upcoming") ||
     app.tradeOffers.some((t) => t.status === "pending");
-  const connection = app.roomIssue
+  const connection = app.connectionQuality==="offline" ? "Offline" : app.connectionQuality==="slow" ? "Slow network" : app.roomIssue
     ? "Sync error"
     : app.isCloudConnected
       ? "Connected"
@@ -985,7 +988,7 @@ export function Room({
             </span>
             <span
               className="hd-connection"
-              data-online={app.isCloudConnected && !app.roomIssue}
+              data-online={app.isCloudConnected && !app.roomIssue && app.connectionQuality!=="slow"} data-quality={app.connectionQuality}
             >
               {connection}
             </span>
@@ -1175,7 +1178,7 @@ export function Room({
               </div>
               <div className="duel">
                 <div className="hd-lot" style={playerColors(p)}>
-                  <Photo p={p} />
+                  <Photo p={p} full/>
                   <div>
                     <h1>{p.name}</h1>
                     {wish && <span className="hd-wish-live"><Heart fill="currentColor" size={16}/>
@@ -1193,7 +1196,7 @@ export function Room({
                     <small>BASE PRICE</small> <b>{money(p.basePrice)}</b>
                   </div>
                 </div>
-                <div
+                <LiveCountdown app={app}>{timer=><div
                   className="bid-panel"
                   data-urgent={live && app.isTimerRunning && timer<=5 && timer>0}
                   style={leader ? colors(leader) : undefined}
@@ -1217,17 +1220,17 @@ export function Room({
                   </div>
                   <b>{leader?.name || "Awaiting a bid"}</b>
                   {leader && leader === mine && <span>Your team leads</span>}
-                </div>
+                </div>}</LiveCountdown>
               </div>
               {!app.rtmState?.active && <div
                 className="hd-time"
-                data-urgent={live && app.isTimerRunning && timer<=5 && timer>0}
                 style={leader ? colors(leader) : undefined}
               >
-                <div className="ad-wrap">
-                  <strong className="ad-grow" role="status" data-call={call || undefined}>
+                <LiveCountdown app={app}>{timer=><>
+                <div className="ad-wrap" data-urgent={live && app.isTimerRunning && timer<=5 && timer>0}>
+                  <strong className="ad-grow" role="status" data-call={call(timer) || undefined}>
                     {app.isTimerRunning
-                      ? call || "BIDDING TIME"
+                      ? call(timer) || "BIDDING TIME"
                       : paused
                         ? "PAUSED"
                         : "AWAITING AUCTIONEER"}
@@ -1235,6 +1238,7 @@ export function Room({
                   <b>{timer} s</b>
                 </div>
                 <progress value={timer} max={bidSeconds} />
+                </>}</LiveCountdown>
                 {blockedReason && <div className="hd-bid-warning" role="status">{blockedReason}</div>}
                 {mine && !blockedReason && myStatus !== "out" && (
                   <div>
@@ -1275,7 +1279,7 @@ export function Room({
                 <div className="ad-wrap">
                   <button
                     className="ad-btn ad-go ad-grow"
-                    disabled={bidDisabled || !!blockedReason}
+                    aria-busy={app.bidPending} disabled={bidDisabled || !!blockedReason}
                     onClick={async () => {
                       try {
                         const r = await app.placeBid(mine.id, next);
@@ -1285,7 +1289,7 @@ export function Room({
                       }
                     }}
                   >
-                    {app.bidPending
+                    {app.connectionQuality==="offline" ? "Offline · Waiting to reconnect" : app.bidPending
                       ? "Confirming…"
                       : myStatus === "out"
                         ? "Out"

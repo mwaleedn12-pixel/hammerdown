@@ -1,8 +1,8 @@
 /* Hammerdown: ink, sea glass and the orange seam of a cricket ball. */
 body .hd[data-theme], body .hd.ad {
-  --sea:#67f4dc; --seam:#ffa279; --paper:#15344a; --deep:#0c2235;
-  --base:#06141e; --ink:#f3fcfc; --title:var(--ink); --stroke:#a4e8e42e;
-  --dim:#b0cbd2; --muted:var(--dim); --line:var(--stroke); --rule:var(--stroke);
+  --sea:#76ffe5; --seam:#ffb183; --paper:#204960; --deep:#103049;
+  --base:#0a1f30; --ink:#f7ffff; --title:var(--ink); --stroke:#a4e8e447;
+  --dim:#c4dfe8; --muted:var(--dim); --line:var(--stroke); --rule:var(--stroke);
   --link:var(--sea); --lime:var(--sea); --coral:var(--seam); --ice:var(--sea);
   --edge:#87e5db5c; --light:#a1efed09; --soft:#a1efed14; --wash:#4ddbbb17;
   --surface:var(--deep); --surface2:var(--paper); --button-ink:#082329;
@@ -213,4 +213,27 @@ body .hd.ad .ad-auction.ad-green:hover {border-color:var(--sea);box-shadow:0 8px
   body .hd.ad .hd-statuses>span {padding:6px 8px;font-size:11px}
   body .hd.ad .hd-tools button.ad-btn {width:40px;height:40px}
   body .hd.ad .hd-tools a.ad-btn {height:40px;padding-inline:11px}
+}
+
+/* Keep the room title and dashboard link together on narrow screens. */
+@media (max-width: 1250px) {
+  body .hd.ad.stadium .hd-scorebar {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+    column-gap:8px; row-gap:10px; padding-block:10px;
+  }
+  body .hd.ad.stadium .hd-scorebar .hd-room-row {display:contents}
+  body .hd.ad.stadium .hd-scorebar .hd-room-home {grid-column:2;grid-row:1;margin:0}
+  body .hd.ad.stadium .hd-scorebar .hd-room-name {grid-column:1;grid-row:1;min-width:0;gap:10px;overflow-wrap:anywhere}
+  body .hd.ad.stadium .hd-scorebar :is(.hd-tools,.hd-statuses,.hd-room-actions,.hd-setup) {grid-column:1/-1;margin:0;min-width:0}
+  body .hd.ad.stadium .hd-scorebar .hd-statuses {order:initial}
+  body .hd.ad.stadium .hd-scorebar .hd-tools {gap:9px;flex-wrap:wrap}
+  body .hd.ad.stadium .hd-scorebar .hd-tools button.ad-btn {min-height:42px;min-width:42px}
+}
+@media (max-width:640px) {
+  body .hd.ad.stadium .hd-scorebar .hd-statuses {gap:5px}
+  body .hd.ad.stadium .hd-scorebar .hd-statuses>span {padding:4px 6px}
+  body .hd.ad.stadium .hd-scorebar .hd-room-home {padding:8px 10px;min-height:42px}
+  body .hd.ad.stadium .hd-scorebar .hd-room-name img {width:46px;height:36px}
+  body .hd.ad.stadium .hd-scorebar .hd-room-name small {letter-spacing:.08em}
+  body .hd.ad.stadium .hd-scorebar .hd-tools {justify-content:space-between}
 }

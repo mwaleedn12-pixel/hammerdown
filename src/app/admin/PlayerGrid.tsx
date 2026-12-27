@@ -1,3 +1,4 @@
+import { CatalogueRows } from "@/components/CatalogueRows";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { Download, Search, SlidersHorizontal, Star, Users, X } from "lucide-react";
 import type { Player, WatchlistItem } from "@/types/auction";
@@ -141,7 +142,8 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
             aria-label="Search name or country"
             placeholder="Search name or country"
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {search(e.target.value);more(36)}}
+            onKeyDown={e=>{if(e.key==="Escape" && query){e.stopPropagation();search("");more(36)}}}
           />
         </label>
         <select
@@ -250,8 +252,7 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
         </div>
       )}
       {!visible.length && <p className="ad-empty">No players match these filters.</p>}
-      <div className="hd-catalogue-grid">
-        {visible.slice(0,limit).map((p) => {
+      <CatalogueRows items={visible} limit={limit} className="hd-catalogue-grid" render={p => {
           const plan=plans?.get(p.id);
           return (
           <article key={p.id} className="hd-sweep hd-player-card" style={playerColors(p)}>
@@ -286,8 +287,7 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
             </aside>
             {action?.(p)}
           </article>
-        )})}
-      </div>
+        )}}/>
       {visible.length>limit && <button className="ad-btn" onClick={()=>more(n=>n+36)}>Show more players · {visible.length-limit} remaining</button>}
     </>
   );

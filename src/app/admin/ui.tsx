@@ -14,8 +14,8 @@ export function Crest({team}:{team:Franchise}) {
 export function Stack({items}:{items:Franchise[]}) {
   return <span className="ad-stack">{items.map(team=><Crest key={team.id} team={team}/>)}</span>;
 }
-export function Photo({p}:{p:Player}) {
-  return <span className="ad-face"><PlayerPortrait player={p}/><CountryFlag player={p}/></span>;
+export function Photo({p,full=false}:{p:Player;full?:boolean}) {
+  return <span className="ad-face"><PlayerPortrait player={p} small={!full}/><CountryFlag player={p}/></span>;
 }
 export function Badge({children}:{children:ReactNode}) {
   return <span className="ad-badge">{children}</span>;

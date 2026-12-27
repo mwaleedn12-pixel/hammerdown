@@ -1133,6 +1133,54 @@
 
 .hp-nav {margin-top:20px; width:fit-content; max-width:100%; flex-wrap:wrap}
 .hp-nav button {padding-inline:22px}
+.hd.ad .hd-platform[data-catalogue=true] .hp-banner {padding:14px 18px;gap:12px;border-radius:16px}
+.hd.ad .hd-platform[data-catalogue=true] .hp-banner :is(p,.ad-badge) {display:none}
+.hd.ad .hd-platform[data-catalogue=true] .hp-banner h1 {margin:0;font-size:24px}
+.hd.ad .hd-platform[data-catalogue=true] .hp-icon {width:40px;height:40px}
+.hd.ad .hd-platform[data-catalogue=true] .hp-leagues {margin-top:10px}
+.hd.ad .hd-platform[data-catalogue=true] .hp-nav {margin-top:12px}
+.hd.ad .hd-platform .hp-search select {text-overflow:ellipsis}
+@media(max-width:520px) {
+  .hd.ad .hd-platform[data-catalogue=true] .hp-banner {padding:10px}
+  .hd.ad .hd-platform[data-catalogue=true] .hp-icon {display:none}
+  .hd.ad .hd-platform[data-catalogue=true] .hp-banner h1 {font-size:20px}
+  .hd.ad .hd-platform .hp-search select {flex-basis:42%}
+  .hd.ad .hd-platform .hp-search > button {min-height:35px}
+}
+.hd-platform .hp-leagues {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px;
+}
+.hd.ad .hp-leagues .ad-btn {
+  --league:#42e2b5;display:flex;align-items:center;justify-content:flex-start;
+  text-align:left;white-space:normal;gap:14px;padding:16px 18px;
+  background:linear-gradient(110deg,color-mix(in srgb,var(--league) 14%,transparent),transparent),var(--surface);
+  border:1px solid color-mix(in srgb,var(--league) 36%,transparent);
+  border-radius:16px;transition:transform .2s,border-color .2s,box-shadow .2s;
+}
+.hd.ad .hp-leagues [data-league=ipl] {--league:#82afff}
+.hd.ad .hp-leagues .ad-btn:is([aria-pressed=true],:hover,:focus-visible) {
+  border-color:var(--league);box-shadow:inset 4px 0 var(--league),0 6px 24px #03172921;
+}
+.hd.ad[data-motion=on] .hp-leagues .ad-btn:hover {transform:translateY(-2px)}
+.hp-leagues img {width:70px;height:52px;border-radius:10px;object-fit:contain;background:#fff;padding:4px}
+.hp-leagues [data-league=ipl] img {background:#12316e}
+.hp-leagues strong {font-size:18px;color:var(--ink)}
+.hp-leagues small {display:block;font-size:13px;color:var(--dim);margin-top:5px}
+.hd.ad .hp-search {margin:14px 0 10px;gap:10px}
+.hd.ad .hp-search label {min-width:0;flex:1 1 240px}
+.hd.ad .hp-search input {min-width:0;flex:1}
+.hd.ad .hp-search select {width:auto;flex:0 1 auto;max-width:100%}
+.hd.ad .hp-scope {flex-wrap:wrap;max-width:100%}
+@media(max-width:680px) {
+  .hd-platform .hp-leagues{gap:8px}
+  .hd.ad .hp-leagues .ad-btn {padding:12px;display:grid;gap:8px;min-width:0}
+  .hp-leagues strong {font-size:15px}
+  .hp-leagues small {font-size:12px;line-height:1.5}
+  .hp-leagues img {width:54px;height:38px}
+  .hd.ad .hp-search select {flex:1 1 135px;min-width:0}
+  .hd.ad .hp-search label {flex-basis:100%}
+  .hd.ad .hp-scope button {padding-inline:9px;min-width:0}
+}
 .hp-metrics,.hp-reviews {display:grid;gap:16px;margin-bottom:18px}
 .hp-metrics {grid-template-columns:repeat(4,minmax(0,1fr))}
 .hp-reviews {grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}

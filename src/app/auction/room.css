@@ -536,3 +536,19 @@
 }
 
 .stadium .rtm-offer .rtm-portrait, .rtm-sheet .rtm-portrait {width:58px;height:58px;flex:none;border-radius:16px;object-fit:cover}
+
+.stadium .room-links { display:contents }
+@media (max-width:720px) {
+  body .hd.ad.stadium .ad-main > .room-bar {
+    gap:8px; padding:10px 12px; margin-bottom:14px;
+  }
+  .stadium .room-bar .hd-brand { width:auto; margin-right:auto }
+  .stadium .room-bar .ad-account { margin-left:0 }
+  .stadium .room-bar .room-links {
+    display:flex; order:1; flex:1 0 100%; align-items:center; gap:6px;
+    border-top:1px solid var(--stroke); padding-top:8px; flex-wrap:wrap;
+  }
+  .stadium .room-links .ad-grow { display:none }
+  .stadium .room-links .ad-btn { margin-left:auto; order:1; min-height:38px; padding:7px 10px }
+  body .hd.ad .room-links .hd-indicator { gap:6px; padding:6px 8px }
+}

@@ -14,7 +14,8 @@ import {
 import { playerColors } from "@/components/PlayerIdentity";
 import { PlayerGrid } from "./PlayerGrid";
 import { HistoryPanel, HistoryDialog } from "./History";
-import { iplPlayers, isIPL, currency } from "@/data/ipl";
+import { INITIAL_PLAYERS } from "@/data/initialPlayers";
+import { iplRetained, iplPlayers, isIPL, currency } from "@/data/ipl";
 import {leagueMoney} from "./model";
 import { baseline, catalogueGroups, visibleInAuction } from "@/lib/platform";
 
@@ -44,10 +45,41 @@ const styles = [
   "Left-arm wrist spin",
 ];
 const shots = "image/jpeg,image/png,image/webp";
+const starterIds = new Set(INITIAL_PLAYERS.map(p => p.id));
+const retainedIds = new Set(iplRetained.map(p => p.id));
+export function catalogueOptions(ipl: boolean, visible = ipl ? iplPlayers : pslCatalogue) {
+  return ipl ? [
+    {id:"ipl", label:"IPL Full", players:visible},
+    {id:"retained", label:"IPL Retained", players:visible.filter(p=>retainedIds.has(p.id))},
+  ] : [
+    {id:"small", label:"PSL Small", players:visible.filter(p => starterIds.has(p.id))},
+    {id:"large", label:"PSL Large", players:visible},
+  ];
+}
+
+function CataloguePicker() {
+  const {room, catalogue:psl, iplCatalogue} = useDesk();
+  const ipl = isIPL(room.settings);
+  const catalogue = ipl ? iplCatalogue : psl;
+  const options = useMemo(() => catalogueOptions(ipl, catalogue), [ipl, catalogue]);
+  const [index, choose] = useState(0);
+  const selected = options[index];
+  return <>
+    <div className="ad-wrap" role="group" aria-label="Player catalogues">
+      {options.map((opt, i) => <button key={opt.id} aria-pressed={index===i}
+        className={"ad-btn"+(index===i?" ad-go":"")} onClick={()=>choose(i)}>
+        {opt.label} ({opt.players.length})
+      </button>)}
+    </div>
+    <p>Only new players are listed. Your current pool and prices stay intact.</p>
+    <Browser key={selected.id} catalogue={selected.players}/>
+  </>;
+}
+
 function CatalogueTitle() {
-  const ipl = isIPL(useDesk().room.settings);
-  const custom=useDesk().catalogue;
-  const catalogue=ipl?iplPlayers:custom || pslCatalogue;
+  const desk=useDesk();
+  const ipl=isIPL(desk.room.settings);
+  const catalogue=ipl ? desk.iplCatalogue ?? iplPlayers : desk.catalogue ?? pslCatalogue;
   return (
     <span className="ad-line">
       <span className="ad-stack">
@@ -59,8 +91,7 @@ function CatalogueTitle() {
       <span>
         <strong>{ipl?"TATA IPL 2027":"HBL PSL 12"}</strong>
         <small>
-          {catalogue.length} players ·{" "}
-          {catalogue.filter((p) => p.photoUrl).length} photos
+          {catalogueOptions(ipl, catalogue).map(o => o.label+" ("+o.players.length+")").join(" / ")}
         </small>
       </span>
     </span>
@@ -87,22 +118,25 @@ function entry(p: Player, money: (n:number)=>string) {
     </>
   );
 }
-function Browser() {
+function Browser({catalogue}: {catalogue:Player[]}) {
   const {
     room: { players, settings },
     save,
     locked,
   } = useDesk();
-  const ipl = isIPL(settings);
-  const custom=useDesk().catalogue;
-  const catalogue=ipl?iplPlayers:custom || pslCatalogue;
   const pool = useMemo(()=>{
     const existing = new Set(players.map(identity));
-    return catalogue.filter((p) => !existing.has(identity(p)));
+    const ids = new Set(players.map(p => p.id));
+    return catalogue.filter((p) => !ids.has(p.id) && !existing.has(identity(p)));
   },[players,catalogue]);
   const [query, search] = useState("");
   const [role, filter] = useState<PlayerRole | "All">("All");
   const [limit,more]=useState(36);
+  const counts = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const p of pool) result.set(p.primaryRole, (result.get(p.primaryRole) ?? 0) + 1);
+    return result;
+  }, [pool]);
   const [marked, tick] = useState(
     () =>
       new Set(pool.map((p) => p.id)),
@@ -119,7 +153,6 @@ function Browser() {
   };
   const add = () => {
     const tiers = limits(settings).tiers;
-    const existingIds=new Set(players.map(row=>row.id));
     const rows = pool
       .filter((p) => marked.has(p.id))
       .map((p) => {
@@ -132,9 +165,6 @@ function Browser() {
         );
         return {
           ...p,
-          id: existingIds.has(p.id)
-            ? crypto.randomUUID()
-            : p.id,
           basePrice,
           currentPrice: basePrice,
         };
@@ -155,7 +185,7 @@ function Browser() {
           className="ad-btn"
           onClick={() => tick(new Set(pool.map((p) => p.id)))}
         >
-          {ipl?"IPL · "+iplPlayers.length:"PSL · "+catalogue.length}
+          Select all ({pool.length})
         </button>
         <button className="ad-btn" onClick={() => select(filtered, true)}>
           ✓ Tick all
@@ -175,7 +205,7 @@ function Browser() {
             <Badge>
               {r === "All"
                 ? pool.length
-                : pool.filter((p) => p.primaryRole === r).length}
+                : counts.get(r) ?? 0}
             </Badge>
           </button>
         ))}
@@ -349,7 +379,9 @@ function PlayerForm({ player }: { player?: Player }) {
       return notice("Enter the player’s name, country and base price.");
     const p: Player = {
       age: 0,
-      category:
+      id: crypto.randomUUID(),
+      ...player,
+      category: isIPL(settings) ? (uncapped ? "Emerging" : "Gold") :
         price >= 42e6
           ? "Platinum"
           : price >= 22e6
@@ -357,8 +389,6 @@ function PlayerForm({ player }: { player?: Player }) {
             : price >= 11e6
               ? "Gold"
               : "Silver",
-      id: crypto.randomUUID(),
-      ...player,
       name: name.trim(),
       primaryRole: role,
       nationality: country.trim(),
@@ -558,7 +588,7 @@ function Import({ photos = false }: { photos?: boolean }) {
         [
           "Sample Player",
           "Batter",
-          "Pakistan",
+          isIPL(settings)?"India":"Pakistan",
           tiers[0].price,
           "No",
           "Right",
@@ -590,12 +620,20 @@ function Import({ photos = false }: { photos?: boolean }) {
     try {
       const next: Player[] = [];
       if (photos) {
+        const matches = new Map<string, Player | null>();
+        for (const p of players) {
+          for (const key of [p.name.toLowerCase(), p.id.toLowerCase()]) {
+            matches.set(key, matches.has(key) && matches.get(key)!==p ? null : p);
+          }
+        }
+        const seen = new Set<string>();
         for (const file of Array.from(files)) {
           const key = file.name.replace(/\.[^.]+$/, "").toLowerCase();
-          const matches = players.filter(p=>[p.name.toLowerCase(),p.id.toLowerCase()].includes(key));
-          const p = matches.length===1 ? matches[0] : undefined;
-          if (p && (!canFillPhoto || canFillPhoto(p)) && !next.some(row=>row.id===p.id))
+          const p = matches.get(key);
+          if (p && (!canFillPhoto || canFillPhoto(p)) && !seen.has(p.id)) {
             next.push({ ...p, photoUrl: await readPhoto(file) });
+            seen.add(p.id);
+          }
         }
         if (!next.length)
           throw Error(canFillPhoto?"No missing photos matched. Use a new player’s unique ID as the filename.":"Use a unique player name or ID as each filename.");
@@ -603,7 +641,7 @@ function Import({ photos = false }: { photos?: boolean }) {
         if (!/\.(csv|xlsx)$/i.test(files[0].name))
           throw Error("Choose an Excel (.xlsx) or CSV file.");
         const { parseUploadedDocument } = await import("@/lib/documentParser");
-        const parsed = await parseUploadedDocument(files[0], players);
+        const parsed = await parseUploadedDocument(files[0], players, isIPL(settings) ? "India" : "Pakistan");
         if (!parsed.length || parsed.length > 2000)
           throw Error("Choose a file with 1–2,000 players.");
         const names = new Set<string>();
@@ -628,7 +666,7 @@ function Import({ photos = false }: { photos?: boolean }) {
             nationality: p.nationality,
             category: p.category,
             primaryRole: p.role,
-            isOverseas: isIPL(settings)?!/^ind(ia)?$/i.test(p.nationality):p.isOverseas,
+            isOverseas: p.isOverseas,
             isUncapped: p.isUncapped,
             age: p.age,
             battingStyle: p.battingStyle,
@@ -711,13 +749,14 @@ function Import({ photos = false }: { photos?: boolean }) {
       <Actions
         label={photos ? "Save photos" : "Import players"}
         disabled={busy || !rows.length}
-        onSave={() =>
+        onSave={() => {
+          const replacements = new Map(rows.map(p=>[p.id,p]));
           save({
             players: photos
-              ? players.map((p) => rows.find((r) => r.id === p.id) || p)
+              ? players.map((p) => replacements.get(p.id) ?? p)
               : [...players, ...rows],
-          })
-        }
+          });
+        }}
       />
     </ModalBox>
   );
@@ -745,12 +784,7 @@ export function PoolDialog({ popup }: { popup: Popup }) {
   if (popup.kind === "catalogue")
     return (
       <ModalBox wide title="Add from a player catalogue">
-        <CatalogueTitle />
-        <p>
-          Existing players keep their prices. New players use the nearest base
-          price from Rules.
-        </p>
-        <Browser />
+        <CataloguePicker />
       </ModalBox>
     );
   if (popup.kind === "import" || popup.kind === "photos")

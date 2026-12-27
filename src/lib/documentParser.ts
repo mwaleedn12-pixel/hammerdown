@@ -62,7 +62,8 @@ export function normalizeRole(raw: string | undefined): PlayerRole {
 // Parse uploaded file (CSV, XLSX, XLS, TXT, JSON, etc.)
 export async function parseUploadedDocument(
   file: File,
-  existingPlayers: Player[]
+  existingPlayers: Player[],
+  localCountry: "India" | "Pakistan" = "Pakistan"
 ): Promise<ExtractedPlayerRow[]> {
   const fileExt = file.name.split(".").pop()?.toLowerCase();
 
@@ -96,7 +97,7 @@ export async function parseUploadedDocument(
         Name: parts[0]?.trim() || "",
         Category: parts[1]?.trim() || "Gold",
         Role: parts[2]?.trim() || "Batter",
-        Nationality: parts[3]?.trim() || "Pakistan",
+        Nationality: parts[3]?.trim() || localCountry,
         Price: parts[4]?.trim() || "1 Cr",
       };
     });
@@ -115,7 +116,7 @@ export async function parseUploadedDocument(
     const name = findField(/name|player/i) || `Player ${index + 1}`;
     const rawCat = findField(/cat|category|tier/i);
     const rawRole = findField(/role|type|position/i);
-    const rawNat = findField(/nation|country/i) || "Pakistan";
+    const rawNat = findField(/nation|country/i) || localCountry;
     const rawPrice = findField(/price|base|value/i);
     const rawAge = parseInt(findField(/age/i), 10) || 26;
     const rawBat = findField(/bat/i) || "Right-hand bat";
@@ -123,7 +124,7 @@ export async function parseUploadedDocument(
 
     const category = normalizeCategory(rawCat);
     const role = normalizeRole(rawRole);
-    const isOverseas = rawNat.toLowerCase() !== "pakistan" && rawNat.toLowerCase() !== "pak";
+    const isOverseas = !(localCountry==="India" ? /^ind(ia)?$/i : /^pak(istan)?$/i).test(rawNat);
     const basePrice = parsePriceToNumber(rawPrice);
 
     const isDuplicate = existingNames.has(name.toLowerCase());
@@ -136,7 +137,7 @@ export async function parseUploadedDocument(
       name,
       role,
       category,
-      nationality: rawNat || "Pakistan",
+      nationality: rawNat,
       isOverseas,
       isUncapped: /^(yes|true|1)$/i.test(findField(/uncapped/i)),
       basePrice,

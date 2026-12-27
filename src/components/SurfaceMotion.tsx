@@ -1,8 +1,10 @@
 "use client";
 import { useEffect, useRef } from "react";
+const surfaceSelector="article,.ad-btn,.ad-auction,.ad-team,.ad-player,.ad-tabs button,.ad-menu a,.ad-menu button,.ad-amount,.ad-step,.ad-preset,.ad-banner,.ad-dialog,.hd-cta,.hd-email,.hd-card,.ad-switch button,.ad-rule,.ad-task,.ad-row,.ad-inset,.ad-history,.ad-choices button,.ad-empty,.pitch-center,.hd-catalogue-filters button,.hd-owner-bar,.ad-pick,.room-filters button,.ad-sign,.ad-field,.hd-field>div,.hd-secret,.hd-plate,.hd-crests button,.hd-standing,.hd-reviews article";
 export function SurfaceMotion() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    if (window.matchMedia?.("(hover: none), (prefers-reduced-motion: reduce)").matches) return;
     const light = ref.current!,
       root = light.closest<HTMLElement>(".hd")!;
     let frame = 0,
@@ -23,17 +25,16 @@ export function SurfaceMotion() {
       frame = requestAnimationFrame(() => {
         const x = e.clientX,
           y = e.clientY;
+        const next=target.closest<HTMLElement>(surfaceSelector);
+        const bounds=next?.getBoundingClientRect();
         light.hidden = false;
         light.style.transform = "translate3d(" + x + "px," + y + "px,0)";
-        const next = target.closest<HTMLElement>(
-          "article,.ad-btn,.ad-auction,.ad-team,.ad-player,.ad-tabs button,.ad-menu a,.ad-menu button,.ad-amount,.ad-step,.ad-preset,.ad-banner,.ad-dialog,.hd-cta,.hd-email,.hd-card,.ad-switch button,.ad-rule,.ad-task,.ad-row,.ad-inset,.ad-history,.ad-choices button,.ad-empty,.pitch-center,.hd-catalogue-filters button,.hd-owner-bar,.ad-pick,.room-filters button,.ad-sign,.ad-field,.hd-field>div,.hd-secret,.hd-plate,.hd-crests button,.hd-standing,.hd-reviews article",
-        );
         if (block !== next) {
           block?.removeAttribute("data-lit");
           block = next;
         }
-        if (!block) return;
-        const r = block.getBoundingClientRect();
+        if (!block || !bounds) return;
+        const r = bounds;
         block.style.setProperty("--px", x - r.left + "px");
         block.style.setProperty("--py", y - r.top + "px");
         block.dataset.lit = "";

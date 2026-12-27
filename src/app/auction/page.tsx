@@ -1,5 +1,6 @@
 "use client";
 
+import { LiveCountdown } from "@/components/LiveCountdown";
 import { playerColors } from "@/components/PlayerIdentity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { visibleInAuction } from "@/lib/platform";
@@ -36,14 +37,14 @@ import {
   type Popup,
 } from "../admin/model";
 import { Badge, Crest, PanelTitle, Photo } from "../admin/ui";
-import { DownloadMenu, Rosters, RosterDialog, Trades } from "../admin/Rosters";
 import { Rules, RulesDialog } from "../admin/Rules";
+import { Standings } from "./Standings";
+import { DownloadMenu, Rosters, RosterDialog, Trades } from "../admin/Rosters";
 import { PlayerList, Room } from "./Room";
 import { SaleAudio } from "@/components/AuctionAnnouncementOverlay";
 import { RtmModal } from "@/components/RtmModal";
 import { AccountBar } from "@/components/AccountBar";
 import { SurfaceMotion } from "@/components/SurfaceMotion";
-import { Standings } from "./Standings";
 import { PauseRequests, OwnerAlert } from "@/components/PauseRequests";
 
 import type { Franchise } from "@/types/auction";
@@ -251,6 +252,7 @@ export default function Auction() {
         <main className={compact ? "arena-wide" : "ad-main"}>
           {!compact && (
             <AccountBar room>
+              <div className="room-links">
               {dashboard && <a href="#room" className="ad-btn"><Gavel/> Auction room</a>}
               <span className="ad-grow" />
               <span className="hd-indicator" data-lit={auctionStatus === "Live"}>{locked ? auctionStatus : "Lobby"}</span>
@@ -265,6 +267,7 @@ export default function Auction() {
                   Dashboard
                 </Link>
               )}
+              </div>
             </AccountBar>
           )}
           {!compact && app.roomIssue && (
@@ -391,7 +394,8 @@ export default function Auction() {
 }
 
 function RoomSummary() {
-  const { auctionStatus, currentPlayer, highestBid, isTimerRunning, timer, activeFranchise, settings, rtmState } = useAuction();
+  const app=useAuction();
+  const { auctionStatus, currentPlayer, highestBid, isTimerRunning, activeFranchise, settings, rtmState } = app;
   const player = currentPlayer && ["live", "upcoming"].includes(currentPlayer.status) ? currentPlayer : null;
   const bid = player && highestBid?.playerId === player.id ? highestBid : null;
   const paused = auctionStatus === "Paused";
@@ -408,7 +412,7 @@ function RoomSummary() {
         <small>{bid ? bid.franchiseName : "Base price"}</small>
         <strong>{money(bid?.amount ?? player.basePrice)}</strong>
       </div>}
-      {player && isTimerRunning && !paused && <b data-urgent={timer <= 5}><Timer size={16}/>{timer}s</b>}
+      {player && isTimerRunning && !paused && <LiveCountdown app={app}>{timer=><b data-urgent={timer <= 5}><Timer size={16}/>{timer}s</b>}</LiveCountdown>}
       <span><span>Auction room</span><ChevronRight size={18}/></span>
     </a>
   );

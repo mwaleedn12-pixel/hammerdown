@@ -1,4 +1,5 @@
 import type { Player, AuctionSettings } from "@/types/auction";
+import { iplPlayers, iplTiers } from "@/data/ipl";
 import { catalogue } from "@/data/expandedPlayers";
 
 export const SUPPORT = "support.hammerdown@gmail.com";
@@ -21,7 +22,12 @@ export const baseline = {
   retentions:7, rtm:2, before:true, after:true, auto:true, prefill:false,
   players:[] as Player[], hidden:[] as string[],
 };
-export type Defaults = typeof baseline;
+type CatalogueChanges = Pick<typeof baseline, "players" | "hidden">;
+export type Defaults = typeof baseline & { ipl?: CatalogueChanges };
+const noChanges: CatalogueChanges = {players:[], hidden:[]};
+export function catalogueChanges(v:Defaults, ipl:boolean):CatalogueChanges {
+  return ipl ? v.ipl ?? noChanges : v;
+}
 export function ruleDefaults(v:Defaults):Partial<AuctionSettings> {
   return {
     totalPursePerTeam:Math.round(v.purse*1e7), maxQualifyingPurse:Math.round(v.purse*1e7)+55e6,
@@ -44,19 +50,27 @@ export function visibleInAuction(p:Player, liveId?:string) {
 
 // Apply manual visibility after resolving overrides. A new photo automatically
 // releases a missing profile, but never overrides an explicit admin hide.
-export function catalogueGroups(v:Defaults) {
+const sortedPools = new Map<boolean,Player[]>();
+export function catalogueGroups(defaults:Defaults, ipl=false) {
+  const v=catalogueChanges(defaults,ipl);
+  const source=ipl ? iplPlayers : catalogue;
   const excluded=new Set(v.hidden);
   const overrides=new Set(v.players.map(p=>p.id));
-  const all=[...catalogue.filter(p=>!overrides.has(p.id)),...v.players].sort((a,b)=>a.name.localeCompare(b.name));
+  const compare=(a:Player,b:Player)=>a.name.localeCompare(b.name);
+  if(!sortedPools.has(ipl))sortedPools.set(ipl,[...source].sort(compare));
+  const sorted=sortedPools.get(ipl)!;
+  const all=v.players.length
+    ? [...sorted.filter(p=>!overrides.has(p.id)),...v.players].sort(compare)
+    : sorted.slice();
   const visible:Player[]=[], hidden:Player[]=[];
   for(const player of all){
-    const held=excluded.has(player.id) || (awaitingPortrait.has(player.id) && !player.photoUrl);
+    const held=excluded.has(player.id) || (!ipl && awaitingPortrait.has(player.id) && !player.photoUrl);
     (held?hidden:visible).push(player);
   }
   return {all,visible,hidden};
 }
-export function platformCatalogue(v:Defaults) {
-  return catalogueGroups(v).visible;
+export function platformCatalogue(v:Defaults, ipl=false) {
+  return catalogueGroups(v,ipl).visible;
 }
 
 export function validateDefaults(v:Defaults) {
@@ -69,13 +83,19 @@ export function validateDefaults(v:Defaults) {
   for(const k of Object.keys(options) as (keyof typeof options)[]) if(typeof v[k]!=="boolean")return "Invalid switch.";
   if(v.maximum<Math.max(v.minimum,v.overseas,v.retentions) || v.purse*1e7 < v.minimum*6e6)
     return "Check squad limits and reserve enough budget for the minimum squad.";
-  const ids=new Map(catalogue.map(x=>[x.id,x]));
-  if(v.hidden.some(id=>!ids.has(id)))return "Unknown catalogue entry.";
+  return validateCatalogue(v,false) || (v.ipl === undefined ? "" : validateCatalogue(v,true));
+}
+
+function validateCatalogue(defaults: Defaults, ipl:boolean) {
+  const v=catalogueChanges(defaults,ipl);
+  if (!v || !Array.isArray(v.players) || !Array.isArray(v.hidden)) return "Invalid catalogue.";
+  const ids=new Map((ipl ? iplPlayers : catalogue).map(x=>[x.id,x]));
+  const prices=ipl ? iplTiers.map(t=>t.price) : [6e6,11e6,22e6,42e6];
   const seen=new Set<string>();
   for(const p of v.players){
     if(!p)return "Invalid player.";
     const base=ids.get(p.id);
-    if(base && !p.id.startsWith("psl-list-")){
+    if(!ipl && base && !p.id.startsWith("psl-list-")){
       if(base.photoUrl || !p.photoUrl || Object.keys({...base,...p}).some(key=>
         key!=="photoUrl" && base[key as keyof Player]!==p[key as keyof Player]))return "Original profiles are protected.";
     }
@@ -84,11 +104,13 @@ export function validateDefaults(v:Defaults) {
       typeof p.photoUrl!=="string" || (p.photoUrl && p.photoUrl!==ids.get(p.id)?.photoUrl &&
         !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(p.photoUrl)) ||
       !["Batter","Bowler","All-Rounder","Wicketkeeper"].includes(p.primaryRole) ||
-      p.soldToFranchiseId || p.status!=="upcoming" || ![6e6,11e6,22e6,42e6].includes(p.basePrice))
+      p.soldToFranchiseId || p.status!=="upcoming" || !prices.includes(p.basePrice) ||
+      (ipl && p.isOverseas !== !/^ind(ia)?$/i.test(p.nationality.trim())))
       return "Check player details or photo format.";
     seen.add(p.id);
   }
-  const {all}=catalogueGroups(v);
+  if(v.hidden.some(id=>!ids.has(id) && !seen.has(id)))return "Unknown catalogue entry.";
+  const {all}=catalogueGroups(defaults,ipl);
   if(new Set(all.map(p=>(p.name.trim()+"|"+p.nationality.trim()).toLowerCase())).size!==all.length)
     return "A player with this name and country already exists.";
   return "";

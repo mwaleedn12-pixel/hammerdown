@@ -8,6 +8,12 @@ const clips = existsSync(folder) ? readdirSync(folder)
 const nextConfig = {
   reactStrictMode: false,
   env: { NEXT_PUBLIC_SALE_CLIPS: clips.join(",") },
+  async headers() {
+    return ["thumbnails","psl12","psl-additions","ipl","flags","team-logos","anthems"].map(dir=>({
+      source: "/"+dir+"/:file*",
+      headers: [{key:"Cache-Control",value:"public, max-age=86400, stale-while-revalidate=604800"}],
+    }));
+  },
   images: {
     remotePatterns: [
       {

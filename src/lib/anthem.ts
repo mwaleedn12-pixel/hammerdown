@@ -41,17 +41,19 @@ export function saleDuration(id: string, enabled = true, delay = 5) {
 
 // Keep compressed audio in memory. Decode just the winner's selected clip.
 const hooks = new Map<string, Promise<ArrayBuffer | null>>();
-function load(clip: string) {
+function load(clip: string, priority:RequestPriority="high") {
   const cached = hooks.get(clip);
   if (cached) return cached;
-  const request = fetch("/anthems/" + clip + ".mp3")
+  const request = fetch("/anthems/" + clip + ".mp3",{priority})
     .then(r => { if (!r.ok) throw Error("Missing clip"); return r.arrayBuffer(); })
     .catch(() => { hooks.delete(clip); return null; });
   hooks.set(clip, request);
   return request;
 }
 export function warmHook(ctx: AudioContext | null, id: string) {
-  playlists.get(id)?.forEach(load);
+  const connection=typeof navigator!=="undefined" && (navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
+  if(connection && connection.saveData)return;
+  playlists.get(id)?.forEach(clip=>load(clip,"low"));
 }
 
 // An expired sale, mute, undo or room exit also cancels an outstanding decode.

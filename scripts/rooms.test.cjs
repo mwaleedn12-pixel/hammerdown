@@ -23,6 +23,9 @@ const act=async(choice,amount=null)=>{
 async function main(){
  await db.exec("create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select current_setting('qa.uid')::uuid$$; create table psl_user_roles(user_id uuid,role text,display_name text);");
  await db.exec(build());
+ const migration=require("node:fs").readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8");
+ await db.exec(migration);
+ await db.exec(migration);
  for(const [id,r] of [[host,a],[peer,b]]){
   await login(id);
   await sql("insert into psl_user_roles values($1,'admin','Host')",id);
@@ -60,6 +63,8 @@ async function main(){
  assert.equal((await sql("select count(*) n from hd_lists")).n,1);
  assert.equal((await sql("select count(*) n from hd_rooms")).n,1);
  assert.equal((await sql("select count(*) n from hd_chat")).n,2);
+ assert.equal((await sql("select hd_live_read($1) v",b)).v,null);
+ await assert.rejects(()=>sql("delete from hd_live_updates"));
  await assert.rejects(()=>sql("delete from hd_rooms"));
  await assert.rejects(()=>tick());
  await login(peer);
@@ -71,6 +76,8 @@ async function main(){
  assert.equal((await sql("select hd_code($1) r",fixture(a).settings.roomCode)).r,a);
  await sql("select set_config('request.headers',$1,false)",JSON.stringify({"x-hd-room":a}));
  assert.deepEqual((await db.query("select room_id from hd_rooms")).rows,[{room_id:a}]);
+ assert.equal((await sql("select hd_live_read($1) v",a)).v.room_id,a);
+ await assert.rejects(()=>sql("select hd_live_move($1,1,'{}')",a));
  await assert.rejects(()=>sql("select * from hd_chat"));
  await assert.rejects(()=>sql("select * from hd_lists"));
  await assert.rejects(()=>command(a,"chat",{text:"guest"}));
@@ -132,6 +139,8 @@ async function main(){
  await db.exec(require("node:fs").readFileSync("supabase/staging/rollback.sql","utf8"));
  await db.exec("set role authenticated");
  await assert.rejects(()=>read());
+ await assert.rejects(()=>sql('select hd_live_read($1)',a));
+ await assert.rejects(()=>sql('select * from hd_live_updates'));
  await assert.rejects(()=>command(a,"chat",{text:"after rollback"}));
  await db.exec("reset role");
  assert.deepEqual((await read(b)).state,fixture(b));

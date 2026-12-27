@@ -119,6 +119,7 @@ export type Popup = {kind:Modal; trade?:import("@/types/auction").TradeOffer; te
 export type Desk = {
   reload?:()=>Promise<void>;
   catalogue?:Player[];
+  iplCatalogue?:Player[];
   canFillPhoto?:(p:Player)=>boolean;
   defaults?:import("@/lib/platform").Defaults;
   room:AuctionSetup;

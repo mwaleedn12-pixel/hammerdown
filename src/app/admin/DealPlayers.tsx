@@ -8,6 +8,7 @@ import type {
 } from "@/types/auction";
 import { PSL_11_SQUADS } from "@/data/psl11Squads";
 import { FULL_CATALOGUE } from "@/data/initialPlayers";
+import { isIPL, iplPlayers } from "@/data/ipl";
 import { historyRows } from "./History";
 import {
   leagueMoney,
@@ -103,10 +104,10 @@ export function tradePool(
       (row.playerId ? ids.has(row.playerId) : names.has(normalize(row.name)))
     )
       continue;
-    const source = FULL_CATALOGUE.find(
+    const source = (isIPL(settings) ? iplPlayers : FULL_CATALOGUE).find(
       (p) => normalize(p.name) === normalize(row.name),
     );
-    const previous = PSL_11_SQUADS[team.id]?.find(
+    const previous = isIPL(settings) ? undefined : PSL_11_SQUADS[team.id]?.find(
       (p) => normalize(p.name) === normalize(row.name),
     );
     const p = {

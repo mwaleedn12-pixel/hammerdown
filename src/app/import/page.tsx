@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from "react";
 import { useAuction } from "@/context/AuctionContext";
-import { parseUploadedDocument, ExtractedPlayerRow } from "@/lib/documentParser";
+import type { ExtractedPlayerRow } from "@/lib/documentParser";
 import { Player } from "@/types/auction";
 import { formatPKR } from "@/lib/rules";
 import { getCricinfoUrl } from "@/lib/cricinfo";
@@ -44,6 +44,7 @@ export default function PlayerImportPage() {
     setSuccessMessage(null);
 
     try {
+      const {parseUploadedDocument}=await import("@/lib/documentParser");
       const rows = await parseUploadedDocument(file, players);
       setExtractedRows(rows);
       // Immediately trigger Extraction Prompt as requested:

@@ -200,17 +200,42 @@ console.log("PASS 188 historical names and prices from the reference auction");
 const {leagueMoney}=require("../src/app/admin/model");
 const ipl=newDraft(room.settings,"IPL","2027-01-01T00:00:00Z",true);
 assert.equal(ipl.franchises.length,10);
-assert.equal(ipl.settings.lastSeason.length,77);
-assert.equal(ipl.players.length,369);
+assert.equal(ipl.settings.lastSeason.length,220);
+assert.equal(ipl.players.length,511);
+{
+  const {catalogueOptions} = require("../src/app/admin/Players");
+  const [small, large] = catalogueOptions(false);
+  const [full, retained] = catalogueOptions(true);
+  assert.deepEqual([small,large,full,retained].map(o=>o.players.length), [305,784,511,184]);
+  const {reconcilePlayers} = require("../src/lib/reconcilePlayers");
+  const copy = structuredClone(large.players);
+  assert.equal(reconcilePlayers(large.players, copy), large.players);
+  copy[5].currentPrice++;
+  const updated = reconcilePlayers(large.players, copy);
+  assert.equal(updated[5].currentPrice, copy[5].currentPrice);
+  assert.equal(updated[6],large.players[6]);
+  assert.deepEqual(reconcilePlayers(updated,copy.slice(0,1)),copy.slice(0,1));
+  assert.deepEqual(reconcilePlayers([],copy),copy);
+  assert.deepEqual(reconcilePlayers(updated,copy.reverse()),copy);
+  const ids = new Set(large.players.map(p=>p.id));
+  assert.ok(small.players.every(p=>ids.has(p.id)));
+  assert.ok(full.players.every(p=>!ids.has(p.id)));
+  assert.equal(new Set(full.players.map(p=>p.id)).size,511);
+  assert.equal(new Set(retained.players.map(p=>p.photoUrl)).size,184);
+  for(const p of retained.players){
+    assert.ok(p.lastPSLPrice>0 && fs.existsSync("public"+p.photoUrl),p.name);
+    assert.ok(ipl.franchises.some(f=>f.id===p.previousFranchiseId));
+  }
+}
 assert.ok(ipl.players.every(p=>p.primaryRole && p.nationality && p.isOverseas===(p.nationality!=="India") && ipl.settings.basePrices.some(t=>t.price===p.basePrice)));
 assert.ok(ipl.franchises.every(t=>t.remainingPurse===125e7 && fs.existsSync("public"+t.logo)));
 assert.equal(leagueMoney(ipl.settings)(125e7),"INR 125 Cr");
-assert.equal(applyHistory(ipl.players,ipl.settings).filter(p=>p.previousFranchiseId).length,77);
+assert.equal(applyHistory(ipl.players,ipl.settings).filter(p=>p.previousFranchiseId).length,220);
 desk.room=ipl;
 app={role:"admin",auctionStatus:"Ready"};
 const iplView=render(Pool);
 assert.match(iplView,/INR 2 Cr/);
-assert.match(iplView,/77 players · 10 teams/);
+assert.match(iplView,/220 players · 10 teams/);
 assert.doesNotMatch(iplView,/PKR|Pakistani/);
 console.log("PASS IPL catalogue, purchase history, crests and currency");
 
@@ -378,6 +403,30 @@ console.log("PASS 8 previous-team RTM themes, owner-only decisions, audio-only s
   const {addedPlayers,catalogue}=require("../src/data/expandedPlayers");
   const {FULL_CATALOGUE}=require("../src/data/initialPlayers");
   assert.equal(validateDefaults(baseline),"");
+  const {iplPlayers,iplRetained,iplHistoryFor}=require("../src/data/ipl");
+  const {catalogueOptions}=require("../src/app/admin/Players");
+  const [renamed,hiddenIpl]=iplRetained;
+  const edit={...renamed,name:"Edited IPL player",basePrice:1e7,currentPrice:1e7};
+  const extra={...edit,id:crypto.randomUUID(),name:"Extra IPL player",photoUrl:"",previousFranchiseId:undefined};
+  const config=JSON.parse(JSON.stringify({...baseline,ipl:{players:[edit,extra],hidden:[hiddenIpl.id]}}));
+  assert.equal(validateDefaults(config),"");
+  assert.deepEqual(platformCatalogue(config),platformCatalogue(baseline));
+  const [full,returning]=catalogueOptions(true,platformCatalogue(config,true));
+  assert.equal(full.players.length,iplPlayers.length);
+  assert.equal(returning.players.length,iplRetained.length-1);
+  assert.ok(returning.players.some(p=>p.name===edit.name && p.basePrice===1e7));
+  assert.ok(!full.players.some(p=>p.id===hiddenIpl.id));
+  assert.ok(full.players.some(p=>p.id===extra.id));
+  assert.ok(!returning.players.some(p=>p.id===extra.id));
+  const history=iplHistoryFor(full.players);
+  assert.ok(history.some(r=>r.name===edit.name && r.price===renamed.lastPSLPrice));
+  assert.ok(!history.some(r=>r.name===hiddenIpl.name));
+  for(const invalid of [{...edit,basePrice:42e6},{...edit,isOverseas:!edit.isOverseas},FULL_CATALOGUE[0]]){
+    assert.ok(validateDefaults({...baseline,ipl:{players:[invalid],hidden:[]}}));
+  }
+  assert.ok(validateDefaults({...baseline,ipl:{players:[],hidden:[FULL_CATALOGUE[0].id]}}));
+  assert.equal(validateDefaults({...config,ipl:{players:[extra],hidden:[extra.id]}}),"");
+  console.log("PASS isolated IPL catalogue overrides, retained IDs, visibility, history and INR validation");
   assert.equal(catalogue.length,FULL_CATALOGUE.length+addedPlayers.length);
   for(const p of FULL_CATALOGUE)assert.ok(catalogue.includes(p));
   for(const p of addedPlayers)if(p.photoUrl){

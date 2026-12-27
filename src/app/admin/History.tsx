@@ -1,4 +1,4 @@
-import { currency, isIPL, iplHistory, iplPlayers } from "@/data/ipl";
+import { currency, isIPL, iplHistory, iplPlayers, iplHistoryFor } from "@/data/ipl";
 import { leagueTeams } from "./model";
 import { useState } from "react";
 import {
@@ -22,6 +22,7 @@ export const defaults: Rows = Object.entries(PSL_11_SQUADS).flatMap(([team, squa
 );
 export const historyRows = (settings:AuctionSettings):Rows=>settings.lastSeason ?? (isIPL(settings)?iplHistory:defaults);
 const clean = (n: string) => n.trim().replace(/\s+/g, " ").toLowerCase();
+const previousIds = new Map(FULL_CATALOGUE.map(p => [clean(p.name)+"|"+p.previousFranchiseId, p.id]));
 export function linkHistory(players: Player[], rows: Rows) {
   const links = new Map<string, Rows[number]>();
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -32,7 +33,7 @@ export function linkHistory(players: Player[], rows: Rows) {
     const player = row.playerId
       ? byId.get(row.playerId)
       : byName.get(clean(row.name)) ?? (rows === defaults
-          ? byId.get(FULL_CATALOGUE.find(p=>clean(p.name)===clean(row.name) && p.previousFranchiseId===row.team)?.id || "")
+          ? byId.get(previousIds.get(clean(row.name)+'|'+row.team) || "")
           : undefined);
     if (player) links.set(player.id, row);
   }
@@ -83,6 +84,7 @@ function Picker({
 }
 export function HistoryPanel() {
   const {
+    iplCatalogue,
     room: { players, settings },
     show,
     locked,
@@ -95,7 +97,7 @@ export function HistoryPanel() {
     <details className="ad-history hd-history" open>
       <summary className="ad-line">
         <Shield />
-        {isIPL(settings)?"IPL 2026 auction purchases":"Previous season squads"}{" "}
+        {isIPL(settings)?"IPL 2026 squads":"Previous season squads"}{" "}
         <small>
           {rows.length} players · {new Set(rows.map((r) => r.team)).size} teams{" "}
           {count > 0 && <b> · {count} unmatched</b>}
@@ -115,7 +117,7 @@ export function HistoryPanel() {
           className="ad-btn"
           onClick={() =>
             exportRows(
-              (isIPL(settings)?iplHistory:defaults).map((r) => ({
+              (isIPL(settings)?iplHistoryFor(iplCatalogue ?? iplPlayers):defaults).map((r) => ({
                 Team: code(teams.find((t) => t.id === r.team)!),
                 Name: r.name,
                 ["Price ("+currency(settings)+")"]: r.price,
@@ -157,12 +159,12 @@ export function HistoryPanel() {
             disabled={locked}
             onClick={() =>
               save({
-                settings: { ...settings, lastSeason: undefined },
+                settings: { ...settings, lastSeason: isIPL(settings) ? iplHistoryFor(iplCatalogue ?? iplPlayers) : undefined },
                 players,
               })
             }
           >
-            Restore {isIPL(settings)?"IPL purchases":"PSL 11 squads"}
+            Restore {isIPL(settings)?"IPL squads":"PSL 11 squads"}
           </button>
         )}
       </div>
@@ -181,6 +183,7 @@ export function HistoryPanel() {
 }
 export function HistoryDialog({ popup }: { popup: Popup }) {
   const {
+    iplCatalogue,
     room: { players, settings },
     save,
     locked,
@@ -316,8 +319,8 @@ export function HistoryDialog({ popup }: { popup: Popup }) {
     .map((r) => {
       const p =
         players.find((p) => links.get(p.id) === r) ||
-        (isIPL(settings)?iplPlayers:FULL_CATALOGUE).find((p) => clean(p.name) === clean(r.name));
-      const old = PSL_11_SQUADS[id]?.find((p) => p.name === r.name);
+        (isIPL(settings)?iplCatalogue ?? iplPlayers:FULL_CATALOGUE).find((p) => clean(p.name) === clean(r.name));
+      const old = isIPL(settings) ? undefined : PSL_11_SQUADS[id]?.find((p) => p.name === r.name);
       return {
         row: r,
         player:

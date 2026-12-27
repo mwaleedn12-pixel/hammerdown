@@ -16,11 +16,12 @@ import {
 import { Crest, Photo } from "../admin/ui";
 
 export function CountdownLabel({ from }: { from?: number }) {
-  const [now, tick] = useState(Date.now);
+  const {serverNow=Date.now}=useAuction();
+  const [now, tick] = useState(serverNow);
   useEffect(() => {
-    const handle = setInterval(() => tick(Date.now()), 1000);
+    const handle = setInterval(() => tick(serverNow()), 1000);
     return () => clearInterval(handle);
-  }, []);
+  }, [serverNow]);
   return (
     <span>
       {from

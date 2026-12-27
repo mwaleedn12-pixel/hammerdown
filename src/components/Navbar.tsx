@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useSeconds } from "./LiveCountdown";
 import { useAuction } from "@/context/AuctionContext";
 import { AudioToggle } from "./AudioToggle";
 import { AuthModal } from "./AuthModal";
@@ -26,18 +27,19 @@ import {
 export const Navbar: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
+  const app=useAuction();
   const {
     role,
     activeFranchise,
     auctionStatus,
     currentPlayer,
     highestBid,
-    timer,
     isCloudConnected,
     themeMode,
     logoutToSpectator,
-  } = useAuction();
+  } = app;
 
+  const timer=useSeconds(app);
   const isDark = themeMode === "broadcast_dark";
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 

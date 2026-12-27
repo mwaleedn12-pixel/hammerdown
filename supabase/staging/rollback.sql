@@ -7,9 +7,12 @@ begin
    perform cron.unschedule(jobid) from cron.job where jobname='hd-staging-clock';
  end if;
  for fn in select oid::regprocedure sig from pg_proc where pronamespace='public'::regnamespace
-   and proname in ('hd_room_access','hd_code','hd_create','hd_private','hd_visit','hd_owner','hd_save','hd_step') loop
+   and proname in ('hd_room_access','hd_code','hd_create','hd_private','hd_visit','hd_owner','hd_save','hd_step','hd_live_move','hd_live_read') loop
    execute format('revoke execute on function %s from public,anon,authenticated',fn.sig);
  end loop;
+ if to_regclass('public.hd_live_updates') is not null then
+   revoke all on public.hd_live_updates from anon,authenticated;
+ end if;
 end $$;
 revoke all on public.hd_rooms,public.hd_visits,public.hd_seats,public.hd_chat,public.hd_lists from anon,authenticated;
 commit;

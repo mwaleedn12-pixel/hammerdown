@@ -1,5 +1,6 @@
 "use client";
 
+import { useSeconds } from "./LiveCountdown";
 import React from "react";
 import { useAuction } from "@/context/AuctionContext";
 import { Clock, AlertTriangle, Flame } from "lucide-react";
@@ -9,7 +10,9 @@ interface CountdownTimerProps {
 }
 
 export const CountdownTimer: React.FC<CountdownTimerProps> = ({ compact = false }) => {
-  const { timer, isTimerRunning, auctionStatus, settings } = useAuction();
+  const app=useAuction();
+  const { isTimerRunning, auctionStatus, settings } = app;
+  const timer=useSeconds(app);
 
   const maxSeconds = settings.defaultTimerSeconds || 30;
   const progressPercent = Math.min(100, Math.max(0, (timer / maxSeconds) * 100));
