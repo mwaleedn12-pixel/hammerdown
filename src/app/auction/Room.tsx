@@ -32,6 +32,7 @@ import { useRoomPresence } from "./useRoomPresence";
 import { code, teams as orderedTeams } from "../admin/model";
 import { PlayerGrid } from "../admin/PlayerGrid";
 import { visibleInAuction } from "@/lib/platform";
+import { allPassed, nextRoundPlayer, playerRequests, requestText } from "@/lib/lotRules";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PauseRequests, OwnerAlert } from "@/components/PauseRequests";
 import { TabRefresh } from "@/components/TabRefresh";
@@ -42,7 +43,7 @@ import { AudioToggle } from "@/components/AudioToggle";
 import { AuctionAnnouncementOverlay } from "@/components/AuctionAnnouncementOverlay";
 import { hasClip } from "@/lib/anthem";
 import { closingCall, soundEngine } from "@/lib/audio";
-import { RtmModal } from "@/components/RtmModal";
+import { RtmModal, RtmStatus } from "@/components/RtmModal";
 import {
   colors,
   limits,
@@ -123,7 +124,7 @@ export function PlayerList({
     currentPlayer,
     activeFranchise,
     toggleWatchlist,
-    wishlistBusy,wishlistIssue,
+    wishlistBusy,wishlistIssue,messages,sendMessage,
     watchlists,
   } = useAuction();
   const money = leagueMoney(settings);
@@ -148,8 +149,22 @@ export function PlayerList({
   const upcoming = useMemo(()=>mode ? players.filter(
     (p) => p.status === "upcoming" && p !== active,
   ) : [],[players,mode,active]);
-  const unsold = useMemo(()=>mode ? players.filter((p) => p.status === "unsold") : [],[players,mode]);
-  const pool = view === 2 ? unsold : upcoming;
+  const unsold = useMemo(()=>mode ? players.filter(p=>p.status==="unsold").map(p=>nextRoundPlayer(p,settings.basePrices)) : [],[players,mode,settings.basePrices]);
+  const requests=useMemo(()=>playerRequests(messages??[],settings.id),[messages,settings.id]);
+  const requested=useMemo(()=>upcoming.filter(p=>requests.get(p.id)?.size)
+    .sort((a,b)=>requests.get(b.id)!.size-requests.get(a.id)!.size),[upcoming,requests]);
+  const pool = view === 2 ? unsold : view===3 ? requested : upcoming;
+  const [posting,setPosting]=useState("");
+  const [requestError,setRequestError]=useState("");
+  async function request(id:string, add:boolean){
+    if(posting)return;
+    setPosting(id);
+    setRequestError("");
+    try {
+      if(!await sendMessage("owners",requestText(settings.id,id,add)))throw Error();
+    } catch {setRequestError("Unable to update your request. Try again.")}
+    finally {setPosting("")}
+  }
   const orderIds=active ? settings.openingQueue : settings.customQueue;
   const queued = useMemo(()=>lineup(upcoming,orderIds),[upcoming,orderIds]);
   const queue = queued.map((p) => p.id);
@@ -216,6 +231,7 @@ export function PlayerList({
       <>
         {!activeFranchise && <PanelTitle title="Players" count={players.length}/>}
         {wishlistIssue && <p className="ad-note" role="alert">{wishlistIssue}</p>}
+        {requestError && <p className="ad-note" role="alert">{requestError}</p>}
         {planned && entry && <BidPlan player={planned} item={entry} close={()=>edit(undefined)}/>}
         <PlayerGrid
           players={players}
@@ -223,7 +239,7 @@ export function PlayerList({
           liveId={["Live","Paused"].includes(auctionStatus) && currentPlayer && ["upcoming","live"].includes(currentPlayer.status) ? currentPlayer.id : undefined}
           watched={watched}
           plans={plans}
-          action={(p) => mineWatch(p)}
+          action={p => mineWatch(p)}
         />
       </>
     );
@@ -231,13 +247,13 @@ export function PlayerList({
     <>
       {manage && (
         <div className="hd-opening-tabs">
-          {["By category", "Custom queue", "Unsold round"].map((title, i) => {
-            const Icon = [LayoutGrid, Tag, RefreshCw][i];
+          {["By category", "Custom queue", "Unsold round", "Requested players"].map((title, i) => {
+            const Icon = [LayoutGrid, Tag, RefreshCw, Users][i];
             return (
               <button
                 key={title}
                 aria-pressed={i === view}
-                onClick={() => setView(i)}
+                onClick={() => {setView(i);pick(["","","",""]);search("");more(32)}}
               >
                 <span>
                   <Icon />
@@ -245,7 +261,7 @@ export function PlayerList({
                 <span>
                   <strong>{title}</strong>
                   <small>
-                    {[upcoming.length, queued.length, unsold.length][i]}{" "}
+                    {[upcoming.length, queued.length, unsold.length,requested.length][i]}{" "}
                     {i === 1 ? "lined up" : "players"}
                   </small>
                 </span>
@@ -296,7 +312,7 @@ export function PlayerList({
             </button>
           </div>
         </>
-      ) : manage ? (
+      ) : manage && view!==3 ? (
         (() => {
           const priceMap = new Map<number, number>();
           for (const item of pool) priceMap.set(item.basePrice, (priceMap.get(item.basePrice) ?? 0) + 1);
@@ -565,7 +581,9 @@ export function PlayerList({
                   {money(p.basePrice)}
                 </b>
 
-                {browsing && canOpen && <button className="ad-btn ad-go" onClick={()=>openFirst(p.id)}>Open</button>}
+                {view===3 && <small>{franchises.filter(t=>requests.get(p.id)?.has(t.id)).map(t=>t.shortName).join(" · ")}</small>}
+                {(browsing || view===3) && canOpen && <button className="ad-btn ad-go" onClick={()=>openFirst(p.id)}>Open</button>}
+                {view===3 && <button className="ad-btn" disabled={queue.includes(p.id)} onClick={()=>write([...queue,p.id])}>{queue.includes(p.id)?"Queued":"+ Queue"}</button>}
                 {editing && (
                   <>
                     <button
@@ -669,7 +687,7 @@ export function PlayerList({
                 {preparing
                   ? "Save as custom queue"
                   : "Start " +
-                    ["category", "custom queue", "unsold round"][view]}{" "}
+                    ["category", "custom queue", "unsold round","requested players"][view]}{" "}
                 ({matches.length})
               </button>
             </>
@@ -678,11 +696,15 @@ export function PlayerList({
       )}
     </>
   );
-  function mineWatch({ id, name }: Player) {
+  function mineWatch({ id, name, status }: Player) {
+    const asked=!!activeFranchise && requests.get(id)?.has(activeFranchise.id);
     return (
       activeFranchise &&
       !mode && (
         <div className="hd-watch-actions">
+        {status==="upcoming" && liveId!==id && auctionStatus!=="Completed" &&
+          <button className="ad-btn hd-request" aria-pressed={!!asked} aria-label={(asked?"Withdraw request for ":"Request ")+name}
+            disabled={!!posting} onClick={()=>request(id,!asked)}>{posting===id?"Saving…":asked?"Requested ✓":"Request"}</button>}
         <button
           className="hd-watch"
           disabled={wishlistBusy}
@@ -955,9 +977,16 @@ export function Room({
         settings.minSquadSize, settings.maxSquadSize, settings.basePrices?.[0]?.price, settings).reason
     : undefined;
   const split = Math.ceil(franchises.length / 2);
-  const needsSetup =
-    !players.some((x) => x.status === "upcoming") ||
-    app.tradeOffers.some((t) => t.status === "pending");
+  const needsSetup = !players.some(x=>x.status==="upcoming");
+  const passed=allPassed(franchises.filter(f=>present.has(f.id) && (f.squadCount??0)<settings.maxSquadSize).map(f=>f.id),
+    leader?.id,app.franchiseStatuses);
+  const closeEarly=admin && live && joined && opened && passed && app.isTimerRunning &&
+    !app.rtmState && settings.autoSellOnAllOut!==false && settings.autoCloseBidding!==false;
+  useEffect(()=>{
+    if(!closeEarly)return;
+    const handle=setTimeout(()=>app.finalizePlayer(),450);
+    return ()=>clearTimeout(handle);
+  },[closeEarly,p?.id,bid?.id,app.finalizePlayer]);
   const connection = app.connectionQuality==="offline" ? "Offline" : app.connectionQuality==="slow" ? "Slow network" : app.roomIssue
     ? "Sync error"
     : app.isCloudConnected
@@ -1131,6 +1160,7 @@ export function Room({
         </>}
       </div>}
       {admin && <PauseRequests/>}
+      <RtmStatus/>
       <OwnerAlert inRoom/>
       {app.roomIssue && (
         <div role="alert" className="ad-note">
@@ -1145,7 +1175,7 @@ export function Room({
       )}
       {admin && lobby && app.tradeOffers.some((t) => t.status === "pending") && (
         <a href="#trades" className="ad-note">
-          Resolve pending trades before starting →
+          Starting the auction will decline pending trades. Review →
         </a>
       )}
       <div className="pitch">
@@ -1617,8 +1647,7 @@ export function Room({
                 ))}
               </div>
               <p>
-                Starting closes signings and trades. Open the first player when
-                ready.
+                Starting closes signings and automatically rejects pending trades.
               </p>
               <button
                 className="ad-btn ad-go"
@@ -1686,7 +1715,7 @@ export function Room({
           ) : mode === "Settings" ? (
             <RoomSettings close={close} />
           ) : (
-            <PlayerList mode={mode} close={close} />
+            <PlayerList key={mode} mode={mode} close={close} />
           )}
         </Dialog>
       )}

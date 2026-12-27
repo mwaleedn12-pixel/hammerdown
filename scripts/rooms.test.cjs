@@ -9,7 +9,7 @@ const login=id=>sql("select set_config('qa.uid',$1,false)",id);
 const read=async(r=a)=>(await sql("select * from hd_rooms where room_id=$1",r));
 const command=async(r,op,p)=> (await sql("select hd_private($1,$2,$3) result",r,op,JSON.stringify(p))).result;
 const teams=["iu","kk","pz","qg","ms","hhk","raw","lq"].map(id=>({id,name:id,remainingPurse:45e7,squadCount:0,rtmCardsLeft:2}));
-const fixture=r=>({settings:{id:r,roomCode:"PSL-"+r.slice(0,8),autoCloseBidding:true,openingQueue:["p2"],defaultTimerSeconds:30,enableRTM:true,minSquadSize:16,maxSquadSize:20,basePrices:[{price:6e6,increment:250000}]},franchises:teams,auctionStatus:"Ready",players:[{id:"p1",name:"QA",basePrice:6e6,status:"upcoming",previousFranchiseId:"iu"},{id:"p2",basePrice:6e6,status:"upcoming"}],currentPlayerIndex:0,currentBids:[],franchiseStatuses:{},eventLogs:[],messages:[],timer:30,isTimerRunning:false,rtmState:null});
+const fixture=r=>({settings:{id:r,roomCode:"PSL-"+r.slice(0,8),autoCloseBidding:true,openingQueue:["p2"],defaultTimerSeconds:30,enableRTM:true,minSquadSize:16,maxSquadSize:20,basePrices:[{price:6e6,increment:250000}]},franchises:teams,auctionStatus:"Ready",players:[{id:"p1",name:"QA",basePrice:6e6,status:"upcoming",lastPSLPrice:6000000,previousFranchiseId:"iu"},{id:"p2",basePrice:6e6,status:"upcoming"}],currentPlayerIndex:0,currentBids:[],franchiseStatuses:{},eventLogs:[],messages:[],timer:30,isTimerRunning:false,rtmState:null});
 const save=(r,s,rev)=>sql("select hd_save($1,$2,$3)",r,JSON.stringify(s),rev);
 const tick=()=>sql("select hd_tick()");
 const expire=async(path="rtmState,expiresAt")=>{
@@ -23,6 +23,8 @@ const act=async(choice,amount=null)=>{
 async function main(){
  await db.exec("create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select current_setting('qa.uid')::uuid$$; create table psl_user_roles(user_id uuid,role text,display_name text);");
  await db.exec(build());
+ await db.exec(build.upgrade(build()));
+ await db.exec(build.upgrade(build()));
  const migration=require("node:fs").readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8");
  await db.exec(migration);
  await db.exec(migration);
@@ -87,6 +89,24 @@ async function main(){
  console.log("PASS spectator link, code and read-only access");
  console.log("PASS two hosts, access isolation, invite binding/replay, wishlist, private chat, multi-tab attendance");
  const base=(await read()).state;
+ await db.exec("begin");
+ await login(host);
+ const live={...base,auctionStatus:"Live",isTimerRunning:true,timerExpiresAt:Date.now()+30000,franchiseStatuses:{iu:"skipped"}};
+ await save(a,live,(await read()).revision);
+ await tick();
+ assert.equal((await read()).state.players[0].status,"upcoming");
+ for(const id of [owner,owner2]){
+   await login(id);
+   await sql("select hd_visit($1,$2)",a,uuid());
+ }
+ await tick();
+ assert.equal((await read()).state.players[0].status,"upcoming");
+ await login(host);
+ await save(a,{...live,franchiseStatuses:{iu:"skipped",kk:"out"}},(await read()).revision);
+ await tick();
+ assert.equal((await read()).state.players[0].status,"unsold");
+ await db.exec("rollback");
+ console.log("PASS early close with active owners only, absent host and empty room guards");
  for(const outcome of ["decline","match","pass","timeout","hold","finalTimeout","raiseTimeout"]){
    await login(host);
    const s=structuredClone(base);
@@ -108,7 +128,11 @@ async function main(){
      await act("exercise");
      await login(owner2);
      if(outcome==="raiseTimeout")await expire();
-     else if(outcome==="hold")await act("hold");
+     else if(outcome==="hold"){
+       await assert.rejects(()=>act("hold"),/Invalid or expired decision/);
+       await assert.rejects(()=>act("raise",6250000),/Invalid raise/);
+       await expire();
+     }
      else await act("raise",7000000);
      await login(owner);
      if(outcome==="finalTimeout")await expire();

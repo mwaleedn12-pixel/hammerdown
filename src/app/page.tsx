@@ -13,7 +13,7 @@ import { HammerdownLandingPage } from "@/components/HammerdownLandingPage";
 import { INITIAL_FRANCHISES } from "@/data/initialFranchises";
 export default function LandingPage() {
   const router = useRouter();
-  const [home, showHome] = useState(false);
+  const [home, showHome] = useState(true);
   const {
     role,
     authReady,
@@ -57,8 +57,12 @@ export default function LandingPage() {
   useEffect(() => {
     const navigate = () => {
       const screen = window.location.hash.slice(1);
-      if (screen === "home" || screen === "contact") {
+      if (!screen || screen === "home" || screen === "contact") {
         showHome(true);
+        if (screen === "contact") requestAnimationFrame(() => {
+          document.getElementById("contact")?.scrollIntoView({block:"center"});
+          document.getElementById("contact-title")?.focus({preventScroll:true});
+        });
         return;
       }
       openScreen(screen === "signup" || screen === "forgot" ? screen : "login");
@@ -73,7 +77,7 @@ export default function LandingPage() {
   }, []);
 
   const navigateTo = (screen: HammerdownAuthMode) => {
-    const url = screen === "login" ? "/" : "#" + screen;
+    const url = "#" + screen;
     window.history.pushState(null, "", url);
     openScreen(screen);
   };
@@ -102,7 +106,7 @@ export default function LandingPage() {
       setAdminConfirmPassword("");
       if (adminAuthMode === "signup") {
         setAdminWhatsApp("");
-        window.history.replaceState(history.state, "", "/");
+        window.history.replaceState(history.state, "", "/#login");
         setAdminAuthMode("login");
       }
       setSuccess(result.message);

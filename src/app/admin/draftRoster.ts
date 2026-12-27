@@ -13,7 +13,7 @@ export function draftRosterChange(room: AuctionSetup, cmd: Record<string, unknow
     const remove = cmd.op === "remove";
     const retained = !remove && cmd.kind === "retained";
     const extra = !remove && cmd.kind === "extra";
-    const price = extra ? 0 : Number(cmd.price);
+    const price = extra ? 0 : Number(retained ? player.lastPSLPrice : cmd.price);
     if (retained && player.previousFranchiseId !== team.id) throw Error("Choose a player from the previous squad.");
     if (!remove && !extra && (!Number.isSafeInteger(price) || price <= 0)) throw Error("Enter a signing price.");
     const updated: Player = {

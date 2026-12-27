@@ -18,21 +18,29 @@ const {newDraft}=require('../src/app/admin/model')
 const file=require.resolve('../src/context/AuctionContext')
 const js=compile(file), db=new PGlite()
 const crowd=process.argv.includes("--crowd")
-const compact=crowd || process.argv.includes("--compact")
+const ipl=process.argv.includes("--ipl")
+const rapid=process.argv.includes("--rapid")
+const compact=crowd || ipl || rapid || process.argv.includes("--compact")
 const isolated=compact || process.argv.includes("--isolated")
-const clients=crowd?109:10
+const hostIndex=ipl?10:8, viewerIndex=hostIndex+1
+const clients=viewerIndex+(crowd?100:1)
+let startSaving=false
 let patches=0, fullReads=0, renders=0
 const users=[], roots=[], sockets=[], times=[]
-const ids=process.argv.includes("--auth-ids")?JSON.parse(fs.readFileSync("build/auction-qa/ids.json")):Array.from({length:8},()=>crypto.randomUUID())
-assert.equal(new Set(ids).size,8)
-const state={...newDraft({defaultTimerSeconds:30,openingDelaySeconds:2},"QA",""),currentPlayerIndex:-1,auctionStatus:"Ready",currentBids:[],franchiseStatuses:{},timer:30,isTimerRunning:false,timerExpiresAt:null,rtmState:null,announcementOverlay:null,watchlists:[],messages:[],eventLogs:[],rulePreset:"PSL12"}
+const ids=process.argv.includes("--auth-ids")?JSON.parse(fs.readFileSync("build/auction-qa/ids.json")):Array.from({length:hostIndex},()=>crypto.randomUUID())
+assert.equal(new Set(ids).size,hostIndex)
+const draft=newDraft({defaultTimerSeconds:30,openingDelaySeconds:2},"QA","",ipl)
+const state={...draft,currentPlayerIndex:-1,auctionStatus:"Ready",currentBids:[],franchiseStatuses:{},timer:30,isTimerRunning:false,timerExpiresAt:null,rtmState:null,announcementOverlay:null,watchlists:[],messages:[],eventLogs:[],rulePreset:draft.settings.rulePreset}
 const platform = require('../src/lib/platform')
-state.players=structuredClone(process.argv.includes('--large') ? platform.platformCatalogue(platform.baseline) : require('../src/data/initialPlayers').INITIAL_PLAYERS)
+if(rapid)state.tradeOffers=[{id:"pending",status:"pending"},{id:"completed",status:"approved_by_admin"}]
+state.players=structuredClone(ipl || process.argv.includes('--large') ? platform.platformCatalogue(platform.baseline,ipl) : require('../src/data/initialPlayers').INITIAL_PLAYERS)
 const clubs=state.franchises
 const host=crypto.randomUUID()
 const [one,two,three]=state.players
-for (const p of [one,two,three]) Object.assign(p,{status:"upcoming",basePrice:6000000,previousFranchiseId:undefined})
-one.previousFranchiseId=clubs[0].id
+if(!ipl){
+ for (const p of [one,two,three]) Object.assign(p,{status:"upcoming",basePrice:6000000,previousFranchiseId:undefined})
+ one.previousFranchiseId=clubs[0].id
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 const until=async(check,label,ms=crowd?60000:9000)=>{
  const end=Date.now()+ms
@@ -50,8 +58,8 @@ async function relay(){
  renderer.unstable_batchedUpdates(()=>sockets.forEach(socket=>{if(socket.online)socket.event({new:{state:structuredClone(data)}})}))
 }
 function mount(i) {
- const profile={role:i===8?"admin":"team_owner",display_name:"Test "+i,franchise_id:clubs[i]?.id}
- const user=i>=9?null:{user:{id:ids[i]||host,email:"qa@example.invalid"}}
+ const profile={role:i===hostIndex?"admin":"team_owner",display_name:"Test "+i,franchise_id:clubs[i]?.id}
+ const user=i>=viewerIndex?null:{user:{id:ids[i]||host,email:"qa@example.invalid"}}
  const socket=sockets[i]={online:true}
  const client={
   auth:{onAuthStateChange(fn){fn('INITIAL_SESSION',user);return {data:{subscription:{unsubscribe(){}}}}}},
@@ -89,6 +97,10 @@ function mount(i) {
   Object.assign(api,{scoped:true,DEFAULT_ROOM_ID:r,roomRow:row=>row.state,
    scopedProfile:async()=>({data:profile}),
    saveRemoteAuctionState:async(data,id,expected)=>{
+    if(rapid && data.auctionStatus==="Live"){
+      if (!startSaving) startSaving=true
+      await sleep(300)
+    }
     const result=await client.rpc("hd_save",{p_room_id:id,p_state:data,expected})
     if(result.error)console.log(result.error.message)
     return !result.error
@@ -137,7 +149,7 @@ async function main(){
  await db.exec(sql.slice(pos,sql.indexOf("$$;",pos)+3))
  await db.exec(fs.readFileSync("supabase/rtm.sql","utf8"))
  await db.query("insert into psl_auction_rooms values ('psl12-main',$1)",[JSON.stringify(state)])
- for (let i=0;i<8;i++)await db.query("insert into psl_user_roles values($1,'team_owner',$2,$3)",[ids[i],clubs[i].id,"Test "+i])
+ for (let i=0;i<hostIndex;i++)await db.query("insert into psl_user_roles values($1,'team_owner',$2,$3)",[ids[i],clubs[i].id,"Test "+i])
  if(isolated){
    await db.exec(require("./build-rooms.cjs")())
    if(compact)await db.exec(fs.readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8"))
@@ -151,17 +163,19 @@ async function main(){
  global.document={addEventListener(){},removeEventListener(){},visibilityState:"visible"}
  for(let i=0;i<clients;i++)mount(i)
  await until(()=>users.filter(u=>u?.authReady).length===clients,"login")
- const admin=()=>users[8], viewers=()=>users[9], sync=(test,label)=>until(()=>users.every(test),label)
- for(let i=0;i<8;i++)assert.equal(users[i].activeFranchise.id,clubs[i].id)
+ const admin=()=>users[hostIndex], viewers=()=>users[viewerIndex], sync=(test,label)=>until(()=>users.every(test),label)
+ for(let i=0;i<hostIndex;i++)assert.equal(users[i].activeFranchise.id,clubs[i].id)
  assert.equal(admin().role,"admin")
  assert.equal(viewers().role,"spectator")
  if(compact)await until(()=>sockets.filter(s=>s.event).length===clients && users.every(u=>u.authReady && u.settings.id===state.settings.id),"live channels")
  console.log("PASS",clients,"mounted clients with",state.players.length,"players")
- assert.ok(users.slice(9).every(u=>u.role==="spectator"))
+ assert.ok(users.slice(viewerIndex).every(u=>u.role==="spectator"))
  admin().startAuction(true)
- await sync(u=>u.auctionStatus==="Live","start")
+ if(rapid)await until(()=>startSaving,"start saving")
+ else await sync(u=>u.auctionStatus==="Live","start")
  admin().openRun([one.id,two.id])
  await sync(u=>u.currentPlayer?.id===one.id,"opening")
+ if(rapid)assert.deepEqual(admin().tradeOffers.map(t=>t.status),["rejected","approved_by_admin"])
  const started = admin().settings.openedAt
  assert.ok(await viewers().stopAutoRun())
  assert.ok(await users[0].stopAutoRun())
@@ -187,35 +201,44 @@ async function main(){
      assert.ok(size(packet)<1500 && patches>=2)
      await sleep(300)
      const before=fullReads
-     for(const i of [4,5,6,7,0,2,3,1]){
+     for(const i of [4,5,6,7,...(ipl?[8,9]:[]),0,2,3,1]){
        const start=performance.now(), expected=admin().currentBids.length+1
        const result=await users[i].placeBid()
        assert.ok(result.success,result.message)
        await sync(u=>u.currentBids.length===expected && u.highestBid.franchiseId===clubs[i].id,"fanout")
        times.push(Math.round(performance.now()-start))
      }
-     console.log("PASS all eight owners, local fanout ms",times,"full reads during 8 bids",fullReads-before)
+     console.log("PASS",hostIndex,"owners, local fanout ms",times,"full reads during bids",fullReads-before)
      assert.equal(fullReads,before)
      const beforeTicks=renders
      await sleep(1150)
      assert.ok(admin().countdown.read()<30)
      assert.equal(renders,beforeTicks,"timer should not render full consumers")
      if(crowd)return
-     sockets[9].online=false
+     sockets[viewerIndex].online=false
      users[6].skipCurrentPlayer()
      await until(()=>admin().franchiseStatuses[clubs[6].id]==="skipped","compact skip")
-     sockets[9].online=true
+     sockets[viewerIndex].online=true
      users[7].outCurrentPlayer()
      await sync(u=>u.franchiseStatuses[clubs[7].id]==="out" && u.franchiseStatuses[clubs[6].id]==="skipped","gap repair")
      console.log("PASS compact skip, out, and missed revision recovery")
    }
    admin().finalizePlayer(true)
+   if(ipl){
+     await sync(u=>u.announcementOverlay?.type==="sold","IPL sale")
+     assert.ok(users.every(u=>u.currentPlayer.soldToFranchiseId===clubs[1].id && u.settings.currency==="INR" && !u.rtmState))
+     console.log("PASS IPL sale with ten owners and no RTM")
+     return
+   }
    await sync(u=>u.rtmState?.stage==="prompt_rtm","start RTM")
    sockets[8].online=false
    assert.equal(await users[0].respondRtm("exercise"),"")
    await sync(u=>u.role==="admin"||u.rtmState?.stage==="awaiting_raise","exercise while host offline")
-   assert.equal(await users[1].respondRtm("hold"),"")
-   await sync(u=>u.role==="admin"||u.rtmState?.stage==="rtm_decision","hold while host offline")
+   const leading=users[1].rtmState.initialBidAmount
+   const step=require("../src/lib/rules").getNextMinimumIncrement(leading,state.settings.basePrices)
+   assert.match(await users[1].respondRtm("raise",leading+step),/increment/)
+   assert.equal(await users[1].respondRtm("raise",leading+step+100000),"")
+   await sync(u=>u.role==="admin"||u.rtmState?.stage==="rtm_decision","raise while host offline")
    await db.exec("update hd_rooms set state=jsonb_set(state,'{rtmState,expiresAt}','1'); select hd_tick()")
    await relay()
    await sync(u=>u.role==="admin"||u.announcementOverlay?.type==="sold","offline host")

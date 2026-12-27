@@ -55,6 +55,7 @@
 }
 .hd-deal-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -72,13 +73,23 @@
   font-size: 13px;
 }
 .hd-deal-card > span:nth-child(2) {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  flex: 1 1 128px;
+  min-width: min(100%,110px);
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 .hd-deal-card > span:nth-child(3) {
   text-align: right;
+  margin-inline-start:auto;
+  flex:0 0 auto;
 }
+.ad .hd-trade .hd-transfer-grid {flex:1 1 100%; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
+.hd-transfer-grid > div {min-width:0}
+.ad .hd-player-card.ad-line {flex-wrap:wrap}
+.ad .hd-player-card.ad-line .ad-grow {flex:1 1 145px;word-break:normal;overflow-wrap:break-word}
+.ad .hd-player-card.ad-line > b {margin-inline-start:auto}
+.hd.ad .hd-watch-actions .hd-request[aria-pressed=true] { color:var(--title); border-color:var(--lime); background:color-mix(in srgb,var(--lime) 17%,transparent) }
+.ad .hd-opening-tabs:has(> button:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
 .hd-deal-card small,
 .hd-transfer-grid small,
 .hd-choice small,

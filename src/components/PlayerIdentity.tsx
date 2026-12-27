@@ -29,13 +29,13 @@ const nations: Record<string, [string, string, string, string?]> = {
   "oman": ["om", "#e83038", "#128b46", "#ffffff"],
   "namibia": ["na", "#1357b1", "#eb3140", "#f7c932"],
   "canada": ["ca", "#eb1d30", "#ffffff"],
-  "india": ["in", "#ff922f", "#169452", "#ffffff"],
+  "india": ["in", "#2474ed", "#ff922f", "#ffffff"],
   "kenya": ["ke", "#bb1833", "#118842", "#161916"],
   "uganda": ["ug", "#ffcc17", "#ea3432", "#161916"],
   "hong kong": ["hk", "#e73134", "#ffffff"],
 };
 const aliases: Record<string, string> = {
-  usa: "united states", uae: "united arab emirates", pak: "pakistan",
+  usa: "united states", uae: "united arab emirates", pak: "pakistan", ind:"india", indian:"india",
   nz: "new zealand", wi: "west indies", sa: "south africa", eng: "england",
 };
 function country(name: string) {
@@ -53,7 +53,7 @@ export function CountryFlag({ player }: { player: Player }) {
 export function playerColors(player: Player): CSSProperties {
   const nation = country(player.nationality);
   const team = player.soldToFranchiseId && (palette[player.soldToFranchiseId] || iplPalette[player.soldToFranchiseId]);
-  const [tone, second, middle] = team || (player.isUncapped && !player.isOverseas
+  const [tone, second, middle] = team || (player.isUncapped && nation?.[0]==="pk"
     ? ["#82db41", "#ffffff"]
     : nation ? nation.slice(1) : ["#80b3eb", "#ffffff"]);
   return {

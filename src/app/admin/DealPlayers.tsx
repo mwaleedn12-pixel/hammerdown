@@ -23,7 +23,7 @@ import {
 import { Photo, Crest } from "./ui";
 
 export const signingPrice = (p: Player, kind: number) =>
-  kind === 2 ? 0 : kind === 0 && p.lastPSLPrice ? p.lastPSLPrice : p.basePrice;
+  kind === 2 ? 0 : kind === 0 ? (p.lastPSLPrice ?? 0) : p.basePrice;
 export const tradePrice = (p: Player) =>
   p.soldToFranchiseId ? cost(p) : (p.lastPSLPrice ?? 0);
 export const dealIds = (t?: TradeOffer, give = true) => {
@@ -64,7 +64,7 @@ export function DealCard({
       </span>
       <span>
         <small>{label}</small>
-        <b>{money(price)}</b>
+        <b>{label==="Price unavailable" ? "—" : money(price)}</b>
       </span>
       {children}
     </span>

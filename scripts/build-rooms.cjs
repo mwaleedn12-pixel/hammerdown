@@ -53,11 +53,26 @@ function build(){
  end $$;
  commit;`].join("\n");
 }
+function upgrade(sql){
+ // Update only existing routines. No room, grant or scheduler reset.
+ const step=section(sql,"create function public.hd_step(","end $$;").replace("create function","create or replace function")+"end $$;";
+ const ownerFn=section(sql,"create or replace function public.hd_owner(","end $$;")+"end $$;";
+ const oldFn=section(read("owner_actions"),"create or replace function public.psl_owner_action","revoke all on function public.psl_owner_action");
+ const rtm=section(read("rtm"),"create or replace function public.psl_rtm_choice","revoke all on function public.psl_rtm_choice");
+ const tick=section(sql,"create function public.hd_tick(","end $$;").replace("create function","create or replace function")+"end $$;";
+ return ["begin;",oldFn,rtm,ownerFn,step,tick,
+   "revoke all on function public.hd_tick() from public,anon,authenticated;",
+   "revoke all on function public.hd_step(text,text,bigint,bigint,text), public.hd_owner(jsonb), public.psl_owner_action(jsonb), public.psl_rtm_choice(text,bigint,bigint,text,text) from public,anon;",
+   "grant execute on function public.hd_step(text,text,bigint,bigint,text), public.hd_owner(jsonb), public.psl_owner_action(jsonb), public.psl_rtm_choice(text,bigint,bigint,text,text) to authenticated;",
+   "commit;"].join("\n");
+}
 module.exports=build;
+module.exports.upgrade=upgrade;
 if(require.main===module) {
  fs.mkdirSync("build",{recursive:true});
  const sql=build();
  fs.writeFileSync("build/rooms-staging.sql",sql);
+ fs.writeFileSync("build/auction-rules-upgrade.sql",upgrade(sql));
  // Existing installations only need the roster routines, not a room reinstall.
  const begin=sql.indexOf("create or replace function public.hd_owner(");
  const end=sql.indexOf("end $$;",begin);

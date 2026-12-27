@@ -216,6 +216,9 @@ export function useMotionPreference() {
   };
 }
 
+export const contactEmail = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "support.hammerdown@gmail.com";
+export const composeMail = "https://mail.google.com/mail/?view=cm&fs=1&to="+encodeURIComponent(contactEmail);
+
 export function HammerdownFrame({
   children,
   home,
@@ -278,18 +281,7 @@ export function HammerdownFrame({
             <>
               <a
                 className="hd-nav-link hd-contact-link"
-                href="#contact"
-                onClick={(e) => {
-                  e.preventDefault();
-                  document
-                    .getElementById("contact")
-                    ?.scrollIntoView({
-                      behavior: moving ? "smooth" : "instant",
-                    });
-                  document
-                    .getElementById("contact-title")
-                    ?.focus({ preventScroll: true });
-                }}
+                href={composeMail} target="_blank" rel="noopener noreferrer"
               >
                 Contact us
               </a>
@@ -313,7 +305,7 @@ export function HammerdownFrame({
             <nav aria-label="Footer">
               <InfoLink type="Privacy">Privacy</InfoLink>
               <InfoLink type="Terms">Terms</InfoLink>
-              <a href="#contact">Contact</a>
+              <a href={composeMail} target="_blank" rel="noopener noreferrer">Contact</a>
               <button onClick={onSignIn}>Sign in</button>
             </nav>
           )}

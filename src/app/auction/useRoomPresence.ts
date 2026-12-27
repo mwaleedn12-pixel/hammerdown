@@ -4,6 +4,9 @@ import { getSupabase, scoped } from "@/lib/supabase";
 // Only a mounted auction room counts. Multiple tabs for one franchise count once.
 type Visit = {id:string; team:string; entered:boolean; timestamp:number};
 type Session = {team?:string; host?:boolean; ready?:boolean; since?:number};
+function sameSeats(prev:Set<string>, next:Set<string>) {
+  return prev.size===next.size && Array.from(next).every(id=>prev.has(id)) ? prev : next;
+}
 // Keep a small per-auction display history across navigation and refreshes.
 // Attendance lights always come from the socket, never from this cache.
 const historyKey=(id:string)=>"hammerdown.room.visits."+id;
@@ -48,7 +51,8 @@ export function useRoomPresence(auction: string, team?: string, host=false) {
       if(!scoped)return;
       const {data,error}=await db.from("hd_visits").select("id,team,entered,at_ms")
         .eq("room_id",auction).order("at_ms",{ascending:false}).limit(24);
-      if(!stopped && !error && data)setVisits(data.map(v=>({
+      if(!stopped && !error && data)setVisits(old=>old.length===data.length &&
+        data.every((v,i)=>old[i].id==="visit-"+v.id) ? old : data.map(v=>({
         id:"visit-"+v.id,team:v.team,entered:v.entered,timestamp:Number(v.at_ms)
       })));
     };
@@ -100,6 +104,7 @@ export function useRoomPresence(auction: string, team?: string, host=false) {
       const room = db.channel("hd-lobby:" + auction);
       const since=Date.now();
       let connected=false;
+      let lastSeats="";
       channel = room;
       room
         .on("presence", { event: "sync" }, () => {
@@ -108,16 +113,18 @@ export function useRoomPresence(auction: string, team?: string, host=false) {
             room.presenceState<Session>(),
           ).flat();
           if(!scoped)reconcile(sessions);
-          else void loadVisits();
           const seats=new Set(sessions.map(s=>s.team || (s.host?"host":"")).filter(Boolean));
+          const key=JSON.stringify(Array.from(seats).sort());
+          if(scoped && lastSeats && key!==lastSeats)void loadVisits();
+          lastSeats=key;
           const viewers = sessions.filter(s=>!s.host && !s.team).length;
           setSpectators(viewers);
           setPeople(seats.size+viewers);
           const online = sessions
             .map((v) => v.team)
             .filter((id): id is string => !!id);
-          setPresent(new Set(online));
-          setReady(new Set(sessions.flatMap(v=>v.team && v.ready===true?[v.team]:[])));
+          setPresent(prev=>sameSeats(prev,new Set(online)));
+          setReady(prev=>sameSeats(prev,new Set(sessions.flatMap(v=>v.team && v.ready===true?[v.team]:[]))));
         })
         .subscribe((status) => {
           if (room !== channel) return;

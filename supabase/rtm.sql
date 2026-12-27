@@ -10,9 +10,14 @@ begin
  or deadline is null or (r->>'expiresAt')::bigint is distinct from deadline or deadline<=extract(epoch from clock_timestamp())*1000
  then raise exception 'RTM window closed'; end if;
  if team is distinct from (case when phase='awaiting_raise' then r->>'highestBidderFranchiseId' else r->>'originalFranchiseId' end)
- or choice is null or not ((phase='prompt_rtm' and choice in ('exercise','decline')) or (phase='awaiting_raise' and choice in ('raise','hold')) or (phase='rtm_decision' and choice in ('match','pass')))
+ or choice is null or not ((phase='prompt_rtm' and choice in ('exercise','decline')) or (phase='awaiting_raise' and choice='raise') or (phase='rtm_decision' and choice in ('match','pass')))
  then raise exception 'Invalid RTM choice'; end if;
- if choice='raise' and (amount is null or amount<=(r->>'initialBidAmount')::bigint or amount>(select (f->>'remainingPurse')::bigint from jsonb_array_elements(s->'franchises') f where f->>'id'=team))
+ if choice='raise' and (amount is null or amount<=(r->>'initialBidAmount')::bigint + coalesce(
+   (select (x->>'increment')::bigint from jsonb_array_elements(s#>'{settings,basePrices}') x
+     where (x->>'price')::bigint<=(r->>'initialBidAmount')::bigint order by (x->>'price')::bigint desc limit 1),
+   case when (r->>'initialBidAmount')::bigint<11000000 then 250000 when (r->>'initialBidAmount')::bigint<22000000 then 500000
+        when (r->>'initialBidAmount')::bigint<42000000 then 1000000 else 1500000 end)
+   or amount>(select (f->>'remainingPurse')::bigint from jsonb_array_elements(s->'franchises') f where f->>'id'=team))
  then raise exception 'Invalid raise'; end if;
  update public.psl_auction_rooms set state=jsonb_set(s,'{rtmState,answer}',jsonb_build_object('choice',choice,'amount',amount)) where room_id='psl12-main';
 end $rtm$;

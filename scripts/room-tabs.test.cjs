@@ -175,7 +175,7 @@ async function main(){
   const {hidden,visible}=catalogueGroups(baseline);
   const mount=async(component,props={})=>{
     await renderer.act(async()=>tree.update(React.createElement(DeskContext.Provider,
-      {value:{room,locked:false,defaults:baseline}},React.createElement(component,props))));
+      {value:{room,locked:false,defaults:baseline}},React.createElement(component,{...props,key:props.mode}))));
   };
   await mount(Pool);
   assert.doesNotMatch(JSON.stringify(tree.toJSON()),/Hidden players|Awaiting photo/);
@@ -198,7 +198,20 @@ async function main(){
   const group=["A","B","C","D"].map((id,i)=>({...room.players[0],id,name:"Test "+id,status:"upcoming",soldToFranchiseId:undefined,
     primaryRole:i===2?"Bowler":"Batter",basePrice:i===3?6000000:11000000}));
   let picked;
+  Object.assign(app,{role:"team_owner",players:group,activeFranchise:mine,currentPlayer:null,
+    sendMessage:async(channel,text)=>{
+      app.messages=[...app.messages,{channel,text,timestamp:Date.now(),franchiseId:mine.id,senderRole:"team_owner"}];
+      return true;
+    }});
+  await mount(PlayerList);
+  await click("Request Test B");
   Object.assign(app,{role:"admin",players:group,activeFranchise:undefined,openRun:ids=>picked=ids});
+  await mount(PlayerList,{mode:"Manage player openings"});
+  const requestedButton=buttons().find(b=>b.findAllByType("strong").some(s=>s.children.includes("Requested players")));
+  await renderer.act(async()=>requestedButton.props.onClick());
+  await click("Open");
+  assert.deepEqual(picked,["B"]);
+  console.log("PASS owner player request to host openings");
   await mount(PlayerList,{mode:"Browse"});
   const choose=async(name,value)=>renderer.act(async()=>tree.root.findByProps({"aria-label":name}).props.onChange({target:{value}}));
   await choose("Role","Batter");

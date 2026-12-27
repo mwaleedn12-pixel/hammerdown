@@ -616,7 +616,6 @@ export function Trades() {
                     ),
                 )}
               </div>
-              <span className="ad-grow" />
               {confirmed && a && b && (give.length || take.length) && (
                 <button
                   className="ad-btn"
@@ -948,7 +947,7 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
   const held = heldPlayers(tradeOffers);
   const l = limits(settings);
   const [id, select] = useState(player?.id || "");
-  const [price, setPrice] = useState(player?.soldPrice || 0);
+  const [enteredPrice, setPrice] = useState(player?.soldPrice || 0);
   const [kind, setKind] = useState(
     player?.additionalSigning ? 2 : player?.status === "direct_signing" ? 1 : 0,
   );
@@ -963,6 +962,7 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
       .includes(query.trim().toLowerCase()),
   );
   const selected = player ?? eligible.find((p) => p.id === id);
+  const price = kind === 0 ? selected?.lastPSLPrice ?? 0 : enteredPrice;
   const group = (p: Player) =>
     p.additionalSigning ? 2 : p.status === "direct_signing" ? 1 : 0;
   const used = roster(players, team).filter((p) => p.id !== player?.id);
@@ -976,7 +976,7 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
     used.length < l.total &&
     !!selected &&
     !held.has(id) &&
-    (kind !== 0 || selected.previousFranchiseId === team.id);
+    (kind !== 0 || (selected.previousFranchiseId === team.id && price > 0));
   function pick(p: Player) {
     select(p.id);
     setPrice(signingPrice(p, kind));
@@ -1086,7 +1086,7 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                   .map((p) => (
                     <button
                       key={p.id}
-                      disabled={held.has(p.id)}
+                      disabled={held.has(p.id) || (kind===0 && !p.lastPSLPrice)}
                       aria-pressed={p.id === id}
                       onClick={() => pick(p)}
                     >
@@ -1097,8 +1097,8 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                         label={
                           held.has(p.id)
                             ? "Pending trade"
-                            : kind === 0 && p.lastPSLPrice
-                              ? "Last season"
+                            : kind === 0
+                              ? (p.lastPSLPrice ? "Last season" : "Price unavailable")
                               : kind === 2
                                 ? "Additional"
                                 : "Base"
@@ -1128,7 +1128,8 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
               label={kind === 0 ? "Last season" : "Base"}
             />
           )}
-          {kind < 2 && (
+          {kind===0 && selected && <p className="ad-inset">Retention price · {price>0 ? money(price)+" (last season)" : "Last season’s price is missing. Ask the host to update the squad record."}</p>}
+          {kind === 1 && (
             <Amount
               key={id + ":" + kind}
               label="Signing price"

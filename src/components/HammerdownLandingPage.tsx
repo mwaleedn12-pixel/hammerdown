@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { ArrowRight, BookCopy, Check, FileKey, FileSpreadsheet, Gavel, LayoutGrid, Mail, Pencil, Signal, Trophy, UserRound, UsersRound, Zap, type LucideIcon } from "lucide-react";
 import type { Franchise } from "@/types/auction";
 import { HammerdownArtwork } from "./HammerdownArtwork";
-import { InfoLink, Reviews } from "./HammerdownFrame";
+import { InfoLink, Reviews, contactEmail, composeMail } from "./HammerdownFrame";
 import { Tilt, useReveals } from "./HammerdownMotion";
 
 type LandingProps = {
@@ -13,7 +13,6 @@ type LandingProps = {
   onWatchLive: () => void;
 };
 
-const contactEmail = process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || "support.hammerdown@gmail.com";
 const crestColors = Object.entries(palette).map(([id, [color]]) => [id, color]);
 
 type Item = [LucideIcon, string, string];
@@ -60,7 +59,7 @@ function EmailCard() {
     </>
   );
   return contactEmail
-    ? <a className="hd-email" href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(contactEmail)}`} target="_blank" rel="noopener noreferrer">{card}</a>
+    ? <a className="hd-email" href={composeMail} target="_blank" rel="noopener noreferrer">{card}</a>
     : <div className="hd-email">{card}</div>;
 }
 
@@ -76,7 +75,7 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
           <button className="hd-cta" onClick={onSignUp}>Sign up free <ArrowRight size={17} /></button>
           <ul className="hd-promises">
             <li><Check size={15} /> Free to use</li>
-            <li><button onClick={onJoinTeam} title="Join as team owner"><Check size={15} /> PSL live · IPL coming soon</button></li>
+            <li><button onClick={onJoinTeam} title="Join as team owner"><Check size={15} /> Join a PSL or IPL team</button></li>
             <li><button onClick={onWatchLive} title="Watch live as spectator"><Check size={15} /> Any phone, live</button></li>
           </ul>
         </div>
@@ -87,7 +86,7 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
         <div data-reveal="0">
           <span className="hd-plate"><img src="/hammerdown/psl.png" alt="HBL PSL" /></span>
           <span className="hd-eyebrow">Own the Game.</span><h2>Pick your league</h2>
-          <p>All eight teams with their crests and colours, ready in every auction. More leagues are on the way.</p>
+          <p>Host an eight-team PSL auction or play with all ten IPL franchises.</p>
         </div>
         <ul className="hd-crests">
           {crestColors.map(([id, color], i) => {
@@ -114,8 +113,8 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
         <div data-reveal="0">
           <Tilt room>
             <button onClick={onWatchLive} aria-label="Watch live as spectator" title="Watch live as spectator">
-              <img width="2304" height="1584" loading="lazy" src="/hammerdown/room.webp" alt="Auction room featuring Babar Azam and a Peshawar Zalmi bid" />
-              <img width="780" height="1560" loading="lazy" src="/hammerdown/phone.webp" alt="Mobile bidding view" />
+              <span className="hd-shot hd-desktop-shot"><img width="2304" height="1584" loading="lazy" src="/hammerdown/room.webp" alt="Auction room featuring Babar Azam and a Peshawar Zalmi bid" /></span>
+              <span className="hd-shot hd-phone-shot"><img width="780" height="1560" loading="lazy" src="/hammerdown/phone.webp" alt="Mobile bidding view" /></span>
             </button>
           </Tilt>
         </div>

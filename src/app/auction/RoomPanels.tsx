@@ -156,7 +156,7 @@ export function RoomSettings({ close }: { close: () => void }) {
   const trackCount = franchises.reduce((total, f) => total + clipCountFor(f.id), 0);
   const [auto, setAuto] = useState(settings.autoCloseBidding !== false);
   const [advance, setAdvance] = useState(settings.autoOpenNext !== false);
-  const [allOut, setAllOut] = useState(!!settings.autoSellOnAllOut);
+  const [allOut, setAllOut] = useState(settings.autoSellOnAllOut!==false);
   const [music, setMusic] = useState(settings.playTeamAnthem !== false);
   const [postTrades, setPostTrades] = useState(!!settings.allowTradesAfterAuction);
   const [delay, setDelay] = useState(settings.openingDelaySeconds ?? 5);
@@ -193,7 +193,7 @@ export function RoomSettings({ close }: { close: () => void }) {
             checked={allOut}
             onChange={(e) => setAllOut(e.target.checked)}
           />{" "}
-          Close early if every other bidder is out
+          Close early when all other online owners skip or opt out
         </label>
       )}
       <label className="ad-field">

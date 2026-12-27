@@ -51,14 +51,14 @@ begin
      action:=case stage when 'awaiting_raise' then 'hold' when 'prompt_rtm' then 'decline' else 'pass' end;
    else
      select franchise_id into actor from public.hd_seats where room_id=r and user_id=auth.uid() and role='team_owner';
-     if actor is null or actor is distinct from (case when stage='awaiting_raise' then winner else prev end)
+     if action='hold' or actor is null or actor is distinct from (case when stage='awaiting_raise' then winner else prev end)
        or deadline is null or deadline<=ms or deadline is distinct from (d->>'expiresAt')::bigint or player is distinct from p->>'id' then raise exception 'Invalid or expired decision'; end if;
    end if;
    if stage='prompt_rtm' and action='exercise' then
      update public.hd_rooms set state=jsonb_set(s,'{rtmState}',d||jsonb_build_object('stage','awaiting_raise','expiresAt',ms+30000)) where room_id=r; return;
    elsif stage='awaiting_raise' and action in ('hold','raise') then
      select (x->>'increment')::bigint into increment_by from jsonb_array_elements(cfg->'basePrices') x where (x->>'price')::bigint<=sale order by (x->>'price')::bigint desc limit 1;
-     if action='raise' and (amount is null or amount<sale+greatest(1,coalesce(increment_by,250000)) or not public.hd_can_buy(s,winner,amount)) then raise exception 'Invalid raise'; end if;
+     if action='raise' and (amount is null or amount<=sale+greatest(1,coalesce(increment_by,250000)) or not public.hd_can_buy(s,winner,amount)) then raise exception 'Invalid raise'; end if;
      update public.hd_rooms set state=jsonb_set(s,'{rtmState}',d||jsonb_build_object('stage','rtm_decision','expiresAt',ms+30000,
        'revisedBidAmount',case when action='raise' then amount else sale end)) where room_id=r; return;
    elsif stage='rtm_decision' and action in ('match','pass') then
@@ -67,7 +67,17 @@ begin
    elsif stage<>'prompt_rtm' or action is distinct from 'decline' then raise exception 'Wrong decision stage'; end if;
  else
    if action='tick' then
-     if s->>'isTimerRunning' is distinct from 'true' or (s->>'timerExpiresAt')::bigint>ms then return; end if;
+     if s->>'isTimerRunning' is distinct from 'true' then return; end if;
+     if (s->>'timerExpiresAt')::bigint>ms then
+       -- Only close early on a positive vote from every online challenger.
+       -- No sessions, a lone leader, or an unrecorded vote must keep the lot open.
+       if cfg->>'autoCloseBidding'='false' or cfg->>'autoSellOnAllOut'='false' or not coalesce((
+         select bool_and(coalesce(s->'franchiseStatuses'->>seat.franchise_id,'') in ('skipped','out'))
+         from public.hd_seats seat
+         where seat.room_id=r and seat.role='team_owner' and seat.franchise_id is distinct from winner
+           and exists(select from public.hd_sessions ses where ses.room_id=r and ses.user_id=seat.user_id and ses.until_at>now())
+       ),false) then return; end if;
+     end if;
      if cfg->>'autoCloseBidding'='false' then
        update public.hd_rooms set state=s||'{"isTimerRunning":false,"timerExpiresAt":null,"timer":0}' where room_id=r; return;
      end if;
@@ -113,7 +123,12 @@ create function public.hd_tick() returns void language plpgsql security definer 
 declare rec record; ms bigint:=floor(extract(epoch from clock_timestamp())*1000);
 begin
  for rec in select room_id from public.hd_rooms where state->>'auctionStatus'='Live' and
-   least((state->>'timerExpiresAt')::bigint,(state#>>'{rtmState,expiresAt}')::bigint,(state#>>'{announcementOverlay,expiresAt}')::bigint)<=ms for update skip locked loop
+   (least((state->>'timerExpiresAt')::bigint,(state#>>'{rtmState,expiresAt}')::bigint,(state#>>'{announcementOverlay,expiresAt}')::bigint)<=ms
+    or (state->>'isTimerRunning'='true' and state#>>'{rtmState,stage}' is null
+      and state->'franchiseStatuses' <> '{}'::jsonb and exists (
+        select from jsonb_each_text(case when jsonb_typeof(state->'franchiseStatuses')='object'
+          then state->'franchiseStatuses' else '{}'::jsonb end) st where st.value in ('skipped','out')
+      ))) for update skip locked loop
    begin perform public.hd_step(rec.room_id,'tick');
    exception when others then raise warning 'Room % could not advance (%).',rec.room_id,sqlstate; end;
  end loop;

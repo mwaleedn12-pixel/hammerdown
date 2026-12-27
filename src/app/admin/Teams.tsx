@@ -105,7 +105,7 @@ function Teams(){
           <div className="ad-line"><Badge>{code(team)}</Badge><i/><i/></div>
           {team.isClaimed?<div className="ad-claimed">
             <strong>{team.ownerName}</strong>
-            <div className="ad-line"><button className="ad-btn" onClick={()=>show("owner",{team})}>Details</button><button className="ad-btn" disabled={locked||!active} onClick={()=>show("remove",{team})}><Trash2/>Remove</button></div>
+            <div className="ad-line"><button className="ad-btn" disabled={locked||!active} onClick={()=>show("remove",{team})}><Trash2/>Remove</button></div>
           </div>:pending?<><div className="ad-wait"><Link2/>Invited · waiting</div>
             <button className="ad-btn" onClick={()=>activate("owner",team)}><Copy/>Manage link</button></>:
           <><span className="ad-no-owner">No owner</span><button className="ad-btn" onClick={()=>activate("owner",team)}><Plus/>Assign owner</button></>}

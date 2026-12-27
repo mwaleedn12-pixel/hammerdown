@@ -137,7 +137,7 @@ function Workspace({user}:{user:AdminUser}){
     let alive=true;
     setPlatformIssue("");
     platformRequest().then(result=>{if(alive)setPlatform(result)})
-      .catch(()=>{if(alive)setPlatformIssue("Shared defaults unavailable. Using the built-in catalogues and rules.")});
+      .catch(error=>{if(alive)setPlatformIssue(error instanceof Error ? error.message : "Shared defaults unavailable.")});
     return ()=>{alive=false};
   },[user.id,attempt]);
   const defaults: Defaults=platform?.config || baseline;
@@ -160,7 +160,10 @@ function Workspace({user}:{user:AdminUser}){
   const [invites,setInvites]=useState<Record<string,string>>({});
   const [busy,setBusy]=useState(false);
   const shared:AuctionSetup={settings:app.settings, franchises:app.franchises, players:app.players, tradeOffers:app.tradeOffers};
-  const all=app.role==="admin" ? [...(shared.settings.deleted?[]:[shared]),...saved.filter(r=>r.settings.id!==shared.settings.id && !hosted.some(h=>h.id===r.settings.id))] : saved;
+  const ownsShared=!multiRoomEnabled || (scoped && hosted.some(h=>h.id===shared.settings.id))
+    || (!scoped && shared.settings.id!=="psl-12-default" && (user.email?.toLowerCase()===SUPPORT ||
+      (typeof window!=="undefined" && new URLSearchParams(location.search).get("legacy")==="1")));
+  const all=app.role==="admin" ? [...(shared.settings.deleted||!ownsShared?[]:[shared]),...saved.filter(r=>(!ownsShared||r.settings.id!==shared.settings.id) && !hosted.some(h=>h.id===r.settings.id))] : saved;
   const selected=all.find(r=>r.settings.id===screen);
   const room=selected || shared;
   const active=room.settings.id===shared.settings.id;
@@ -299,7 +302,11 @@ function Workspace({user}:{user:AdminUser}){
     {app.roomIssue && <p className="ad-note" role="status">{app.roomIssue} <button onClick={()=>location.reload()}>Retry</button></p>}
     {platformIssue && <p className="ad-note" role="status">{platformIssue} <button onClick={()=>retry(a=>a+1)}>Retry</button></p>}
     {screen==="create" || screen==="platform" || screen==="teams" || selected ? <button className="ad-back" onClick={()=>navigate()}><ArrowLeft/> Back to dashboard</button> : null}
-    {screen==="platform" && platform?.elevated ? <Platform data={platform} update={setPlatform}/> :
+    {screen==="platform" && user.email.trim().toLowerCase()===SUPPORT ? (
+      platform?.elevated ? <Platform data={platform} update={setPlatform}/> :
+      <section className="ad-empty" role="status"><h1>Super Admin</h1>
+        {platformIssue ? "Use Retry above to reconnect." : platform ? "Access could not be verified." : "Verifying access…"}</section>
+    ) :
     screen==="create" ? <CreateOptions select={v=>{setIPL(v);show("create")}}/> : selected ? <AuctionDesk key={screen} tab={tab}/> :
       <>
         <h1>Welcome, <span>{user.name}</span></h1>
@@ -307,7 +314,7 @@ function Workspace({user}:{user:AdminUser}){
         <nav className="ad-switch">
           <button aria-pressed={screen!=="teams"} onClick={()=>navigate()}><Gavel/>My auctions</button>
           <button aria-pressed={screen==="teams"} onClick={()=>navigate("teams")}><Shield/>My teams</button>
-          {user.email.toLowerCase()===SUPPORT && platform?.elevated && <button onClick={()=>navigate("platform")}><Crown/>Super admin</button>}
+          {user.email.trim().toLowerCase()===SUPPORT && <button onClick={()=>navigate("platform")}><Crown/>Super admin</button>}
         </nav>
         {screen==="teams" ? <>
           <PanelTitle title="My teams"><TabRefresh label="My teams" reload={refreshDesk} disabled={busy}/></PanelTitle>
@@ -316,6 +323,7 @@ function Workspace({user}:{user:AdminUser}){
             <div className="ad-empty ad-line"><Shield/>No teams yet. When a league invites you to own a team, it appears here.</div>}
         </> : <>
           <PanelTitle title="Auctions" count={all.length+hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).length}><TabRefresh label="My auctions" reload={refreshDesk} disabled={busy}/><button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create auction</button></PanelTitle>
+          {!all.length && !hosted.length && <p className="ad-empty">No auctions yet. Create your first PSL or IPL auction above.</p>}
           {scoped && <a className="ad-btn ad-back" href="/admin?legacy=1">Open original auction dashboard <ArrowRight/></a>}
           {hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).map(h=><button key={h.id} className="ad-auction ad-green ad-line" onClick={()=>visitRoom(h.id)}>
             <Gavel/><strong className="ad-grow">{h.name}</strong><Badge>{h.status}</Badge><ArrowRight/>

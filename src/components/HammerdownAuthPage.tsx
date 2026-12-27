@@ -65,7 +65,7 @@ export function HammerdownAuthPage(props: HammerdownAuthPageProps) {
         <p className="hd-sports">HAMMERDOWN CRICKET AUCTIONS</p>
         <div className="hd-story-art"><HammerdownArtwork /></div>
         <div className="hd-chapter">
-          <span>01 <small>/ THE BEGINNING</small></span>
+          <span>01 <small>/ THE START</small></span>
           <span>One squad. Eleven places. Your call.
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <circle cx="9" cy="9" r="7" stroke="currentColor" fill="none" />

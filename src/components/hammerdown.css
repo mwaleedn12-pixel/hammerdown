@@ -275,14 +275,14 @@
 .hd-preview { perspective: 1400px; padding: 26px 0 36px; position: relative; }
 .hd-preview .hd-tilt { width: min(100%,1100px); position: relative; margin: auto; transition: transform .25s ease-out; }
 .hd-preview button { display: block; width: 100%; position: relative; transform-style: preserve-3d; border-radius: 18px; }
-.hd-preview img:first-child {
+.hd-preview .hd-desktop-shot {
   width: 100%;
   height: auto;
   border: 1px solid #aac9ff40;
   border-radius: 18px;
   box-shadow: 0 40px 110px #0008,0 0 0 8px var(--ring),0 0 0 9px var(--line),0 0 80px #527cff33;
 }
-.hd-preview img:last-child {
+.hd-preview .hd-phone-shot {
   position: absolute;
   bottom: -34px;
   right: -2%;
@@ -293,8 +293,8 @@
   transform: translateZ(60px) rotate(-3deg);
   box-shadow: 0 30px 70px #0009;
 }
-.hd[data-theme=bright] .hd-preview img:first-child { box-shadow: 0 30px 70px #294e9626,0 0 0 8px var(--ring),0 0 0 9px var(--line); }
-.hd[data-theme=bright] .hd-preview img:last-child { box-shadow: 0 24px 52px #0c1d4945; }
+.hd[data-theme=bright] .hd-preview .hd-desktop-shot { box-shadow: 0 30px 70px #294e9626,0 0 0 8px var(--ring),0 0 0 9px var(--line); }
+.hd[data-theme=bright] .hd-preview .hd-phone-shot { box-shadow: 0 24px 52px #0c1d4945; }
 .hd-benefits { padding: 56px 0 8px; }
 .hd-features .hd-icon { width: 42px; height: 42px; margin-bottom: 4px; border-radius: 13px; color: #c7f36b; background: #c7f36b0d; border-color: #c7f36b29; }
 .hd[data-theme=bright] .hd-features .hd-icon { color: #518009; background: #93d42b14; border-color: #94be4d42; }
@@ -571,7 +571,7 @@
   .hd-content { padding-inline: 22px; }
   .hd-copy h1 { letter-spacing: -1.4px; }
   .hd-copy > .hd-cta { width: 100%; }
-  .hd-preview img:last-child { width: max(24%,96px); bottom: -24px; right: 0; border-radius: 15px; }
+  .hd-preview .hd-phone-shot { width: max(24%,96px); bottom: -24px; right: 0; border-radius: 15px; }
   .hd-grid, .hd-reviews { grid-template-columns: minmax(0,1fr); }
   .hd-features article { grid-template-columns: 42px 1fr; gap: 3px 14px; padding: 16px; }
   .hd-features .hd-icon { grid-row: span 2; }
@@ -610,7 +610,7 @@
   .hd-crests button span { width: 40px; height: 40px; }
   .hd-crests img { width: 31px; height: 31px; }
   .hd-preview .hd-tilt { transform: none !important; }
-  .hd-preview img:first-child { border-radius: 12px; }
+  .hd-preview .hd-desktop-shot { border-radius: 12px; }
   .hd-card { padding: 24px 20px; }
   .hd-access { padding-inline: 16px; }
   .hd-email { padding: 12px; gap: 10px; }
@@ -719,3 +719,31 @@
 
 .hd .hp-access-back {display:flex;align-items:center;font-size:13px;min-height:32px;color:var(--link);font-weight:600;margin:-5px 0 12px}
 .hd .hp-access-back:hover {text-decoration:underline;text-underline-offset:4px}
+
+/* The preview uses the original two screenshots at both sizes. Only the
+   surrounding UI changes tone. Keep the original portraits and badges. */
+.hd-preview .hd-shot {display:block;overflow:hidden;isolation:isolate}
+.hd-preview .hd-desktop-shot {position:relative}
+.hd-preview .hd-shot img {display:block;width:100%;height:auto}
+.hd[data-theme=bright] .hd-shot img {filter:invert(1) hue-rotate(180deg) saturate(.85)}
+.hd[data-theme=bright] .hd-shot::after,
+.hd[data-theme=bright] .hd-desktop-shot::before {
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:var(--shot) center/100% 100% no-repeat;
+}
+.hd-desktop-shot {--shot:url('/hammerdown/room.webp')}
+.hd-phone-shot {--shot:url('/hammerdown/phone.webp')}
+.hd-desktop-shot::after {clip-path:inset(35.35% 64.58% 22% 22.13% round 1.95% / 2.84%)}
+.hd-phone-shot::after {clip-path:inset(20.77% 34.36% 55.64% 26.15% round 6.1% / 3.05%)}
+.hd-desktop-shot::before {
+  mask: radial-gradient(ellipse 5% 7.3% at 66.4% 60.2%,black 97%,transparent),
+    radial-gradient(ellipse 3.6% 4.5% at 5.2% 6.2%,black 86%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 4.6% 28%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 4.6% 45.5%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 4.6% 63.1%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 4.6% 80.6%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 84.2% 27.7%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 84.2% 45.7%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 84.2% 63.3%,black 95%,transparent),
+    radial-gradient(ellipse 1.45% 2.1% at 84.2% 80.8%,black 95%,transparent);
+}

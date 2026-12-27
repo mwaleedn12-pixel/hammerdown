@@ -24,6 +24,7 @@ import { INITIAL_PLAYERS } from "@/data/initialPlayers";
 import { visibleInAuction } from "@/lib/platform";
 import { PSL_11_SQUADS, Psl11SquadPlayer } from "@/data/psl11Squads";
 import { afterUndo, ownerMove, type OwnerMove } from "@/lib/bidding";
+import { nextRoundPlayer } from "@/lib/lotRules";
 import { chooseSaleClip, hasClip, saleDuration } from "@/lib/anthem";
 import { soundEngine } from "@/lib/audio";
 import { validateBid, getNextMinimumIncrement } from "@/lib/rules";
@@ -354,7 +355,9 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const remoteRoom=useRef<Record<string,unknown> | null>(null);
   const submitting=useRef(false);
   const saveInFlight=useRef(0);
+  const nextHostSave=useRef<{key:string;state:Record<string,unknown>}|null>(null);
   const reloadShared=useRef<() => Promise<boolean>>(async()=>false);
+  const drainUpdates=useRef<()=>void>(()=>{});
   const reloadPrivate=useRef<(lists:boolean)=>Promise<boolean>>(async()=>true);
   const refreshAuction=async(includeWishlist=false)=>{
     if(!isSupabaseConfigured()) throw Error("Shared room unavailable. Check your connection.");
@@ -443,8 +446,21 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         }
         // Never replay a bid after an ambiguous network failure.
         if(error?.code==="PGRST202") compact.current=false;
-        const fresh=await fetchRemoteAuctionState();
-        if(fresh)receiveRoom(fresh);
+        let updated=false;
+        if(compact.current){
+          const since=Date.now();
+          const latest=await client.rpc("hd_live_read",{r:DEFAULT_ROOM_ID});
+          if(!latest.error && latest.data){
+            clock.sample(latest.data.serverMs,since);
+            updated=acceptUpdate(latest.data);
+          }
+        }
+        if(!updated){
+          const fresh=await fetchRemoteAuctionState();
+          if(fresh)receiveRoom(fresh);
+        }
+        if(move.type==="bid" && Number(remoteRoom.current?.revision)>Number(snapshot.revision))
+          return fail("The room updated. Check the latest bid before bidding again.");
         return fail(error?.message || "Check the current price before trying again.");
       }
       const {revision,...body}=update as Record<string,unknown>;
@@ -466,6 +482,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } finally {
       submitting.current=false;
       setBidPending(false);
+      drainUpdates.current();
     }
   };
 
@@ -527,21 +544,44 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           messages: messages.filter((message) => message.channel === "spectators"),
         };
         const revision=remoteRoom.current?.revision as number|undefined;
+        // Start and Open can be clicked before the first write returns. Keep
+        // the latest complete snapshot, but never race two saves on one revision.
+        if(scoped && saveInFlight.current){
+          nextHostSave.current={key,state:publicState};
+          return;
+        }
         supabaseSaveTimeoutRef.current = setTimeout(() => {
           supabaseSaveTimeoutRef.current=null;
           saveInFlight.current++;
-          void saveRemoteAuctionState(publicState,DEFAULT_ROOM_ID,revision).then(async ok=>{
-            if(scoped && ok && lastShared.current===key && remoteRoom.current?.revision===revision){
-              const fresh=await fetchRemoteAuctionState();
-              if(fresh && lastShared.current===key)receiveRoom(fresh);
+          const flush=async()=>{
+            let expected=revision;
+            let pending:{key:string;state:Record<string,unknown>}={key,state:publicState};
+            while(true){
+              const ok=await saveRemoteAuctionState(pending.state,DEFAULT_ROOM_ID,expected);
+              if(!ok){
+                const fresh=await fetchRemoteAuctionState();
+                if(!scoped && lastShared.current!==key)return;
+                nextHostSave.current=null;
+                if(fresh)receiveRoom(fresh);
+                setRoomIssue("The last change did not sync. Reload the room before continuing.");
+                return;
+              }
+              if(!scoped || expected==null)return;
+              // hd_revision increments once per successful write. Never adopt
+              // an unrelated newer revision for a queued edit (e.g. a bid).
+              const fresh=!nextHostSave.current && Number(remoteRoom.current?.revision)<=expected
+                ? await fetchRemoteAuctionState() : null;
+              const queued=nextHostSave.current;
+              nextHostSave.current=null;
+              if(!queued || queued.key!==lastShared.current){
+                if(fresh && lastShared.current===pending.key)receiveRoom(fresh);
+                return;
+              }
+              expected++;
+              pending=queued;
             }
-            if(!ok && lastShared.current===key){
-              const fresh=await fetchRemoteAuctionState();
-              if(lastShared.current!==key)return;
-              if(fresh)receiveRoom(fresh);
-              setRoomIssue("The last change did not sync. Reload the room before continuing.");
-            }
-          }).finally(()=>{saveInFlight.current--});
+          };
+          void flush().finally(()=>{saveInFlight.current--; drainUpdates.current()});
         }, 90);
       }
     }
@@ -870,6 +910,13 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             return !!state?.settings;
           };
           reloadShared.current=refreshRoom;
+          drainUpdates.current=()=>{
+            if(!disposed && !document.hidden && outstanding>Number(remoteRoom.current?.revision) &&
+               !submitting.current && !supabaseSaveTimeoutRef.current && !saveInFlight.current){
+              outstanding=0;
+              void refreshRoom();
+            }
+          };
           const streamRead=async()=>{
             const start=Date.now();
             const {data,error}=await client.rpc("hd_live_read",{r:DEFAULT_ROOM_ID});
@@ -912,6 +959,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           // When websockets drop, owners and viewers can still follow the room via HTTP.
           // A healthy socket can still miss a large row. Check only its version
           // during quiet periods, and download the catalogue only on a change.
+          const viewerLink=new URLSearchParams(location.search).get("role")==="spectator";
           const fallback=window.setInterval(async()=>{
             if(disposed || polling || document.hidden || (typeof navigator!=="undefined" && navigator.onLine===false) || location.pathname!=="/auction" || submitting.current ||
               saveInFlight.current || supabaseSaveTimeoutRef.current || Date.now()-lastEvent<1600)return;
@@ -919,9 +967,11 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             try {
               if(compact.current){
                 const current=remoteRoom.current;
-                // Anonymous viewers may not receive RLS-restricted socket events.
                 const busyRoom=current?.auctionStatus==="Live";
-                if(subscribed && Date.now()-lastEvent < (busyRoom ? 3600 : 12000))return;
+                // Anonymous viewers cannot rely on member-only socket events
+                // to learn that the host has just started the auction.
+                const watchingLobby=viewerLink && current?.auctionStatus==="Ready";
+                if(subscribed && Date.now()-lastEvent < (busyRoom || watchingLobby ? 3600 : 12000))return;
                 await catchUp();
                 return;
               }
@@ -935,6 +985,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             finally {polling=false;}
           },2000);
           detachRoomRefresh=()=>{
+            drainUpdates.current=()=>{};
             window.clearInterval(fallback);
             disposed=true;
             document.removeEventListener("visibilitychange",refreshWhenVisible);
@@ -1662,7 +1713,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if(db)void db.rpc("hd_step",{r:DEFAULT_ROOM_ID,action:"close",player:current.id,
           deadline:timerExpiresAt,amount:finalBid?.amount??null}).then(async({error})=>{
           await reloadShared.current();
-          if(error)setRoomIssue(error.message);
+          if(error && error.message!=="Lot changed")setRoomIssue(error.message);
         });
         return;
       }
@@ -1938,7 +1989,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if(acceptsPrice(r.originalFranchiseId,r.revisedBidAmount!))acceptRtmFinal();
       else declineRtmFinal();
     }else if(choice==="raise" && amount && acceptsPrice(r.highestBidderFranchiseId,amount) &&
-      amount>=r.initialBidAmount+getNextMinimumIncrement(r.initialBidAmount,settings.basePrices)){
+      amount>r.initialBidAmount+getNextMinimumIncrement(r.initialBidAmount,settings.basePrices)){
       submitRtmRaise(amount);
     }else{
       setRtmState({...r,answer:undefined,stage:"rtm_decision",revisedBidAmount:r.initialBidAmount,expiresAt:Date.now()+30000});
@@ -1946,12 +1997,13 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
   const respondRtm=async(choice:RtmChoice,amount?:number)=>{
     if(!rtmState?.active || rtmState.answer || auctionStatus!=="Live" ||
-       !rtmState.expiresAt || Date.now()>=rtmState.expiresAt)return "Decision unavailable.";
+       !rtmState.expiresAt || clock.now()>=rtmState.expiresAt)return "Decision unavailable.";
     const acting=rtmState.stage==="awaiting_raise" ? rtmState.highestBidderFranchiseId : rtmState.originalFranchiseId;
     if(role!=="team_owner" || !authenticatedFranchiseId || acting!==authenticatedFranchiseId)
       return "Only the acting franchise owner can decide.";
+    if(choice==="hold")return "Enter a final offer above the next bid.";
     if(choice==="raise" && (!amount || !Number.isSafeInteger(amount) ||
-       amount<rtmState.initialBidAmount+getNextMinimumIncrement(rtmState.initialBidAmount,settings.basePrices) ||
+       amount<=rtmState.initialBidAmount+getNextMinimumIncrement(rtmState.initialBidAmount,settings.basePrices) ||
        !acceptsPrice(rtmState.highestBidderFranchiseId,amount)))return "Check the increment and available purse.";
     if(choice==="match" && !acceptsPrice(rtmState.originalFranchiseId,rtmState.revisedBidAmount!))return "Your squad or purse cannot cover this price.";
     const client=getSupabase();
@@ -2059,7 +2111,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Real-time automatic skip/out rule check
   useEffect(() => {
-    if (role!=="admin" || auctionStatus !== "Live" || !isTimerRunning || !currentPlayer) return;
+    if (scoped || role!=="admin" || auctionStatus !== "Live" || !isTimerRunning || !currentPlayer) return;
 
     const currentLeadingFranchiseId = highestBid ? highestBid.franchiseId : null;
     const eligibleFranchises = franchises.filter((f) => {
@@ -2071,7 +2123,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     for (const f of eligibleFranchises) {
       if (f.id === currentLeadingFranchiseId) continue;
       const status = franchiseStatuses[f.id];
-      if (status !== "out") {
+      if (status !== "out" && status !== "skipped") {
         allOthersOut = false;
         break;
       }
@@ -2481,20 +2533,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         (!selectedPlayerIds || selectedPlayerIds.length === 0 || selectedPlayerIds.includes(p.id));
 
       if (shouldReEnter) {
-        const discountFactor = Math.max(0.5, 1 - discountPercent / 100);
-        const newPrice = Math.round(p.basePrice * discountFactor);
-        return {
-          ...p,
-          status: "upcoming" as const,
-          auctionRound: (p.auctionRound || 1) + 1,
-          basePrice: newPrice,
-          currentPrice: newPrice,
-        };
+        return nextRoundPlayer(p,settings.basePrices);
       }
       return p;
     });
 
-    const newIdx = updatedPlayers.findIndex((p) => p.status === "upcoming" && visibleInAuction(p));
+    const newIdx = updatedPlayers.findIndex((p,i) => players[i].status==="unsold" && p.status === "upcoming");
     if(newIdx<0)return;
     const duration = settings.defaultTimerSeconds || 30;
     const expiresAt = clock.now() + duration * 1000;
@@ -2510,7 +2554,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     lastFinalizedIdxRef.current = null;
 
     const count = selectedPlayerIds && selectedPlayerIds.length > 0 ? selectedPlayerIds.length : "all";
-    addLog("round2", `Accelerated Auction Round started for ${count} unsold players with ${discountPercent}% price adjustment.`);
+    addLog("round2", `Unsold round started for ${count} players at the next lower price tier.`);
 
     broadcastSync({
       players: updatedPlayers,
@@ -2540,8 +2584,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if(first<0)return;
     const eligible = new Set(players.filter(p=>visibleInAuction(p) && ["upcoming","unsold"].includes(p.status)).map(p=>p.id));
     const run = new Set(ids.filter(id=>eligible.has(id)));
-    if(players[first].status==="unsold")
-      setPlayers(players.map(p=>run.has(p.id)&&p.status==="unsold"?{...p,status:"upcoming",currentPrice:p.basePrice}:p));
+    if(players.some(p=>run.has(p.id)&&p.status==="unsold"))
+      setPlayers(players.map(p=>run.has(p.id)&&p.status==="unsold"?nextRoundPlayer(p,settings.basePrices):p));
     setSettings(s=>({...s,openingQueue:Array.from(run).slice(1),openedAt:clock.now(),customQueue:s.customQueue?.filter(id=>!run.has(id)) ?? []}));
     selectPlayerForAuction(ids[0]);
   };
@@ -2598,8 +2642,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const startAuction = (waitForOpening=false) => {
-    if(tradeOffers.some(t=>t.status==="pending"))return;
     if(role!=="admin"||["Live","Paused"].includes(auctionStatus))return;
+    if(!players.some(p=>visibleInAuction(p) && ["upcoming","live"].includes(p.status)))return;
+    if(tradeOffers.some(t=>t.status==="pending")){
+      setTradeOffers(offers=>offers.map(t=>t.status==="pending"?{...t,status:"rejected" as const}:t));
+      addLog("admin","Pending trades declined when bidding began.");
+    }
     if(waitForOpening){
       setAuctionStatus("Live");
       setSettings(s=>({...s,openingQueue:[],openedAt:undefined}));
@@ -2716,18 +2764,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const updatedPlayers = players.map((p) => {
       if (p.status === "unsold" && visibleInAuction(p)) {
-        return {
-          ...p,
-          status: "upcoming" as const,
-          auctionRound: 2,
-          basePrice: Math.round(p.basePrice * 0.8),
-          currentPrice: Math.round(p.basePrice * 0.8),
-        };
+        return nextRoundPlayer(p,settings.basePrices);
       }
       return p;
     });
 
-    const firstUnsoldIdx = updatedPlayers.findIndex((p) => p.status === "upcoming" && visibleInAuction(p));
+    const firstUnsoldIdx = updatedPlayers.findIndex((p,i) => players[i].status==="unsold" && p.status === "upcoming");
     const targetIdx = firstUnsoldIdx !== -1 ? firstUnsoldIdx : 0;
     const duration = settings.defaultTimerSeconds || 30;
     const expiresAt = clock.now() + duration * 1000;
@@ -2828,11 +2870,13 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     broadcastSync({ players: updatedPlayers });
   };
 
-  const retainPlayer = (franchiseId: string, playerId: string, price: number) => {
+  const retainPlayer = (franchiseId: string, playerId: string) => {
     if (isSupabaseConfigured() || role !== "team_owner" || franchiseId!==authenticatedFranchiseId || settings.signingsLocked || auctionStatus!=="Ready") return;
     const franchise = franchises.find((f) => f.id === franchiseId);
     const player = players.find((p) => p.id === playerId);
-    if (!franchise || !player) return;
+    const price=player?.lastPSLPrice;
+    if (!franchise || !player || player.previousFranchiseId!==franchiseId || player.status!=="upcoming" ||
+        !price || price<=0 || price>franchise.remainingPurse) return;
 
     const updatedPlayers = players.map((p) =>
       p.id === playerId

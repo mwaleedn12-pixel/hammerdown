@@ -42,7 +42,7 @@ import { Standings } from "./Standings";
 import { DownloadMenu, Rosters, RosterDialog, Trades } from "../admin/Rosters";
 import { PlayerList, Room } from "./Room";
 import { SaleAudio } from "@/components/AuctionAnnouncementOverlay";
-import { RtmModal } from "@/components/RtmModal";
+import { RtmModal, RtmStatus } from "@/components/RtmModal";
 import { AccountBar } from "@/components/AccountBar";
 import { SurfaceMotion } from "@/components/SurfaceMotion";
 import { PauseRequests, OwnerAlert } from "@/components/PauseRequests";
@@ -309,6 +309,7 @@ export default function Auction() {
             </section>
           )}
           {!compact && liveRoom && <RoomSummary />}
+          {!compact && liveRoom && <RtmStatus/>}
           {!compact && mine && app.rtmState?.active && <RtmModal />}
           {!compact && pending > 0 && tab !== "trades" && (
             <a href="#trades" className="ad-note ad-line">

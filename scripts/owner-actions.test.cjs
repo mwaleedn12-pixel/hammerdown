@@ -36,6 +36,7 @@ create table psl_private_team_state(id int);create table psl_auction_owner_messa
     players: ["p1", "p2"].map((id) => ({
       id,
       previousFranchiseId: id === "p1" ? "t1" : "t2",
+      lastPSLPrice: 100,
       status: "upcoming",
       basePrice: 100,
     })),
@@ -61,7 +62,9 @@ create table psl_private_team_state(id int);create table psl_auction_owner_messa
   const sign = { op: "sign", player: "p1", kind: "retained", price: 100 };
   await assert.rejects(run(sign), /Join the current/);
   await db.exec("begin");
-  assert.equal((await run({...sign,actingTeam:"t1"})).players[0].status,"retained");
+  const retained=(await run({...sign,price:1,actingTeam:"t1"})).players[0];
+  assert.equal(retained.status,"retained");
+  assert.equal(retained.soldPrice,100);
   assert.equal((await run({...sign,actingTeam:"t2",player:"p2"})).players[1].status,"retained");
   const record={op:"offer",actingTeam:"t1",team:"t2",giveIds:["p1"],takeIds:["p2"]};
   const traded=await run(record);

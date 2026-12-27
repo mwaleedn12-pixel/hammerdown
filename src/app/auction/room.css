@@ -552,3 +552,31 @@
   .stadium .room-links .ad-btn { margin-left:auto; order:1; min-height:38px; padding:7px 10px }
   body .hd.ad .room-links .hd-indicator { gap:6px; padding:6px 8px }
 }
+
+.hd .hd-rtm-status {
+  display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center;
+  margin:12px 0; padding:12px 16px; border-radius:16px;
+  color:var(--title); border:1px solid color-mix(in srgb,var(--club) 56%,var(--stroke));
+  border-left:5px solid var(--club);
+  background:linear-gradient(105deg,color-mix(in srgb,var(--club) 16%,transparent),transparent 70%),var(--surface);
+}
+.hd .hd-rtm-status img { width:42px; height:42px; object-fit:contain }
+.hd .hd-rtm-status div { flex:1 1 190px; min-width:0 }
+.hd .hd-rtm-status small { display:block; color:var(--dim); margin-top:3px }
+.hd .hd-rtm-status b { margin-left:auto; font:800 22px "HD Barlow"; white-space:nowrap }
+.hd.stadium .team-rail article { container-type:inline-size }
+@container (max-width:210px) {
+  .hd.stadium .team-rail article .hd-squad-stats { grid-template-columns:1fr; gap:2px }
+  .hd.stadium .team-rail article .hd-squad-stats > span {
+    display:flex; align-items:center; justify-content:space-between; padding:3px 6px; font-size:10px;
+  }
+  .hd.stadium .team-rail article .hd-squad-stats b { font-size:16px }
+}
+@media (max-width:760px), (pointer:coarse) {
+  .hd.ad.stadium :is(.room-bar,.ad-tabs,.hd-room-summary,.team-rail article,.pitch-center) {
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+  }
+  .hd.ad.stadium .ad-btn { touch-action:manipulation }
+  .hd .hd-watch-actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; max-width:100% }
+  .hd.ad .hd-watch-actions .ad-btn { min-height:36px }
+}

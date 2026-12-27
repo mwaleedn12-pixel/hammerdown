@@ -60,12 +60,13 @@ assert.match(render(Trades), /Record a trade/);
   const { draftRosterChange } = require("../src/app/admin/draftRoster");
   const { rebalance } = require("../src/app/admin/model");
   const [a,b] = room.franchises;
-  const player = {...room.players[0],previousFranchiseId:a.id};
+  const player = {...room.players[0],previousFranchiseId:a.id,lastPSLPrice:1000000};
   const draft = {...room,players:[player],settings:{...room.settings,allowTradesBeforeAuction:true}};
   const update = (before, command) => rebalance(before, {...before,...draftRosterChange(before,command)});
   const sign = {op:"sign",kind:"retained",player:player.id,actingTeam:a.id,price:1000000};
   assert.throws(()=>update(draft,{...sign,actingTeam:b.id}),/previous squad/);
-  const signed = update(draft,sign);
+  const signed = update(draft,{...sign,price:1});
+  assert.equal(signed.players[0].soldPrice,player.lastPSLPrice);
   assert.equal(signed.franchises[0].remainingPurse,a.remainingPurse-sign.price);
   assert.equal(update(signed,{...sign,op:"remove"}).franchises[0].remainingPurse,a.remainingPurse);
   const transfer = {op:"offer",actingTeam:a.id,team:b.id,giveIds:[player.id],takeIds:[],requestedCash:250000};
@@ -149,6 +150,11 @@ const emerging = starter.find(p => !p.isOverseas && p.isUncapped);
 assert.notEqual(playerColors(domestic)["--tone"], playerColors(emerging)["--tone"]);
 assert.equal(playerColors(domestic)["--second"], "#ffffff");
 assert.equal(playerColors(emerging)["--second"], "#ffffff");
+for (const nationality of ["India","IND","Indian"]) {
+  const india=playerColors({...emerging,nationality,isUncapped:true});
+  assert.equal(india["--tone"],"#2474ed");
+  assert.equal(india["--second"],"#ff922f");
+}
 const league = stadiumSurface().backgroundImage;
 assert.equal(room.franchises.length, 8);
 for (const team of room.franchises) {
@@ -329,16 +335,23 @@ for (const [i, previous] of room.franchises.entries()) {
   app.role="admin";
   assert.equal(render(RtmModal),"");
   assert.doesNotMatch(render(Room),/rtm-sheet|Cancel RTM|Use RTM/);
+  assert.match(render(Room),/RTM available/);
   app.role="team_owner";
   app.activeFranchise = leader;
   assert.equal(render(RtmModal),"");
   app.rtmState.stage = "awaiting_raise";
   assert.match(render(RtmModal), /Raise bid/);
+  assert.doesNotMatch(render(RtmModal), /Hold bid/);
   app.rtmState.expiresAt=Date.now()-1;
   assert.equal(render(RtmModal),"");
   app.rtmState.expiresAt=Date.now()+30000;
   app.role = "spectator";
   assert.doesNotMatch(render(RtmModal), /Raise bid|Cancel RTM/);
+  assert.match(render(Room), /to set the final bid/);
+  app.rtmState.stage="rtm_decision";
+  app.rtmState.revisedBidAmount=7000000;
+  assert.match(render(Room), /Waiting for confirmation from/);
+  assert.equal(render(RtmModal),"");
   app.announcementOverlay = { id: "sale", type: "sold", franchise: previous, player: first, amount: 6000000 };
   app.authenticatedFranchiseId = undefined;
   const sale = render(AuctionAnnouncementOverlay);
@@ -549,5 +562,23 @@ async function testControls(){
     assert.equal(messages[1].text,declineText(room.settings.id,"msg"));
     console.log("PASS scoped refresh, error recovery, owner request and host controls");
   }finally{renderer.act(()=>tree?.unmount())}
+}
+{
+  const {nextRoundPlayer,allPassed,requestText,playerRequests}=require("../src/lib/lotRules");
+  const tiers=[6,11,22,42].map(value=>({price:value*1e6}));
+  for(const [before,after] of [[42,22],[22,11],[11,6],[6,6]]){
+    const next=nextRoundPlayer({basePrice:before*1e6,status:"unsold"},tiers);
+    assert.equal(next.basePrice,after*1e6);
+    assert.equal(next.currentPrice,next.basePrice);
+  }
+  const seats=["a","b","c","d"], votes={a:"skipped",b:"out",c:"skipped",d:"out",e:"active"};
+  assert.ok(allPassed(seats,undefined,votes));
+  assert.ok(!allPassed([...seats,"e"],undefined,votes));
+  assert.ok(allPassed([...seats,"e"],"e",votes));
+  assert.ok(!allPassed([],undefined,votes));
+  const msg=(franchiseId,add,timestamp,id="room")=>({text:requestText(id,"p1",add),franchiseId,timestamp,senderRole:"team_owner",channel:"owners"});
+  const requests=playerRequests([msg("a",false,3),msg("a",true,1),msg("b",true,2),msg("c",true,4,"other"),{...msg("d",true,4),senderRole:"spectator"}],"room");
+  assert.deepEqual([...requests.get("p1")],["b"]);
+  console.log("PASS unsold price tiers, online passes, request isolation and withdrawal");
 }
 testOverview().then(testControls).catch(e=>{console.error(e);process.exitCode=1});

@@ -5,7 +5,7 @@ import "./identity.css";
 import { AuctionProvider } from "@/context/AuctionContext";
 import { AuctionLayoutShell } from "@/components/AuctionLayoutShell";
 
-export const viewport: Viewport = { width: "device-width", initialScale: 0.85, userScalable: true };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, userScalable: true };
 
 export const metadata: Metadata = {
   title: "Hammerdown | HBL PSL Auction Platform",

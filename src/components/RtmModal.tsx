@@ -7,6 +7,22 @@ import { useAuction } from "@/context/AuctionContext";
 import { getNextMinimumIncrement } from "@/lib/rules";
 import type { RtmChoice } from "@/types/auction";
 
+export function RtmStatus(){
+  const {rtmState:r,franchises,settings,players}=useAuction();
+  if(!r?.active)return null;
+  const team=franchises.find(f=>f.id===r.originalFranchiseId);
+  const player=players.find(p=>p.id===r.playerId);
+  const raising=r.stage==="awaiting_raise";
+  const amount=r.revisedBidAmount??r.initialBidAmount;
+  return <aside className="hd-rtm-status" role="status" style={{"--club":team?.primaryColor||"#7bbaff"} as React.CSSProperties}>
+    {team?.logo && <img alt="" src={team.logo}/>}
+    <div><strong>{r.stage==="prompt_rtm"?"RTM available":"RTM exercised"} · {player?.name}</strong>
+      <small>{r.answer ? "Confirming decision…" : raising ? "Waiting for "+r.highestBidderFranchiseName+" to set the final bid" :
+        "Waiting for confirmation from "+r.originalFranchiseName}</small></div>
+    <b>{settings.currency} {amount>=1e7?amount/1e7+" Cr":amount/1e5+" L"}</b>
+  </aside>;
+}
+
 export function RtmModal() {
   const {
     rtmState: r,
@@ -59,19 +75,17 @@ export function RtmModal() {
     (settings.currency || "PKR") +
     " " +
     (n >= 1e7 ? n / 1e7 + " Cr" : n / 1e5 + " L");
+  const offer = Math.round(Number(price)*1e5);
+  const validOffer = Number.isSafeInteger(offer) && offer>min && offer<=(activeFranchise?.remainingPurse??0);
   const busy = sending;
   async function choose(choice: RtmChoice) {
-    if (busy) return;
+    if (busy || (raising && !validOffer)) return;
     send(true);
     try {
       report(
         await respondRtm(
           choice,
-          choice === "raise"
-            ? price
-              ? Math.round(Number(price) * 1e5)
-              : min
-            : undefined,
+          choice === "raise" ? offer : undefined,
         ),
       );
     } catch {
@@ -128,7 +142,7 @@ export function RtmModal() {
         </div>
         <strong>
           {raising
-            ? "Raise the price or keep the current bid"
+            ? "Set your final bid"
             : initial
               ? "Use a right-to-match card?"
               : "Match the final price?"}
@@ -136,29 +150,24 @@ export function RtmModal() {
         <p>{raising ? r.highestBidderFranchiseName : r.originalFranchiseName} to decide</p>
         {raising && (
           <label>
-            Final bid in lakh · minimum {money(min)}
+            Enter a price above {money(min)} in lakh
             <input
               type="number"
-              min={min / 1e5}
-              step="0.01"
-              placeholder={String(min / 1e5)}
+              min={(min+1) / 1e5}
+              step="0.00001"
+              inputMode="decimal"
+              placeholder={"Above "+min/1e5}
               value={price}
               onChange={(e) => edit(e.target.value)}
             />
+            {price && <small>{validOffer ? money(offer) : "Enter more than the next bid, within your purse."}</small>}
           </label>
         )}
         {error && <p role="alert">{error}</p>}
           <footer>
+            {!raising && <button disabled={busy} onClick={()=>choose(initial?"decline":"pass")}>Decline</button>}
             <button
-              disabled={busy}
-              onClick={() =>
-                choose(raising ? "hold" : initial ? "decline" : "pass")
-              }
-            >
-              {raising ? "Keep price" : "Decline"}
-            </button>
-            <button
-              disabled={busy}
+              disabled={busy || (raising && !validOffer)}
               onClick={() =>
                 choose(raising ? "raise" : initial ? "exercise" : "match")
               }

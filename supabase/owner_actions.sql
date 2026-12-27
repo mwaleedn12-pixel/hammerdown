@@ -60,7 +60,7 @@ begin
       item:=(item-array['soldToFranchiseId','soldPrice','isRetained','isDirectSigning','additionalSigning']) ||
         jsonb_build_object('status','upcoming','currentPrice',item->'basePrice');
     else
-      price:=case when kind='extra' then 0 else (command->>'price')::bigint end;
+      price:=case when kind='extra' then 0 when kind='retained' then (item->>'lastPSLPrice')::bigint else (command->>'price')::bigint end;
       if coalesce(kind,'') not in ('retained','direct','extra') or (kind<>'extra' and coalesce(price,0)<=0) then raise exception 'Invalid signing'; end if;
       if kind='retained' and item->>'previousFranchiseId' is distinct from me then
         raise exception 'Only players from your previous squad can be retained';
