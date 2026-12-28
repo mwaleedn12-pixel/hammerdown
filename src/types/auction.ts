@@ -158,6 +158,7 @@ export interface AuctionSettings {
   allowRetentions?: boolean;
   allowTradesBeforeAuction?: boolean;
   allowTradesAfterAuction?: boolean;
+  tradeFormats?: { swap: boolean; cash: boolean; mixed: boolean };
   reEnterUnsoldRule?: 'all' | 'selected' | 'none';
   unsoldDiscountPercent?: number;
   basePrices?: { price: number; increment: number }[];

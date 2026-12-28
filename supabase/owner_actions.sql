@@ -107,6 +107,12 @@ begin
         or (cash>0 and coalesce((deal->>'requestedCash')::bigint,0)>0)
         then raise exception 'Only one side may pay cash'; end if;
       cash:=cash-coalesce((deal->>'requestedCash')::bigint,0);
+      -- Derive the format from the actual assets on offer. Re-check pending
+      -- deals on acceptance so changing the rules cannot be bypassed.
+      if not coalesce((cfg->'tradeFormats'->>(case
+        when cardinality(giving)=0 or cardinality(taking)=0 then 'cash'
+        when cash<>0 then 'mixed' else 'swap' end))::boolean,true)
+      then raise exception 'This trade type is disabled'; end if;
       if a=b or not exists(select from jsonb_array_elements(teams) f where f->>'id'=b)
         or (cardinality(giving)=0 and cash<=0) or (cardinality(taking)=0 and cash>=0)
         or cardinality(involved)<>(select count(distinct p->>'id') from jsonb_array_elements(pool) p

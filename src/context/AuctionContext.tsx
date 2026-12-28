@@ -31,6 +31,7 @@ import { validateBid, getNextMinimumIncrement } from "@/lib/rules";
 import confetti from "canvas-confetti";
 import {
   getSupabase,
+  reportRoomIssue,
   isSupabaseConfigured,
   fetchRemoteAuctionState,
   saveRemoteAuctionState,
@@ -59,6 +60,8 @@ interface AuctionAnnouncement {
   amount?: number;
 }
 
+type OwnerInvite = {team:string; code:string; currentUserId?:string};
+
 interface AuctionContextType {
   renameProfile: (name:string)=>void;
   deleteSharedAuction: (blank:AuctionSetup)=>Promise<boolean>;
@@ -67,7 +70,7 @@ interface AuctionContextType {
   role: UserRole;
   authenticatedFranchiseId: string | null;
   activeFranchise: Franchise | undefined;
-  loginWithAccount: (email: string, password: string, expectedRole: "admin" | "team_owner") => Promise<{ success: boolean; message: string }>;
+  loginWithAccount: (email: string, password: string, expectedRole: "admin" | "team_owner", invite?:OwnerInvite) => Promise<{ success: boolean; message: string }>;
   signupAdmin: (email: string, password: string, name: string, whatsapp?: string) => Promise<{ success: boolean; message: string }>;
   sendPasswordReset: (email: string) => Promise<{ success: boolean; message: string }>;
   registerTeamOwner: (email: string, password: string, name: string, inviteCode: string, franchiseId: string) => Promise<{ success: boolean; message: string }>;
@@ -92,6 +95,7 @@ interface AuctionContextType {
   countdown?: Countdown;
   serverNow?: ()=>number;
   connectionQuality?: "slow"|"good"|"offline";
+  latencyMs?: number;
   timerExpiresAt: number | null;
   isTimerRunning: boolean;
   settings: AuctionSettings;
@@ -234,6 +238,13 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [currentBids, setCurrentBids] = useState<Bid[]>([]);
   const [franchiseStatuses, setFranchiseStatuses] = useState<Record<string, 'active' | 'skipped' | 'out'>>({});
   const [clock]=useState(makeClock);
+  const [latencyMs,setLatency]=useState<number>();
+  const measure=useCallback((start:number)=>{
+    const ms=Math.max(0,Date.now()-start);
+    setLatency(last=>last!=null && Math.abs(ms-last)<80?last:ms);
+    if(typeof navigator==="undefined" || navigator.onLine!==false)setQuality(ms>800?"slow":"good");
+    return ms;
+  },[]);
   const [countdown]=useState(()=>makeCountdown(DEFAULT_SETTINGS.defaultTimerSeconds));
   const [timer, setInitialTimer] = useState<number>(DEFAULT_SETTINGS.defaultTimerSeconds);
   const setTimer=useCallback((n:number)=>{countdown.update(n);setInitialTimer(n)},[countdown]);
@@ -435,6 +446,11 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if(scoped && compact.current && move.type!=="chat"){
         const start=Date.now();
         const {data,error}=await client.rpc("hd_live_move",{r:DEFAULT_ROOM_ID,expected:snapshot.revision,move});
+        const elapsed=measure(start);
+        if(move.type==="bid"){
+          if(error || !data)reportRoomIssue("bid_unconfirmed",elapsed);
+          else if(elapsed>800)reportRoomIssue("slow_bid",elapsed);
+        }
         if(!error && data){
           clock.sample(data.serverMs,start);
           if(!acceptUpdate(data)){
@@ -559,6 +575,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             while(true){
               const ok=await saveRemoteAuctionState(pending.state,DEFAULT_ROOM_ID,expected);
               if(!ok){
+                reportRoomIssue("save_failed");
                 const fresh=await fetchRemoteAuctionState();
                 if(!scoped && lastShared.current!==key)return;
                 nextHostSave.current=null;
@@ -894,15 +911,18 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             const version=++generation;
             const before=lastShared.current;
             let failed=false;
+            const started=Date.now();
             const state=await fetchRemoteAuctionState(DEFAULT_ROOM_ID,()=>{failed=true});
             if(disposed)return false;
             if(version!==generation)return lastShared.current!==before;
             setRoomLoaded(true);
             if(lastShared.current!==before)return true;
             if(failed){
+              reportRoomIssue("sync_failed",Date.now()-started);
               setRoomIssue("Unable to load the shared room. Changes on this device are not syncing.");
               return false;
             }
+            if(Date.now()-started>2000)reportRoomIssue("slow_read",Date.now()-started);
             remoteReady.current=true;
             setRoomIssue("");
             if(state?.settings)receiveRoom(state);
@@ -926,7 +946,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
               return null;
             }
             clock.sample(data.serverMs,start);
-            setQuality(Date.now()-start>800?"slow":"good");
+            const elapsed=measure(start);
+            if(elapsed>800)reportRoomIssue("slow_read",elapsed);
             return data as LiveUpdate;
           };
           const applyEvent=(msg:LiveUpdate)=>{
@@ -936,7 +957,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
               if(!document.hidden)void refreshRoom();
             }else lastEvent=Date.now();
           };
-          const catchUp=async()=>{
+          const reconcile=async()=>{
             if(disposed || document.hidden || (typeof navigator!=="undefined" && navigator.onLine===false))return;
             if(compact.current){
               const msg=await streamRead();
@@ -944,6 +965,9 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             }
             if(!disposed && await refreshRoom() && !disposed)setQuality("good");
           };
+          // A resumed tab often receives online, visibility and subscription events together.
+          let activeRead:Promise<void>|undefined;
+          const catchUp=()=>activeRead??(activeRead=reconcile().finally(()=>{activeRead=undefined}));
           const offline=()=>{setQuality("offline");setIsCloudConnected(false)};
           const online=()=>{setQuality("slow");setIsCloudConnected(subscribed);refreshWhenVisible()};
           const refreshWhenVisible=()=>{
@@ -955,6 +979,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
           document.addEventListener("visibilitychange",refreshWhenVisible);
           window.addEventListener("online",online);
+          window.addEventListener("pageshow",refreshWhenVisible);
           window.addEventListener("offline",offline);
           // When websockets drop, owners and viewers can still follow the room via HTTP.
           // A healthy socket can still miss a large row. Check only its version
@@ -990,6 +1015,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             disposed=true;
             document.removeEventListener("visibilitychange",refreshWhenVisible);
             window.removeEventListener("online",online);
+            window.removeEventListener("pageshow",refreshWhenVisible);
             window.removeEventListener("offline",offline);
           };
           void refreshRoom();
@@ -1039,7 +1065,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             .subscribe((status) => {
               if(disposed)return;
               subscribed=status==="SUBSCRIBED";
-              setIsCloudConnected(subscribed);
+              setIsCloudConnected(subscribed && (typeof navigator==="undefined" || navigator.onLine!==false));
+              if(!subscribed && connectedOnce && (typeof navigator==="undefined" || navigator.onLine!==false)){
+                setQuality("slow");
+                lastEvent=0;
+                void catchUp();
+              }
               if(status==="SUBSCRIBED"){
                 setQuality("good");
                 if(compact.current)void catchUp();
@@ -1131,11 +1162,15 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     soundEngine.playGavelHammerSound();
   }, [announcementOverlay,settings.playTeamAnthem,settings.openingDelaySeconds]);
 
-  const loginWithAccount = async (email: string, password: string, expectedRole: "admin" | "team_owner") => {
+  const loginWithAccount = async (email: string, password: string, expectedRole: "admin" | "team_owner", invite?:OwnerInvite) => {
     const client = getSupabase();
     if (!client) return { success: false, message: "Secure accounts require Supabase to be configured." };
-    const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
+    const { data, error } = invite?.currentUserId
+      ? await client.auth.getUser()
+      : await client.auth.signInWithPassword({ email: email.trim(), password });
     if (error || !data.user) return { success: false, message: error?.message || "Sign-in failed." };
+    if (invite?.currentUserId && data.user.id !== invite.currentUserId)
+      return {success:false,message:"The signed-in account changed. Reload the invitation and try again."};
     const { data: profile, error: profileError } = scoped?await scopedProfile(client,data.user.id):multiRoomEnabled?await originalProfile(client,data.user.id):await client
       .from("psl_user_roles")
       .select("role, franchise_id, display_name")
@@ -1145,6 +1180,15 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const {data:assigned}=await client.rpc("psl_my_role");
       if(assigned==="admin" && expectedRole==="admin")return {success:true,message:"Signed in."};
       return {success:false,message:"Could not load account permissions. Retry the connection."};
+    }
+    if (expectedRole==="team_owner" && invite) {
+      if (!profile) {
+        const metadata=data.user.user_metadata;
+        const name=String(metadata?.display_name || metadata?.full_name || metadata?.name || "").trim().slice(0,80);
+        return claimTeam(client, name.length>=2 ? name : "Team owner", invite.code, invite.team);
+      }
+      if (profile.role!=="team_owner" || profile.franchise_id!==invite.team)
+        return {success:false,message:"This account already has a different role in this auction. Use a different account."};
     }
     if (!profile) {
       if (expectedRole === "team_owner" || data.user.user_metadata?.account_type === "team_owner") {
@@ -1191,29 +1235,31 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!client) return { success: false, message: "Secure team registration requires Supabase to be configured." };
     if (password.length < 10) return { success: false, message: "Use a password with at least 10 characters." };
     const { data: sessionData } = await client.auth.getSession();
-    if (sessionData.session && sessionData.session.user.email?.toLowerCase() !== email.trim().toLowerCase()) {
-      return { success: false, message: "Sign in with the same email address used for this owner account." };
+    if (sessionData.session) {
+      return {success:false,message:"An account is already signed in. Reload to continue with it or switch accounts."};
     }
-    if (!sessionData.session) {
-      const { data, error } = await client.auth.signUp({
-        email: email.trim(),
-        password,
-        options: {
-          emailRedirectTo: window.location.origin + "/join",
-          data: { display_name: name.trim(), account_type: "team_owner" },
-        },
-      });
-      if (error || !data.user) return { success: false, message: error?.message || "Account creation failed." };
-      if (data.session) sendWelcome(data.session.access_token);
-      if (!data.session) return { success: false, message: "Confirm your email, then reopen your invitation and sign in to claim your team." };
-    }
+    const { data, error } = await client.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        emailRedirectTo: window.location.origin + "/join" + (scoped ? "?auction="+encodeURIComponent(DEFAULT_ROOM_ID) : ""),
+        data: { display_name: name.trim(), account_type: "team_owner" },
+      },
+    });
+    if (error || !data.user) return { success: false, message: error?.message || "Account creation failed." };
+    if (!data.session) return { success: false, message: "Confirm your email, then reopen your invitation and sign in to claim your team." };
+    sendWelcome(data.session.access_token);
+    return claimTeam(client,name,inviteCode,expectedFranchiseId);
+  };
+
+  const claimTeam = async (client:NonNullable<ReturnType<typeof getSupabase>>, name:string, inviteCode:string, expectedFranchiseId:string) => {
     const { data: franchiseId, error: claimError } = scoped ? await client.rpc("hd_private",{r:DEFAULT_ROOM_ID,op:"claim",
       payload:{team:expectedFranchiseId,code:inviteCode.trim(),name:name.trim()}}) : await client.rpc("psl_claim_franchise", {
       p_code: inviteCode.trim().toUpperCase(),
       p_display_name: name.trim(),
       p_franchise_id: expectedFranchiseId,
     });
-    if (claimError || !franchiseId) {
+    if (claimError || franchiseId!==expectedFranchiseId) {
       return { success: false, message: claimError?.message || "This invitation could not be claimed." };
     }
     setRole("team_owner");
@@ -1246,7 +1292,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   ) => {
     const newLog: AuctionEventLog = {
       id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      timestamp: Date.now(),
+      timestamp: clock.now(),
       type,
       description,
       ...extra,
@@ -2800,6 +2846,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const resetAuction = () => {
+    if (role !== "admin" || typeof window==="undefined" ||
+        !window.confirm("Reset this auction and clear its bids, squads and trades?")) return;
     setFranchises(INITIAL_FRANCHISES);
     setPlayers(INITIAL_PLAYERS);
     setCurrentPlayerIndex(0);
@@ -3247,6 +3295,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         timer,
         countdown,
         serverNow:clock.now,
+        latencyMs,
         connectionQuality,
         timerExpiresAt,
         isTimerRunning,

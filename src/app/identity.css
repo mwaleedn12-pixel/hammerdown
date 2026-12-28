@@ -36,6 +36,14 @@ body .hd[data-theme] :focus-visible {outline:2px solid var(--sea);outline-offset
 body .hd.hd-auth .hd-card {border-radius:18px;padding:clamp(20px,2.5vw,36px)}
 body .hd.hd-auth .hd-card:before {inset:-1px auto auto 28px;width:88px;height:4px;background:linear-gradient(90deg,var(--seam) 72%,transparent 72% 77%,var(--sea) 77%);border-radius:2px}
 body .hd.hd-auth .hd-pass>span {background:var(--wash);border-color:var(--edge);border-radius:50%;color:var(--sea)}
+.hd-invite-modes,.hd-invite-account {margin:18px 0;border:1px solid var(--edge);border-radius:13px;background:var(--wash)}
+.hd-invite-account {padding:14px;color:var(--dim);overflow-wrap:anywhere}
+.hd-invite-account strong {display:block;color:var(--title);margin-top:3px}
+.hd-invite-modes {display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px}
+.hd-invite-modes button {min-height:44px;border-radius:9px;color:var(--dim);font-weight:700}
+.hd-invite-modes button[aria-pressed=true] {background:var(--sea);color:var(--base)}
+.hd-invite-modes button[aria-pressed=false]:hover {background:var(--wash);color:var(--title)}
+.hd[data-motion=on] .hd-invite-modes button {transition:background .18s,color .18s}
 body .hd.hd-auth .hd-tagline {font-family:"HD Sans",sans-serif;letter-spacing:-.065em;font-style:normal;transform:none;color:var(--ink)}
 body .hd.hd-auth .hd-tagline span {background:none;color:var(--seam)}
 body .hd.hd-auth .hd-tagline:before,body .hd.hd-auth .hd-tagline span:after {display:none}

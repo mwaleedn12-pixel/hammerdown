@@ -1,4 +1,22 @@
 /* Hammerdown auctioneer dashboard */
+.hd-trade-rules {display:grid;gap:14px;min-width:0}
+.ad .ad-list>.hd-player-card,.ad .hp-players>article,.ad .hd-player-choices>button {content-visibility:auto;contain-intrinsic-size:auto 84px}
+.hd.ad .hd-trade-rules fieldset {min-width:0;margin:0;padding:6px 12px 12px;display:grid;gap:6px}
+.hd-trade-rules legend {display:flex;align-items:center;gap:8px;font-weight:700;padding:0 6px;color:var(--title)}
+.hd-trade-rules legend small {color:var(--tone);font-variant-numeric:tabular-nums}
+.hd.ad .hd-trade-rules label {display:grid;grid-template-columns:30px 1fr 22px;align-items:center;gap:10px;padding:10px;cursor:pointer;border:1px solid transparent;border-radius:12px}
+.hd-trade-rules label>svg {color:var(--dim);width:20px;justify-self:center}
+.hd-trade-rules label strong,.hd-trade-rules label small {display:block;line-height:1.4}
+.hd-trade-rules label strong {color:var(--title)}
+.hd.ad .hd-trade-rules label[data-checked=true] {background:color-mix(in srgb,var(--tone) 11%,transparent);border-color:color-mix(in srgb,var(--tone) 32%,transparent)}
+.hd-trade-rules label[data-checked=true]>svg,.hd-trade-rules legend>svg {color:var(--tone)}
+.hd.ad .hd-trade-rules input[type=checkbox] {appearance:auto;width:19px;height:19px;min-height:0;margin:0;cursor:inherit;accent-color:var(--tone)}
+.hd.ad .hd-trade-rules label:has(:disabled) {opacity:.65;cursor:default}
+.hd.ad .hd-trade-rules label:is(:focus-within,:hover):not(:has(:disabled)) {border-color:var(--tone)}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+  .hd[data-motion=on] .hd-trade-rules label {transition:transform .18s,border-color .18s,background .18s}
+  .hd[data-motion=on] .hd-trade-rules label:hover:not(:has(:disabled)) {transform:translateY(-2px)}
+}
 .hd.ad {
   --surface:#0e1422;
   --surface2:#141e32;
@@ -679,4 +697,13 @@ body:has(.ad-dialog[open]) {overflow:hidden}
   .ad .hd-player-search .ad-btn { margin:0; font-size:12px; gap:6px; padding-inline:10px; }
   .ad .hd-pool-toolbar .ad-btn { min-height:40px; }
   .hd-pool-toolbar span { font-size:12px; }
+}
+.hd.ad .hd-desk-loading {width:min(92%,1060px);margin:8vh auto;text-align:left;color:var(--title)}
+.hd-desk-loading>div {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.hd-desk-loading i {display:block;min-height:90px;border-radius:16px;border:1px solid var(--stroke);background:linear-gradient(105deg,var(--surface) 25%,var(--surface2) 48%,var(--surface) 72%) 100% 0/250% 100%}
+.hd-desk-loading i:first-child,.hd-desk-loading i:last-child {grid-column:1/-1}
+.hd-desk-loading i:last-child {min-height:clamp(160px,32vh,280px)}
+@keyframes hd-desk-shimmer {to {background-position:-65% 0}}
+@media(prefers-reduced-motion:no-preference){
+  .hd:not([data-motion=off]) .hd-desk-loading i {animation:hd-desk-shimmer 1.8s ease-in-out infinite}
 }

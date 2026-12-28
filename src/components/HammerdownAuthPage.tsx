@@ -8,6 +8,8 @@ export type HammerdownAuthMode = "login" | "signup" | "forgot";
 
 type HammerdownAuthPageProps = {
   invitedTeam?:string;
+  invitedAccount?:string;
+  switchAccount?:()=>void;
   onBack?:()=>void;
   mode: HammerdownAuthMode;
   setMode: (mode: HammerdownAuthMode) => void;
@@ -58,6 +60,7 @@ export function HammerdownAuthPage(props: HammerdownAuthPageProps) {
   const { mode, setMode, loading, error, success, offline, onSubmit } = props;
   const signup = mode === "signup";
   const login = mode === "login";
+  const joining = props.invitedTeam && login && props.invitedAccount;
   return (
     <main className="hd-layout" data-access={mode}>
       <section className="hd-story" aria-label="Hammerdown cricket auctions">
@@ -82,15 +85,22 @@ export function HammerdownAuthPage(props: HammerdownAuthPageProps) {
             ← Back to {props.invitedTeam && (signup||login)?"invitation":login?"home":"sign in"}
           </button>
           <div className="hd-pass"><span><Zap size={19} strokeWidth={1.8} /></span>
-            {signup ? "CREATE ACCOUNT" : login ? "ACCOUNT ACCESS" : "ACCOUNT RECOVERY"}
+            {props.invitedTeam && (login || signup) ? "TEAM INVITATION" : signup ? "CREATE ACCOUNT" : login ? "ACCOUNT ACCESS" : "ACCOUNT RECOVERY"}
           </div>
           <h1 id="hd-title">{props.invitedTeam && mode !== "forgot" ? "Own "+props.invitedTeam : signup ? "Sign up" : login ? "Welcome back" : "Reset password"}<span>.</span></h1>
-          <p className="hd-description">{props.invitedTeam && mode !== "forgot" ? "Use your private invitation to join the auction.":signup ? "Create a league, join a team by invitation or follow live bids."
+          <p className="hd-description">{props.invitedTeam && mode !== "forgot" ? (joining ? "Confirm your account to join this team." : login ? "Sign in with your existing Hammerdown account to join this team." : "Create an account to accept your invitation."):signup ? "Create a league, join a team by invitation or follow live bids."
             : login ? "Sign in to manage your squad or host an auction."
             : "Enter your email address and we’ll send you a one-time code."}</p>
+          {props.invitedTeam && !joining && (login || signup) && (
+            <div className="hd-invite-modes" role="group" aria-label="Team account">
+              <button type="button" disabled={loading} aria-pressed={login} onClick={()=>!login && setMode("login")}>Sign in</button>
+              <button type="button" disabled={loading} aria-pressed={signup} onClick={()=>!signup && setMode("signup")}>Sign up</button>
+            </div>
+          )}
           {error && <div role="alert" className="hd-message"><AlertCircle size={16} />{error}</div>}
           {success && <div role="status" className="hd-message"><CheckCircle size={16} />{success}</div>}
           <form onSubmit={onSubmit}>
+            {joining ? <div className="hd-invite-account">Signed in as <strong>{joining}</strong></div> : <>
             {signup && <Field id="hd-name" icon={UserRound} label="Your name" autoComplete="name" type="text" required
               value={props.name} onValue={props.setName} minLength={2} placeholder="Your full name" />}
             <Field id="hd-email" icon={Mail} label="Email address" type="email" required autoComplete="email"
@@ -104,18 +114,22 @@ export function HammerdownAuthPage(props: HammerdownAuthPageProps) {
             {signup && <Field id="hd-confirm" icon={LockKeyhole} label="Confirm password" type="password" required
               value={props.confirmPassword} onValue={props.setConfirmPassword} minLength={10} autoComplete="new-password" placeholder="The same password" />}
             {login && <div className="hd-forgot"><button type="button" onClick={() => setMode("forgot")} disabled={loading}>Forgot password?</button></div>}
+            </>}
             {offline && <p className="hd-description">Email accounts are unavailable in offline mode.</p>}
             <button className="hd-cta" type="submit" disabled={loading}>
-              {loading ? "Please wait…" : props.invitedTeam && signup ? "Join team" : signup ? "Sign up" : login ? "Sign in to Hammerdown" : "Send reset code"} <ArrowRight size={20} />
+              {loading ? "Please wait…" : joining ? "Join team" : props.invitedTeam && signup ? "Sign up and join" : props.invitedTeam && login ? "Sign in and join" : signup ? "Sign up" : login ? "Sign in to Hammerdown" : "Send reset code"} <ArrowRight size={20} />
             </button>
           </form>
           {signup && <div className="hd-agree">By signing up you agree to the <InfoLink type="Terms">Terms of use</InfoLink> and the <InfoLink type="Privacy">Privacy policy</InfoLink>. Hammerdown is free.</div>}
-          <div className="hd-links">
+          {joining && <div className="hd-links">
+            <button type="button" disabled={loading} onClick={props.switchAccount}>Use a different account <ArrowRight size={14}/></button>
+          </div>}
+          {(!props.invitedTeam || mode==="forgot") && <div className="hd-links">
             <span>{login ? "New to Hammerdown?" : "Already have an account?"}</span>
             <button disabled={loading} onClick={() => setMode(login ? "signup" : "login")}>
               {login ? "Sign up" : "Sign in"} <ArrowRight size={14} />
             </button>
-          </div>
+          </div>}
           {login && !props.invitedTeam && (
             <nav className="hd-entry" aria-label="Auction access">
               <Link href="/join" prefetch={false}><Ticket size={19} /><span>Join a team<small>Paste invitation</small></span></Link>

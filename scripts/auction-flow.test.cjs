@@ -23,7 +23,7 @@ const rapid=process.argv.includes("--rapid")
 const compact=crowd || ipl || rapid || process.argv.includes("--compact")
 const isolated=compact || process.argv.includes("--isolated")
 const hostIndex=ipl?10:8, viewerIndex=hostIndex+1
-const clients=viewerIndex+(crowd?100:1)
+const clients=viewerIndex+(crowd?205:1)
 let startSaving=false
 let patches=0, fullReads=0, renders=0
 const users=[], roots=[], sockets=[], times=[]
@@ -90,7 +90,7 @@ function mount(i) {
    }catch(e){return {error:e}}
   }
  }
- const api={isSupabaseConfigured:()=>true,getSupabase:()=>client,fetchRemoteAuctionState:read,recordSupabaseBid:async()=>{},
+ const api={isSupabaseConfigured:()=>true,getSupabase:()=>client,reportRoomIssue:()=>{},fetchRemoteAuctionState:read,recordSupabaseBid:async()=>{},
  saveRemoteAuctionState:async data=>{assert.equal(i,8);await db.query("update psl_auction_rooms set state=$1",[JSON.stringify(data)]);await relay();return true}}
  if(isolated){
   const r=state.settings.id

@@ -114,7 +114,7 @@ export function invalidSetup(room: AuctionSetup) {
 
 export const tabs = ["Teams","Players","Pre-auction signings","Trades","Rules","Squads","Playing XIs"] as const;
 export type Tab = typeof tabs[number];
-export type Modal = "history"|"historyRemove"|"historyLink"|"historyUpload"|"clearPool"|"create"|"edit"|"delete"|"teams"|"budget"|"tier"|"squad"|"limits"|"lock"|"viewer"|"owner"|"remove"|"import"|"catalogue"|"player"|"sign"|"trade"|"photos"|"activate";
+export type Modal = "history"|"historyRemove"|"historyLink"|"historyUpload"|"clearPool"|"create"|"edit"|"tradeRules"|"delete"|"teams"|"budget"|"tier"|"squad"|"limits"|"lock"|"viewer"|"owner"|"remove"|"import"|"catalogue"|"player"|"sign"|"trade"|"photos"|"activate";
 export type Popup = {kind:Modal; trade?:import("@/types/auction").TradeOffer; team?:Franchise; player?:Player; price?:number};
 export type Desk = {
   reload?:()=>Promise<void>;

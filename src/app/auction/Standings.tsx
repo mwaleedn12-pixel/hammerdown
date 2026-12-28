@@ -128,7 +128,7 @@ export function Standings() {
         >
           <summary>
             <span className="hd-result-team">
-              <b className="hd-rank">{rank+1}</b>
+              <b key={rank} data-place={rank+1} className="hd-rank">{rank+1}</b>
               <Crest team={team} />
               <strong>{teamName(team)}{team.id === activeFranchise?.id && " · You"}</strong>
             </span>

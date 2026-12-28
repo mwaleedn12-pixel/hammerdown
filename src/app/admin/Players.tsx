@@ -131,7 +131,6 @@ function Browser({catalogue}: {catalogue:Player[]}) {
   },[players,catalogue]);
   const [query, search] = useState("");
   const [role, filter] = useState<PlayerRole | "All">("All");
-  const [limit,more]=useState(36);
   const counts = useMemo(() => {
     const result = new Map<string, number>();
     for (const p of pool) result.set(p.primaryRole, (result.get(p.primaryRole) ?? 0) + 1);
@@ -224,7 +223,7 @@ function Browser({catalogue}: {catalogue:Player[]}) {
               : "No matching players."}
           </p>
         )}
-        {filtered.slice(0,limit).map((p) => (
+        {filtered.map((p) => (
           <label className="ad-line ad-row hd-sweep hd-player-card" style={playerColors(p)} key={p.id}>
             <input
               type="checkbox"
@@ -234,7 +233,6 @@ function Browser({catalogue}: {catalogue:Player[]}) {
             {entry(p,leagueMoney(settings))}
           </label>
         ))}
-        {filtered.length>limit && <button className="ad-btn" onClick={()=>more(n=>n+36)}>Show more · {filtered.length-limit} left</button>}
       </div>
       <Actions
         label={"Import " + marked.size + " players"}

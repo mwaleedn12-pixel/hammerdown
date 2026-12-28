@@ -1,3 +1,5 @@
+import { dealMode, formats, tradeRules } from "@/lib/tradeRules";
+import { TradeWindows } from "./TradeWindows";
 import {
   DealCard,
   TradeSide,
@@ -493,6 +495,7 @@ export function Trades() {
   const [view, setView] = useState("My trades");
   const post = active && auctionStatus === "Completed";
   const open = post ? settings.allowTradesAfterAuction === true : !locked && settings.allowTradesBeforeAuction !== false;
+  const {tradeFormats}=tradeRules(settings);
   const allowed = role === "team_owner" && mine && open && !busy;
   const personal = tradeOffers.filter(
     (t) => mine && [t.fromFranchiseId, t.toFranchiseId].includes(mine.id),
@@ -505,12 +508,13 @@ export function Trades() {
     <>
       <PanelTitle title="Trades" count={list.length}>
         {open && <Badge>{post ? "Post-auction" : "Pre-auction"}</Badge>}
+        {role === "admin" && <button className="ad-btn" onClick={()=>show("tradeRules")}><ArrowRightLeft/>Trade windows</button>}
         {role === "admin" && !locked && (
           <button
             className="ad-btn"
             disabled={locked}
             onClick={() =>
-              save({
+              !open && !formats.some(key=>tradeFormats[key]) ? show("tradeRules") : save({
                 settings: { ...settings, allowTradesBeforeAuction: !open },
               })
             }
@@ -639,12 +643,13 @@ export function Trades() {
                     </button>
                     <button
                       className="ad-btn ad-go"
+                      disabled={!tradeFormats[formats[dealMode(t)]]}
                       onClick={() => {
                         if (window.confirm("Confirm trade? " + summary))
                           run({ op: "accept", id: t.id });
                       }}
                     >
-                      Confirm trade
+                      {tradeFormats[formats[dealMode(t)]]?"Confirm trade":"Trade type disabled"}
                     </button>
                   </>
                 ) : (
@@ -685,15 +690,9 @@ function TradeForm({ team: initialTeam, trade }: { team: Franchise; trade?: Trad
   const [source, setSource] = useState(initialTeam.id);
   const team = franchises.find(f => f.id === source) ?? initialTeam;
   const [partner, choose] = useState(trade?.toFranchiseId || "");
-  const [mode, switchMode] = useState(
-    !trade
-      ? 0
-      : !trade.offeredPlayerId || !trade.requestedPlayerId
-        ? 1
-        : trade.offeredCash || trade.requestedCash
-          ? 2
-          : 0,
-  );
+  const {tradeFormats}=tradeRules(settings);
+  const [selectedMode, switchMode] = useState(trade ? dealMode(trade) : 0);
+  const mode = tradeFormats[formats[selectedMode]] ? selectedMode : formats.findIndex(k=>tradeFormats[k]);
   const [give, offer] = useState(dealIds(trade));
   const [take, request] = useState(dealIds(trade, false));
   const [cash, amount] = useState(
@@ -772,6 +771,7 @@ function TradeForm({ team: initialTeam, trade }: { team: Franchise; trade?: Trad
                   "--accent": ["#5cc7ff", "#44e4b4", "#5cdeed"][i],
                 } as React.CSSProperties
               }
+              disabled={!tradeFormats[formats[i]]}
               aria-pressed={i === mode}
               onClick={() => switchMode(i)}
             >
@@ -898,6 +898,7 @@ function TradeForm({ team: initialTeam, trade }: { team: Franchise; trade?: Trad
       <Actions
         disabled={
           busy ||
+          mode<0 ||
           !other ||
           exceeds ||
           (partnerGives &&
@@ -954,7 +955,6 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
   const [query, search] = useState("");
   const [remove, confirm] = useState(false);
   const { run, busy } = useCommand();
-  const [visible, showCount] = useState(36);
   const eligible = signingPool(players, team.id, kind === 0);
   const choices = eligible.filter((p) =>
     (p.name + " " + p.nationality)
@@ -985,7 +985,6 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
   }
   function changeKind(next: number) {
     chooseType(true);
-    showCount(36);
     setKind(next);
     confirm(false);
     if (!player && next === 0) search("");
@@ -1069,7 +1068,6 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                 value={query}
                 onChange={(e) => {
                   search(e.target.value);
-                  showCount(36);
                 }}
               />
               {kind === 0 && (
@@ -1082,7 +1080,6 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                       Number(b.id === id) - Number(a.id === id) ||
                       a.name.localeCompare(b.name),
                   )
-                  .slice(0, visible)
                   .map((p) => (
                     <button
                       key={p.id}
@@ -1108,14 +1105,6 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                       </DealCard>
                     </button>
                   ))}
-                {visible < choices.length && (
-                  <button
-                    className="ad-btn"
-                    onClick={() => showCount((n) => n + 36)}
-                  >
-                    Show more · {choices.length - visible} remaining
-                  </button>
-                )}
                 {!choices.length && <small>No eligible players found.</small>}
               </div>
             </>
@@ -1184,6 +1173,7 @@ export function RosterDialog({ popup }: { popup: Popup }) {
   const { activeFranchise, role, auctionStatus } = useAuction();
   const { locked, room, active } = useDesk();
   const host = role === "admin";
+  if (popup.kind==="tradeRules" && host) return <TradeWindows/>;
   const team = host ? (popup.team ?? room.franchises[0]) : activeFranchise;
   if ((!host && role !== "team_owner") || !team) return null;
   const post = active && auctionStatus === "Completed";

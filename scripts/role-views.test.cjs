@@ -55,6 +55,11 @@ app = { role: "admin", auctionStatus: "Ready" };
 assert.match(signing(), /Lock signings/);
 assert.equal(signing().match(/Add signing/g).length,room.franchises.length);
 assert.match(render(Trades), /Lock trades/);
+assert.match(render(Trades), /Trade windows/);
+const tradeOptions=render(RosterDialog,{popup:{kind:"tradeRules"}});
+assert.equal((tradeOptions.match(/type="checkbox"/g)||[]).length,5);
+assert.match(tradeOptions,/Save trade rules/);
+assert.doesNotMatch(tradeOptions,/Auction name|Start time/);
 assert.match(render(Trades), /Record a trade/);
 {
   const { draftRosterChange } = require("../src/app/admin/draftRoster");
@@ -71,6 +76,7 @@ assert.match(render(Trades), /Record a trade/);
   assert.equal(update(signed,{...sign,op:"remove"}).franchises[0].remainingPurse,a.remainingPurse);
   const transfer = {op:"offer",actingTeam:a.id,team:b.id,giveIds:[player.id],takeIds:[],requestedCash:250000};
   const traded = update(signed,transfer);
+  assert.throws(()=>update({...signed,settings:{...signed.settings,tradeFormats:{cash:false}}},transfer),/type is disabled/);
   assert.equal(traded.players[0].soldToFranchiseId,b.id);
   assert.equal(traded.franchises[0].remainingPurse,a.remainingPurse+transfer.requestedCash);
   assert.equal(traded.franchises[1].remainingPurse,b.remainingPurse-sign.price-transfer.requestedCash);
@@ -133,8 +139,8 @@ const publicCount=starter.filter(p=>!!p.photoUrl).length;
 assert.ok(publicCount<starter.length);
 assert.ok(html.includes("Export to Excel ("+publicCount+")"));
 assert.doesNotMatch(html,/Hidden players/);
-assert.equal((html.match(/<article/g)||[]).length,36);
-assert.ok(html.includes((publicCount-36)+" remaining"));
+assert.equal((html.match(/<article/g)||[]).length,publicCount);
+assert.doesNotMatch(html,/Show more/);
 const prev=render(PoolDialog,{popup:{kind:"history",team:room.franchises[0]}});
 assert.match(prev,/Last price/);
 assert.equal((prev.match(/<article/g)||[]).length,24);
@@ -143,7 +149,7 @@ console.log("PASS historical squad counts, linking, removal, full grid and per-t
 const { playerColors } = require("../src/components/PlayerIdentity");
 const { stadiumSurface } = require("../src/lib/stadiumSurface");
 const { palette } = require("../src/data/initialFranchises");
-assert.equal((html.match(/class="country-flag"/g) || []).length, 36);
+assert.equal((html.match(/class="country-flag"/g) || []).length, publicCount);
 assert.equal(new Set([...html.matchAll(/data-flag="([^"]+)"/g)].map(m => m[1])).size > 1, true);
 const domestic = starter.find(p => !p.isOverseas && !p.isUncapped);
 const emerging = starter.find(p => !p.isOverseas && p.isUncapped);
@@ -170,7 +176,8 @@ for (const team of room.franchises) {
 console.log("PASS flags, uncapped palette, sold players, owner and league backgrounds");
 
 room.settings.signingsLocked = false;
-assert.equal((render(Rules).match(/ad-rule hd-sweep/g) || []).length, 4);
+assert.equal((render(Rules).match(/ad-rule hd-sweep/g) || []).length, 5);
+assert.match(render(Rules), /Trade windows/);
 for (const team of room.franchises) {
   app = { role: "team_owner", activeFranchise: team };
   const markup = render(RosterDialog, { popup: { kind: "sign", team } });
@@ -213,6 +220,16 @@ assert.equal(ipl.players.length,511);
   const [small, large] = catalogueOptions(false);
   const [full, retained] = catalogueOptions(true);
   assert.deepEqual([small,large,full,retained].map(o=>o.players.length), [305,784,511,184]);
+  const {PlayerGrid}=require("../src/app/admin/PlayerGrid");
+  const currentRoom=desk.room;
+  for(const option of [small,large,full,retained]){
+    desk.room=option===full || option===retained ? ipl : room;
+    const list=render(PlayerGrid,{players:option.players});
+    assert.equal((list.match(/<article/g)||[]).length,option.players.length);
+    assert.doesNotMatch(list,/Show more/);
+  }
+  desk.room=currentRoom;
+  console.log("PASS all player cards in one list for PSL 305/784 and IPL 511/184");
   const {reconcilePlayers} = require("../src/lib/reconcilePlayers");
   const copy = structuredClone(large.players);
   assert.equal(reconcilePlayers(large.players, copy), large.players);
@@ -271,6 +288,13 @@ assert.match(render(Room),/Request pause/);
 const {pauseInbox,pauseText,declineText}=require("../src/components/PauseRequests");
 const request={id:"request",timestamp:100,channel:"owners",franchiseId:app.activeFranchise.id,senderRole:"team_owner",text:pauseText("A")};
 const fake={...request,text:declineText("A",request.id)};
+const {ownerDecisions}=require("../src/components/PauseRequests");
+const teamInbox=(msg,events=[],trades=[])=>ownerDecisions("A",request.franchiseId,msg,events,trades).map(i=>i.text);
+assert.deepEqual(teamInbox([request,fake]),[]);
+assert.deepEqual(teamInbox([request,{...fake,senderRole:"admin",timestamp:120}],[{type:"pause",timestamp:130}]),["Pause declined"]);
+assert.deepEqual(teamInbox([request],[{type:"pause",timestamp:130},{type:"resume",timestamp:180}]),["Pause approved"]);
+assert.deepEqual(teamInbox([request],[{type:"pause",timestamp:122000}]),[]);
+assert.deepEqual(teamInbox([],[],[{status:"pending",toFranchiseId:"other"},{status:"pending",toFranchiseId:request.franchiseId},{status:"rejected",toFranchiseId:request.franchiseId}]),["New trade offer"]);
 assert.equal(pauseInbox([request],"B",0,101).requests.size,0);
 assert.equal(pauseInbox([request],"A",0,120100).requests.size,0);
 assert.equal(pauseInbox([request],"A",101,102).requests.size,0);
@@ -281,6 +305,22 @@ assert.match(render(Room),/Wishlist · .* is open for bids/);
 app.currentBids=[{franchiseId:app.activeFranchise.id},{franchiseId:"other",franchiseName:"Rivals",amount:7000000}];
 assert.match(render(Room),/Outbid on/);
 app.currentBids=[];app.watchlists=[];
+{
+  const {OwnerNotifications}=require("../src/components/OwnerNotifications");
+  const old=app;
+  app={...app,players:[{id:"next",name:"Queue target",status:"upcoming"}],
+    settings:{...app.settings,openingQueue:["next"],autoOpenNext:true},
+    watchlists:[{franchiseId:app.activeFranchise.id,playerId:"next",maxIntendedBid:7500000}]};
+  assert.match(render(OwnerNotifications),/Up next · Queue target/);
+  assert.match(render(OwnerNotifications),/Your target PKR 75 L/);
+  app.settings.autoOpenNext=false;
+  assert.equal(render(OwnerNotifications),"");
+  app.settings.autoOpenNext=true;
+  app.watchlists[0].franchiseId="other";
+  assert.equal(render(OwnerNotifications),"");
+  app=old;
+  console.log("PASS next wishlist player notification, private target and stopped queue");
+}
 app.timer=5;
 assert.match(render(Room),/data-urgent="true"/);
 app.timer=30;
@@ -560,6 +600,47 @@ async function testControls(){
     assert.equal(paused,1);
     await click("Decline");
     assert.equal(messages[1].text,declineText(room.settings.id,"msg"));
+    const {OwnerNotifications}=require("../src/components/OwnerNotifications");
+    const inbox=()=>tree.update(React.createElement(OwnerNotifications));
+    const dismiss=()=>renderer.act(async()=>tree.root.findByProps({"aria-label":"Dismiss notification"}).props.onClick());
+    await renderer.act(async()=>inbox());
+    assert.equal(tree.toJSON(),null);
+    const actions=[];
+    const offer={id:"offer",status:"pending",createdAt:Date.now(),fromFranchiseId:room.franchises[1].id,
+      toFranchiseId:team.id,offeredPlayerIds:["a","b"],requestedPlayerId:"c",requestedCash:1000000};
+    app={...app,role:"team_owner",activeFranchise:team,messages:[...messages],eventLogs:[],
+      settings:{...app.settings,allowTradesBeforeAuction:true,tradeFormats:{mixed:true}},
+      players:[{id:"a",name:"Shadab Khan"},{id:"b",name:"Babar Azam"},{id:"c",name:"Shaheen Afridi"}],
+      ownerAction:async command=>{actions.push(command);return actions.length===1?"Retry the trade":""},
+      tradeOffers:[offer]};
+    await renderer.act(async()=>inbox());
+    assert.match(JSON.stringify(tree.toJSON()),/Pause declined/);
+    await dismiss();
+    assert.equal(tree.toJSON(),null,"no trade actions while live");
+    app={...app,auctionStatus:"Ready",tradeOffers:[{...offer,id:"other",toFranchiseId:"another"},offer]};
+    await renderer.act(async()=>inbox());
+    assert.deepEqual(tree.root.findAllByType("dd").map(d=>d.children.join("")),
+      ["Shadab Khan + Babar Azam","Shaheen Afridi + PKR 10 L"]);
+    assert.equal(tree.root.findByType("a").props.href,"#trades");
+    app={...app,tradeOffers:[{...offer,id:"second",createdAt:offer.createdAt+1},...app.tradeOffers]};
+    await renderer.act(async()=>inbox());
+    await click("Accept");
+    assert.match(JSON.stringify(tree.toJSON()),/Retry the trade/);
+    await click("Accept");
+    assert.match(JSON.stringify(tree.toJSON()),/Trade accepted/);
+    await dismiss();
+    await click("Decline");
+    assert.match(JSON.stringify(tree.toJSON()),/Trade declined/);
+    await dismiss();
+    assert.equal(tree.toJSON(),null);
+    assert.deepEqual(actions,[{op:"accept",id:"offer"},{op:"accept",id:"offer"},{op:"reject",id:"second"}]);
+    app={...app,settings:{...app.settings,tradeFormats:{mixed:false}},tradeOffers:[{...offer,id:"third"}]};
+    await renderer.act(async()=>inbox());
+    assert.equal(tree.root.findAllByType("button").find(b=>b.children.includes("Accept")).props.disabled,true);
+    await dismiss();
+    assert.equal(tree.toJSON(),null);
+    assert.equal(actions.length,3);
+    console.log("PASS owner side notifications, trade terms, action order, retry, disabled types and dismiss");
     console.log("PASS scoped refresh, error recovery, owner request and host controls");
   }finally{renderer.act(()=>tree?.unmount())}
 }

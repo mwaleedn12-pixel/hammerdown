@@ -8,6 +8,7 @@ import {catalogue} from "@/data/expandedPlayers";
 import {iplPlayers, iplTeams} from "@/data/ipl";
 import {DeskContext, newDraft, useDesk, type Popup, leagueMoney, roleList} from "./model";
 import {Overview} from "./Overview";
+import {Operations} from "./Operations";
 import {playerColors} from "@/components/PlayerIdentity";
 import {catalogueOptions, PoolDialog} from "./Players";
 import {Badge, PanelTitle, Photo} from "./ui";
@@ -51,7 +52,6 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
   const [query,search]=useState("");
   const [busy,wait]=useState(false);
   const [hiddenView,viewHidden]=useState(false);
-  const [limit,more]=useState(18);
   const [ipl,setIPL]=useState(false);
   const [subset,setSubset]=useState(false);
   const [role,setRole]=useState("");
@@ -72,7 +72,7 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
     return list.filter(p=>(!role || p.primaryRole===role) && (!club || p.previousFranchiseId===club)
       && (!needle || [p.name,p.nationality,p.id,p.lastPSLTeam].join(" ").toLowerCase().includes(needle)));
   },[list,query,role,club]);
-  function resetFilters(){search("");setRole("");setClub("");more(18)}
+  function resetFilters(){search("");setRole("");setClub("");}
   function openCatalogue(next:boolean){
     setIPL(next);selectView("Player catalogue");viewHidden(false);setSubset(false);resetFilters();
   }
@@ -108,10 +108,11 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
       <a className="ad-btn" href="/account"><KeyRound/>Change password</a>
     </div>
     <nav className="ad-tabs hp-nav" aria-label="Super admin">
-      {["Overview","Auction defaults","Player catalogue"].map(v=>
+      {["Overview","Auction defaults","Player catalogue","Operations"].map(v=>
         <button key={v} aria-pressed={v===view} onClick={()=>selectView(v)}>{v}</button>)}
     </nav>
-    {view!=="Auction defaults" && <div className="hp-leagues" role="group" aria-label="League catalogues">
+    {view==="Operations" && data.elevated && <Operations/>}
+    {(view==="Overview" || view==="Player catalogue") && <div className="hp-leagues" role="group" aria-label="League catalogues">
       {[false,true].map(india=>{
         const group=india?indian:psl;
         return <button key={String(india)} className="ad-btn" data-league={india?"ipl":"psl"}
@@ -161,18 +162,18 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
       <button aria-pressed={hiddenView} onClick={()=>{viewHidden(true);setSubset(false);resetFilters()}}>Hidden players <Badge>{held.length}</Badge></button>
     </div>
     <div className="hp-search ad-wrap">
-      <label className="ad-line ad-grow"><Search/><input type="search" placeholder="Name, country or ID" aria-label="Find a player" value={query} onChange={e=>{search(e.target.value);more(18)}}/></label>
-      <select aria-label="Filter by role" value={role} onChange={e=>{setRole(e.target.value);more(18)}}>
+      <label className="ad-line ad-grow"><Search/><input type="search" placeholder="Name, country or ID" aria-label="Find a player" value={query} onChange={e=>{search(e.target.value);}}/></label>
+      <select aria-label="Filter by role" value={role} onChange={e=>{setRole(e.target.value);}}>
         <option value="">All roles</option>{roleList.map(r=><option key={r}>{r}</option>)}
       </select>
-      <select aria-label="Previous team" value={club} onChange={e=>{setClub(e.target.value);more(18)}}>
+      <select aria-label="Previous team" value={club} onChange={e=>{setClub(e.target.value);}}>
         <option value="">All previous teams</option>{(ipl?iplTeams:seed.franchises).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
       </select>
       {(role||club||query) && <button className="ad-btn" onClick={resetFilters}>Clear filters</button>}
     </div>
     <p className="ad-sub">{hiddenView ? (ipl?"Restore a player to make them available again.":"Missing portraits are held back until a photo is added. Manually hidden players must also be restored.") :
       "Save defaults to update future imports. Existing auction squads stay unchanged."}</p>
-    <CatalogueRows items={filtered} limit={limit} className="hp-players" render={p=>{
+    <CatalogueRows items={filtered} className="hp-players" render={p=>{
         const hidden=hiddenIds.has(p.id);
         return <article key={p.id} className="ad-line hd-player-card hd-sweep" style={playerColors(p)} data-hidden={hiddenView}>
           <Photo p={p}/><div className="ad-grow"><strong>{p.name}</strong><small>{p.nationality} · {money(p.basePrice)}</small>
@@ -184,7 +185,6 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
         </article>
       }}/>
     {filtered.length===0 && <p>No matching players</p>}
-    {filtered.length>limit && <button className="ad-btn" onClick={()=>more(limit+36)}>Show more · {filtered.length-limit} left</button>}
     </>}
     </fieldset>
     {popup && <DeskContext.Provider value={{...desk,canFillPhoto:missing,active:false,locked:false,room:{...seed,players:all},

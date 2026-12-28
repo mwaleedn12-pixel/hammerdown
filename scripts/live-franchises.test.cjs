@@ -195,27 +195,34 @@ async function main() {
       playerId: "p",
       originalFranchiseId: clubs[0].id,
       highestBidderFranchiseId: clubs[1].id,
+      initialBidAmount: 8250000,
       expiresAt: Date.now() + 30000,
     };
     for (const [stage, action, i] of [
       ["prompt_rtm", "exercise", 0],
-      ["awaiting_raise", "hold", 1],
+      ["awaiting_raise", "raise", 1],
       ["rtm_decision", "match", 0],
     ]) {
       await db.query(
         "update psl_auction_rooms set state=jsonb_set(state,'{rtmState}',$1)",
         [JSON.stringify({ ...rtm, stage })],
       );
-      const decide = () =>
-        db.query("select psl_rtm_choice($1,null,$2,'p','test')", [
+      const decide = (amount = action === "raise" ? 8750000 : null) =>
+        db.query("select psl_rtm_choice($1,$3,$2,'p','test')", [
           action,
           rtm.expiresAt,
+          amount,
         ]);
       await login(7);
       await assert.rejects(decide(), /Invalid/);
       await login(i);
+      if (action === "raise") {
+        await assert.rejects(decide(null), /Invalid raise/);
+        await assert.rejects(decide(8500000), /Invalid raise/);
+      }
       await decide();
       assert.equal((await read()).rtmState.answer.choice, action);
+      if (action === "raise") assert.equal((await read()).rtmState.answer.amount,8750000);
       await assert.rejects(decide(), /closed/);
     }
     const undone = afterUndo(

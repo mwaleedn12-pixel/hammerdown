@@ -1,5 +1,5 @@
 import { CatalogueRows } from "@/components/CatalogueRows";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { memo, useId, useMemo, useState, type ReactNode } from "react";
 import { Download, Search, SlidersHorizontal, Star, Users, X } from "lucide-react";
 import type { Player, WatchlistItem } from "@/types/auction";
 import { TabRefresh } from "@/components/TabRefresh";
@@ -70,9 +70,8 @@ export function PlayerGrid(props:GridProps) {
 function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps) {
   const {room:{settings, franchises}}=useDesk();
   const [expanded, expand] = useState(false);
-  const money=leagueMoney(settings);
+  const money=useMemo(()=>leagueMoney(settings),[settings.season]);
   const local=isIPL(settings)?"Indian":"Pakistani";
-  const [limit, more] = useState(36);
   const [query, search] = useState(""),
     [sort, order] = useState("Name (A–Z)"),
     [filters, select] = useState(["", "", ""]),
@@ -84,24 +83,22 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
     select(["", "", ""]);
     toggle(false);
     setStatus("");
-    more(36);
   };
   const { tiers, counts, rows } = useMemo(() => {
     const tiers = Array.from(new Set(players.map(p => p.basePrice))).sort((a,b) => b-a);
     const counts = new Map<string,number>();
-    const format = leagueMoney(settings);
     const rows = players.map(p => {
       const state = p.id === liveId || p.status === "live" ? "Live"
         : signed(p) ? "Signed" : p.status === "sold" ? "Sold"
         : p.status === "unsold" ? "Unsold" : "Available";
-      const labels = [p.primaryRole, format(p.basePrice), p.isOverseas ? "Overseas" : local, state];
+      const labels = [p.primaryRole, money(p.basePrice), p.isOverseas ? "Overseas" : local, state];
       if (mine && p.soldToFranchiseId === mine) labels.push("Yours");
       if (p.isUncapped) labels.push("Uncapped");
       for (const key of labels) counts.set(key, (counts.get(key) || 0) + 1);
       return { p, labels, text: (p.name + " " + p.nationality).toLowerCase() };
     });
     return { tiers, counts, rows };
-  }, [players, mine, liveId, local, settings]);
+  }, [players, mine, liveId, local, money]);
   const count = (key:string) => key ? counts.get(key) ?? 0 : players.length;
   const groups = [
     {
@@ -142,8 +139,8 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
             aria-label="Search name or country"
             placeholder="Search name or country"
             value={query}
-            onChange={(e) => {search(e.target.value);more(36)}}
-            onKeyDown={e=>{if(e.key==="Escape" && query){e.stopPropagation();search("");more(36)}}}
+            onChange={(e) => {search(e.target.value);}}
+            onKeyDown={e=>{if(e.key==="Escape" && query){e.stopPropagation();search("");}}}
           />
         </label>
         <select
@@ -252,10 +249,23 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
         </div>
       )}
       {!visible.length && <p className="ad-empty">No players match these filters.</p>}
-      <CatalogueRows items={visible} limit={limit} className="hd-catalogue-grid" render={p => {
-          const plan=plans?.get(p.id);
-          return (
-          <article key={p.id} className="hd-sweep hd-player-card" style={playerColors(p)}>
+      <CatalogueRows items={visible} className="hd-catalogue-grid" render={p => (
+        <article key={p.id} className="hd-sweep hd-player-card" style={playerColors(p)}>
+          <CardDetails p={p} plan={plans?.get(p.id)} money={money} live={p.id===liveId} history={history}
+            club={p.soldToFranchiseId && (franchises.find(f=>f.id===p.soldToFranchiseId)?.shortName || p.soldToFranchiseId)}/>
+          {action?.(p)}
+        </article>
+      )}/>
+    </>
+  );
+}
+
+// Reuse portraits and details across room updates, keeping action handlers current.
+const CardDetails = memo(function CardDetails({p, plan, money, live, history, club}:{
+  p: Player; plan?: WatchlistItem; money: (amount:number)=>string;
+  live: boolean; history: boolean; club?: string;
+}) {
+  return <>
             <Photo p={p} />
             <div>
               <strong>{p.name}</strong>
@@ -268,9 +278,9 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
                 <span>
                   {p.nationality}
                 </span>
-                {!history && (p.status !== "upcoming" || p.id === liveId) && (
-                  <em>{p.id === liveId ? "Live" : signed(p) ? "🔒 Signed" : p.status}
-                    {p.soldToFranchiseId && " · " + (franchises.find(f => f.id === p.soldToFranchiseId)?.shortName || p.soldToFranchiseId)}</em>
+                {!history && (p.status !== "upcoming" || live) && (
+                  <em>{live ? "Live" : signed(p) ? "🔒 Signed" : p.status}
+                    {club && " · " + club}</em>
                 )}
               </div>
               <small>
@@ -285,10 +295,5 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
               <small>{history ? "Last price" : p.status === "sold" ? "Sold" : "Base"}</small>
               <b>{money(!history && p.status === "sold" ? p.soldPrice ?? p.currentPrice : p.basePrice)}</b>
             </aside>
-            {action?.(p)}
-          </article>
-        )}}/>
-      {visible.length>limit && <button className="ad-btn" onClick={()=>more(n=>n+36)}>Show more players · {visible.length-limit} remaining</button>}
-    </>
-  );
-}
+  </>;
+});

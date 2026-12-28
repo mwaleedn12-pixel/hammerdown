@@ -55,7 +55,7 @@ export function AuctionAnnouncementOverlay() {
   )
     return null;
   return (
-    <div role="status" className="hd-sale"
+    <div key={lot.id} role="status" className="hd-sale" data-sold={!!team}
       style={team ? colors(team) : undefined}
     >
       {team &&

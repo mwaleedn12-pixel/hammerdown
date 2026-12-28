@@ -1,4 +1,5 @@
 import { clipCountFor, hasClip } from "@/lib/anthem";
+import { tradeRules, validTradeRules } from "@/lib/tradeRules";
 import { useEffect, useState } from "react";
 import { ArrowRightLeft, Check, Gavel, Trophy } from "lucide-react";
 import { useAuction } from "@/context/AuctionContext";
@@ -159,6 +160,7 @@ export function RoomSettings({ close }: { close: () => void }) {
   const [allOut, setAllOut] = useState(settings.autoSellOnAllOut!==false);
   const [music, setMusic] = useState(settings.playTeamAnthem !== false);
   const [postTrades, setPostTrades] = useState(!!settings.allowTradesAfterAuction);
+  const missingFormat=postTrades && !validTradeRules({...tradeRules(settings),allowTradesAfterAuction:true});
   const [delay, setDelay] = useState(settings.openingDelaySeconds ?? 5);
   const [seconds, change] = useState(settings.defaultTimerSeconds || 30);
   const toggle = (label:string,enabled: boolean, set: (value: boolean) => void, yesNo = false) => (
@@ -244,7 +246,7 @@ export function RoomSettings({ close }: { close: () => void }) {
         <div className="ad-grow">
           <strong>Post-auction trades</strong>
           <small>
-            {postTrades
+            {missingFormat ? "Enable a trade type in Edit auction first." : postTrades
               ? "Teams can trade players after the auction finishes."
               : "Post-auction trades are disabled."}
           </small>
@@ -257,7 +259,7 @@ export function RoomSettings({ close }: { close: () => void }) {
         </button>
         <button
           className="ad-btn ad-go"
-          disabled={!Number.isInteger(seconds) || seconds < 5 || seconds > 180}
+          disabled={missingFormat || !Number.isInteger(seconds) || seconds < 5 || seconds > 180}
           onClick={() => {
             updateSettings({
               defaultTimerSeconds: seconds,

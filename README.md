@@ -157,3 +157,15 @@ The PSL 12 starter pool contains 309 players with 305 photos. The full catalogue
 Run `node scripts/catalogue.cjs` to check prices, names, photo files and historical links. The optional `--sql` flag emits a one-time migration for the original 322-player starter room. Review the generated SQL before use. It replaces starter players in a ready room and sets the pre-auction quotas to seven combined and three direct, including up to two additional direct signings.
 
 Run `node --env-file=.env.local scripts/presence.test.cjs` with a Node version that provides WebSocket. It creates a temporary Supabase channel and verifies arrivals, departures and duplicate-tab counting. Presence is a display indicator only. The server checks user roles separately for owner actions.
+
+## Live auction controls and platform operations
+
+Owners see small in-app notifications for incoming offers, pause decisions, wishlist players and competing bids. An active automatic queue also announces when a wishlist player is next. Accept or decline offers directly, or dismiss the notification and review the pending offer in Trades. Dismissals are local to the browser, auction and franchise. A bid above a wishlist target or at least a quarter of the available budget after squad reserves needs a second tap within 4.5 seconds. A changed price cancels confirmation.
+
+Playing XI saves after a short pause in editing and before switching auction tabs. Save XI also saves immediately. If saving fails, the owner can retry or discard the pending changes before leaving.
+
+In the live room, auctioneers can use Shift+P for pause or resume, Shift+N for the next player, Shift+S to review a sale and Shift+U to review an unsold result.
+
+Apply `supabase/migrations/20261228120000_platform_operations.sql` once after the multi-room schema, account and platform SQL. The Super Admin operations panel shows active rooms, online members, backup and scheduler status, and recent performance reports. The recovery monitor is optional. Its status is unavailable until installed. Suspension blocks auction writes and does not delete the account. Maintenance cannot start while rooms are live or paused.
+
+Run `node scripts/platform-operations.test.cjs` for local permission checks. Run `node scripts/auction-flow.test.cjs --rapid --crowd --large` for PSL or replace `--large` with `--ipl` for IPL. These simulate room clients and local database actions in one process. They do not measure production network capacity.

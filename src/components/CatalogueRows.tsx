@@ -20,10 +20,10 @@ function Batch({className, children}:{className:string;children:()=>ReactNode}) 
   </div>;
 }
 
-export function CatalogueRows<T>({items,limit,className,render}:{
-  items:T[]; limit:number; className:string; render:(item:T)=>ReactNode;
+export function CatalogueRows<T>({items,className,render}:{
+  items:T[]; className:string; render:(item:T)=>ReactNode;
 }) {
-  const count=Math.min(limit,items.length);
+  const count=items.length;
   return <>{Array.from({length:Math.ceil(count/36)},(_,i)=>
     <Batch key={i} className={className}>
       {()=>items.slice(i*36,Math.min(count,(i+1)*36)).map(render)}

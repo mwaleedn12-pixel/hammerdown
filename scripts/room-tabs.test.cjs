@@ -58,7 +58,9 @@ const click=async text=>{
 };
 const visit=async tab=>renderer.act(async()=>{location.hash="#"+tab;handlers.hashchange()});
 async function main(){
-  await renderer.act(async()=>{tree=renderer.create(React.createElement(Auction))});
+  await renderer.act(async()=>{tree=renderer.create(React.createElement(Auction),{
+    createNodeMock:node=>node.type==="dialog"?{showModal(){},querySelector(){return null},close(){}}:null
+  })});
   const links = href => tree.root.findAllByType("a").filter(a=>a.props.href===href);
   for(const status of ["Paused","Live"]){
     app.auctionStatus=status;
@@ -126,6 +128,26 @@ async function main(){
       await click("Refresh Wishlist");
       assert.ok(refreshed.at(-1));
       assert.match(tree.root.findByProps({className:"hd-saved-price"}).children.join(""),/High priority/);
+      app.editTarget=async item=>{
+        app.watchlists=app.watchlists.map(w=>w.playerId===item.playerId?item:w);
+        return true;
+      };
+      const plan="Bid plan for "+room.players[2].name;
+      await click(plan);
+      const price=()=>tree.root.findByProps({"aria-label":"Target price"});
+      const note=()=>tree.root.findByType("textarea");
+      await renderer.act(async()=>{
+        price().props.onChange({target:{value:"72.5",validity:{valid:true}}});
+        note().props.onChange({target:{value:"  Top order target  "}});
+      });
+      await click("Save bid plan");
+      assert.equal(tree.root.findAllByType("dialog").length,0);
+      assert.equal(app.watchlists[0].maxIntendedBid,7250000);
+      await click(plan);
+      assert.equal(price().props.defaultValue,72.5);
+      assert.equal(note().props.value,"Top order target");
+      await click("Close");
+      console.log("PASS wishlist target and notes save and reopen");
       assert.ok(!buttons().some(b=>b.children.includes("Hidden players")));
       const panel=()=>JSON.stringify(tree.root.findByProps({role:"tabpanel"}).findAllByType("strong").map(n=>n.children[0]));
       assert.ok(!panel().includes(held.name));
@@ -164,6 +186,40 @@ async function main(){
   assert.equal(lineup.slots[1],"");
   assert.equal(lineup.captain,undefined);
   assert.equal(lineup.vice,undefined);
+  const previousAction=app.ownerAction;
+  let saves=0;
+  app.ownerAction=async command=>{saves++;lineup=command;return saves===1?"Offline test":""};
+  await click(slot(11).props["aria-label"]);
+  await click("Captain");
+  await click("Vice-captain");
+  await renderer.act(async()=>{await new Promise(r=>setTimeout(r,1250))});
+  assert.equal(saves,1);
+  assert.equal(lineup.vice,room.players[1].id);
+  assert.match(JSON.stringify(tree.toJSON()),/Offline test/);
+  await click("Retry save");
+  assert.equal(saves,2);
+  await click("Captain");
+  await visit("players");
+  assert.equal(saves,3);
+  assert.equal(lineup.captain,room.players[1].id);
+  app.ownerAction=previousAction;
+  console.log("PASS XI autosave, grouped changes, offline retry and save on navigation");
+  const {PanelRecovery}=require("@/components/PanelRecovery");
+  let unavailable=true;
+  function SamplePanel(){
+    if(unavailable)throw Error("Test panel unavailable");
+    return React.createElement("p",null,"Recovered");
+  }
+  const originalError=console.error;
+  let recovery;
+  try {
+    console.error=(...args)=>{if(!String(args[0]).includes("SamplePanel")) originalError(...args)};
+    await renderer.act(async()=>{recovery=renderer.create(React.createElement(PanelRecovery,null,React.createElement(SamplePanel)))});
+    unavailable=false;
+    await renderer.act(async()=>recovery.root.findAllByType("button")[0].props.onClick());
+    assert.equal(recovery.root.findByType("p").children[0],"Recovered");
+    console.log("PASS failed panel retries without reloading the auction");
+  }finally{console.error=originalError;recovery?.unmount()}
   const roomButton=tree.root.findByProps({className:"hd-room-tab"});
   await renderer.act(async()=>{roomButton.props.onClick()});
   assert.equal(location.hash,"room");
@@ -205,6 +261,22 @@ async function main(){
     }});
   await mount(PlayerList);
   await click("Request Test B");
+  app.players=Array.from({length:82},(_,i)=>({...group[0],name:"Test Player "+i,id:"trial-"+i}));
+  await mount(PlayerList);
+  assert.ok(buttons().some(b=>b.props["aria-label"]==="Request Test Player 81"));
+  assert.doesNotMatch(JSON.stringify(tree.toJSON()),/Show more players/);
+  console.log("PASS owner can request the last player without loading another page");
+  const queue=app.players.slice(0,5).map(p=>p.id);
+  app.role="admin";
+  app.activeFranchise=undefined;
+  app.settings={...app.settings,customQueue:queue};
+  await mount(PlayerList,{mode:"Manage player openings"});
+  const queueTab=buttons().find(b=>b.findAllByType("strong").some(s=>s.children.includes("Custom queue")));
+  assert.equal(queueTab.findAllByProps({className:"ad-face"}).length,3);
+  assert.equal(queueTab.findByProps({className:"hd-faces-more"}).children.join(""),"+2");
+  assert.match(queueTab.findByType("small").children.join(""),/5 lined up/);
+  app.settings={...app.settings,customQueue:[]};
+  console.log("PASS compact custom queue preview and total");
   Object.assign(app,{role:"admin",players:group,activeFranchise:undefined,openRun:ids=>picked=ids});
   await mount(PlayerList,{mode:"Manage player openings"});
   const requestedButton=buttons().find(b=>b.findAllByType("strong").some(s=>s.children.includes("Requested players")));
@@ -268,6 +340,31 @@ async function main(){
     process.chdir(originalDir);
     for(const name of fs.readdirSync(dir))if(/^Hammerdown-.*\.(pdf|xlsx)$/.test(name))fs.unlinkSync(path.join(dir,name));
     fs.rmdirSync(dir);
+  }
+  await renderer.act(async()=>tree.unmount());
+  {
+    const {RosterDialog}=require("@/app/admin/Rosters");
+    const tradeDesk={save:value=>{saved=value},locked:false,room:{...room,settings:{...room.settings,allowTradesBeforeAuction:true,allowTradesAfterAuction:true,tradeFormats:undefined}}};
+    Object.assign(app,{role:"admin",auctionStatus:"Ready",activeFranchise:undefined});
+    const modal=kind=>React.createElement(DeskContext.Provider,{value:tradeDesk},React.createElement(RosterDialog,{popup:{kind}}));
+    await renderer.act(async()=>{tree=renderer.create(modal("tradeRules"),{createNodeMock:()=>({showModal(){},querySelector(){return null},close(){}})})});
+    const boxes=()=>tree.root.findAllByType("input").filter(n=>n.props.type==="checkbox");
+    const toggle=i=>renderer.act(async()=>boxes()[i].props.onChange({target:{checked:!boxes()[i].props.checked}}));
+    assert.deepEqual(boxes().map(b=>b.props.checked),[true,true,true,true,true]);
+    await toggle(1);await toggle(2);await toggle(4);
+    await toggle(3);
+    assert.ok(tree.root.findAllByType("button").find(b=>b.children.includes("Save trade rules")).props.disabled);
+    await toggle(3);
+    await click("Save trade rules");
+    assert.equal(saved.settings.allowTradesAfterAuction,false);
+    assert.deepEqual(saved.settings.tradeFormats,{swap:false,cash:true,mixed:false});
+    tradeDesk.room={...tradeDesk.room,...saved};
+    Object.assign(app,{role:"team_owner",activeFranchise:mine});
+    await renderer.act(async()=>tree.update(modal("trade")));
+    const choices=tree.root.findAllByType("button").filter(n=>n.props.className==="hd-choice");
+    assert.deepEqual(choices.map(c=>c.props.disabled),[true,false,true]);
+    assert.equal(choices[1].props["aria-pressed"],true);
+    console.log("PASS five trade rules, validation, save and owner default for cash-only trades");
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>tree?.unmount());

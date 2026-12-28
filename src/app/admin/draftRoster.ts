@@ -1,3 +1,4 @@
+import { dealMode, formats, tradeRules } from "@/lib/tradeRules";
 import type { AuctionSetup } from "@/context/AuctionContext";
 import type { Player, TradeOffer } from "@/types/auction";
 
@@ -34,6 +35,7 @@ export function draftRosterChange(room: AuctionSetup, cmd: Record<string, unknow
     fromFranchiseId:team.id, toFranchiseId:other.id, offeredPlayerIds:give, requestedPlayerIds:take,
     offeredPlayerId:give[0], requestedPlayerId:take[0], offeredCash:cash, requestedCash:requested
   };
+  if (!tradeRules(room.settings).tradeFormats[formats[dealMode(deal)]]) throw Error("This trade type is disabled.");
   const players = room.players.map((p): Player => {
     if (!give.includes(p.id) && !take.includes(p.id)) return p;
     const outgoing = give.includes(p.id);

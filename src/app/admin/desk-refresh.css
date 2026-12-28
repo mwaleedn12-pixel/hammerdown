@@ -89,7 +89,6 @@
 .ad .hd-player-card.ad-line .ad-grow {flex:1 1 145px;word-break:normal;overflow-wrap:break-word}
 .ad .hd-player-card.ad-line > b {margin-inline-start:auto}
 .hd.ad .hd-watch-actions .hd-request[aria-pressed=true] { color:var(--title); border-color:var(--lime); background:color-mix(in srgb,var(--lime) 17%,transparent) }
-.ad .hd-opening-tabs:has(> button:nth-child(4)){grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr))}
 .hd-deal-card small,
 .hd-transfer-grid small,
 .hd-choice small,
@@ -185,9 +184,12 @@
   border-color: var(--tone);
   background: color-mix(in srgb, var(--tone) 16%, transparent);
 }
-.hd-kinds.hd-deals,
-.hd-opening-tabs {
+.hd-kinds.hd-deals {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.hd-opening-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
   align-items: stretch;
 }
 .hd-choice {
@@ -219,12 +221,30 @@
 .hd-player-choices button:disabled {
   opacity: 0.56;
 }
-.hd-opening-tabs button,
-.hd-run-summary {
-  display: flex;
+.hd-opening-tabs button {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
   align-items: center;
-  gap: 12px;
+  gap: 6px 12px;
   padding: 16px;
+}
+.hd-opening-tabs button > span:nth-child(2) {
+  overflow-wrap: break-word;
+}
+.hd-opening-tabs .hd-run-faces {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-left: 8px;
+}
+.hd-opening-tabs .hd-run-faces .ad-face {
+  width: 30px;
+  height: 34px;
+  border-radius: 9px;
+}
+.hd-opening-tabs .hd-faces-more {
+  min-width: 32px;
+  height: 34px;
+  padding: 0 5px;
 }
 .hd-opening-tabs button > span:first-child {
   display: grid;
@@ -249,6 +269,11 @@
   margin-top: 4px;
 }
 .hd-run-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
   border-color: var(--edge);
   margin-top: 5px;
 }
@@ -387,6 +412,8 @@
 }
 .hd-run-summary .hd-run-faces {
   margin: 0 4px 0 8px;
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 .hd-run-summary .ad-face {
   width: 56px;
@@ -412,7 +439,6 @@
 @media (max-width: 850px) {
   .hd-opening-tabs button {
     padding: 10px;
-    flex-wrap: wrap;
   }
   .hd-opening-tabs .hd-run-faces {
     display: none;

@@ -114,7 +114,7 @@ export function RtmModal() {
           <h2>{r.originalFranchiseName}</h2>
         </div>
         <b>
-          <Clock /> {seconds}s
+          <Clock /> <span data-final={seconds<=5}>{seconds}s</span>
         </b>
       </header>
       <progress max="30" value={seconds} />

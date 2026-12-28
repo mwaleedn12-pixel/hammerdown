@@ -1,7 +1,8 @@
 import {leagueMoney} from "./model";
 import {useAuction} from "@/context/AuctionContext";
 import { useState, type ReactNode } from "react";
-import { FileSignature, PencilLine, Plus, Tags, Trash2, TrendingUp, Users, Wallet } from "lucide-react";
+import { ArrowRightLeft, FileSignature, PencilLine, Plus, Tags, Trash2, TrendingUp, Users, Wallet } from "lucide-react";
+import { tradeRules } from "@/lib/tradeRules";
 import { limits, money, signed, tint, useDesk, type Popup } from "./model";
 import { Actions, Amount, Badge, ModalBox, PanelTitle, Stack, Stepper } from "./ui";
 import type { AuctionSettings } from "@/types/auction";
@@ -20,14 +21,14 @@ function Formation({s}:{s:AuctionSettings}){
     {checks.map(([name,n,count])=>count<n*franchises.length && <p className="ad-note" key={name}>ⓘ {franchises.length} teams need at least {n*franchises.length} {name}. This auction has {count}.</p>)}
   </>;
 }
-function Rule({title,tone,value,children,kind}:{title:string;tone:string;value:string;children:ReactNode;kind:"budget"|"squad"|"limits"|"tier"}){
+function Rule({title,tone,value,children,kind}:{title:string;tone:string;value:string;children:ReactNode;kind:"budget"|"squad"|"limits"|"tier"|"tradeRules"}){
   const {show,locked}=useDesk();
   const {role}=useAuction();
-  const Icon={budget:Wallet,squad:Users,limits:FileSignature,tier:Tags}[kind];
+  const Icon={budget:Wallet,squad:Users,limits:FileSignature,tier:Tags,tradeRules:ArrowRightLeft}[kind];
   return <section className="ad-rule hd-sweep" style={tint(tone)}>
     <span className="ad-rule-icon"><Icon/></span>
     <div className="ad-grow"><small>{title}</small><h3>{value}</h3>{children}</div>
-    {role==="admin"&&<button className="ad-btn" disabled={locked} onClick={()=>show(kind)}>{kind==="tier"?<><Plus/>Add base price</>:<><PencilLine/>Edit</>}</button>}
+    {role==="admin"&&<button className="ad-btn" disabled={locked && kind!=="tradeRules"} onClick={()=>show(kind)}>{kind==="tier"?<><Plus/>Add base price</>:<><PencilLine/>Edit</>}</button>}
   </section>;
 }
 export function Rules(){
@@ -36,8 +37,9 @@ export function Rules(){
   const money=leagueMoney(s);
   const l=limits(s);
   const count=players.filter(signed).length;
+  const {allowTradesBeforeAuction:before,allowTradesAfterAuction:after,tradeFormats}=tradeRules(s);
   return <>
-    <PanelTitle title="Rules" count="4/4"/>
+    <PanelTitle title="Rules" count="5/5"/>
     <Rule title="Budget" tone="#ffc655" value={money(s.totalPursePerTeam)} kind="budget">
       <p><Stack items={franchises}/> Each of the {franchises.length} teams</p>
       <p>Plus <b>{money(l.bonus)}</b> for a team with a purse-paid direct signing</p>
@@ -51,6 +53,14 @@ export function Rules(){
       <Badge>🔒 Retained · up to {l.retained}</Badge> <Badge>✍ Direct signing · up to {l.direct}</Badge>
       <p>{l.direct-l.extra} purse-paid · {l.extra} additional direct signings</p>
       <p><Stack items={franchises}/>{count?count+" signed":"No players signed yet"}<button onClick={()=>changeTab("Pre-auction signings")}>Open pre-auction signings →</button></p>
+    </Rule>
+    <Rule title="Trade windows" tone="#4ed8df" kind="tradeRules"
+      value={before && after?"Pre- and post-auction":before?"Pre-auction only":after?"Post-auction only":"Trades disabled"}>
+      {(before || after) && <div className="ad-wrap">
+        {tradeFormats.swap && <Badge>Player for player</Badge>}
+        {tradeFormats.cash && <Badge>Player for cash</Badge>}
+        {tradeFormats.mixed && <Badge>Player for player + cash</Badge>}
+      </div>}
     </Rule>
     <div className="ad-prices" id="bid-settings">
       <Rule title="Base prices" tone="#83d5ff" value={l.tiers.length+" base prices"} kind="tier">

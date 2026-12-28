@@ -13,6 +13,8 @@ import { DEFAULT_ROOM_ID, scoped, multiRoomEnabled, getSupabase, visitRoom } fro
 import { Platform, platformRequest, type PlatformData } from "./Platform";
 import { useDesk, DeskContext, drafts, invalidSetup, newDraft, rebalance, stamp, tabs, teams, type Popup, type Tab } from "./model";
 import { Actions, Badge, ModalBox, PanelTitle, Stack } from "./ui";
+import { TradeOptions } from "./TradeWindows";
+import { tradeRules, validTradeRules, type TradeRules } from "@/lib/tradeRules";
 import { AuctionDesk, TeamDialogs } from "./Teams";
 import { RulesDialog } from "./Rules";
 import {applyHistory} from "./History";
@@ -23,6 +25,7 @@ import "./admin.css";
 import "./desk-refresh.css";
 import { TabRefresh } from "@/components/TabRefresh";
 import { PauseRequests } from "@/components/PauseRequests";
+import { DeskLoading, PanelRecovery } from "@/components/PanelRecovery";
 import { isIPL, currency, iplTeams, iplHistoryFor, leagueLogo } from "@/data/ipl";
 
 import {AccountBar} from "@/components/AccountBar";
@@ -63,15 +66,15 @@ function PresetStats({ipl=false}:{ipl?:boolean}){
   return <span className="ad-wrap ad-preset-stats">{(ipl?[...catalogueOptions(true,desk.iplCatalogue).map(o=>o.label+" "+o.players.length),"8 base prices","10 teams","INR 125 Cr","Squad 18–25"]:[...catalogueOptions(false,desk.catalogue).map(o=>o.label+" "+o.players.length),"4 base prices","0 signings","Budget PKR "+v.purse+" Cr","Squad "+v.minimum+"–"+v.maximum]).map(s=><Badge key={s}>{s}</Badge>)}</span>;
 }
 
-function EditAuction({room,save,remove,ipl}:{ipl:boolean;room?:AuctionSetup;save:(name:string,start:string,before:boolean,after:boolean,pool:Player[])=>void;remove?:()=>void}){
+function EditAuction({room,save,remove,ipl}:{ipl:boolean;room?:AuctionSetup;save:(name:string,start:string,rules:TradeRules,pool:Player[])=>void;remove?:()=>void}){
   const [name,setName]=useState(room?.settings.name || (ipl?"TATA IPL 2027 Auction":"HBL PSL 2027 Auction"));
   const {defaults, locked, catalogue:psl, iplCatalogue}=useDesk();
   const catalogue=ipl ? iplCatalogue : psl;
   const choices=useMemo(()=>catalogueOptions(ipl,catalogue),[ipl,catalogue]);
   const [pool,setPool]=useState(ipl?"ipl":defaults?.prefill?"large":"empty");
-  const [before,setBefore]=useState(room?.settings.allowTradesBeforeAuction ?? defaults?.before ?? true);
-  const [after,setAfter]=useState(room?.settings.allowTradesAfterAuction ?? defaults?.after ?? true);
-  const [trading,setTrading]=useState(before || after);
+  const [rules,setRules]=useState(()=>tradeRules(room?.settings ?? {
+    allowTradesBeforeAuction:defaults?.before ?? true,allowTradesAfterAuction:defaults?.after ?? true,
+  }));
   const last=room?.settings.scheduledStartTime;
   const local=last && Number.isFinite(Date.parse(last)) ? new Date(Date.parse(last)+5*3600000).toISOString() : "";
   const [date,setDate]=useState(local.slice(0,10));
@@ -101,17 +104,8 @@ function EditAuction({room,save,remove,ipl}:{ipl:boolean;room?:AuctionSetup;save
       {(date||time) && <button className="ad-btn" onClick={()=>{setDate("");setTime("")}}>Clear</button>}
     </div>
     <small>{start?stamp(start):"You can change this later."} <Badge>Asia/Karachi</Badge></small>
-    <fieldset className="hd-trade-window">
-      {!(!!room && locked) && (
-        <label><input type="checkbox" checked={trading} onChange={e=>setTrading(e.target.checked)}/> Allow trades</label>
-      )}
-      {(trading || (!!room && locked)) && <div className="ad-wrap">
-        <label><input type="checkbox" disabled={!!room && locked} checked={before} onChange={e=>setBefore(e.target.checked)}/> Pre-auction trades</label>
-        <label><input type="checkbox" checked={after} onChange={e=>setAfter(e.target.checked)}/> Post-auction trades</label>
-        {!(!!room && locked) && !before && !after && <small>Select at least one trade window.</small>}
-      </div>}
-    </fieldset>
-    <Actions label={room?"Save changes":"Create auction"} disabled={(!(!!room && locked) && trading && !before && !after) || name.trim().length<3 || !start || !Number.isFinite(Date.parse(start))} onSave={()=>save(name.trim(),start,trading && before,(!!room && locked) ? after : trading && after,choices.find(c=>c.id===pool)?.players ?? [])}>
+    <TradeOptions rules={rules} set={setRules} locked={!!room && locked}/>
+    <Actions label={room?"Save changes":"Create auction"} disabled={!validTradeRules(rules) || name.trim().length<3 || !start || !Number.isFinite(Date.parse(start))} onSave={()=>save(name.trim(),start,rules,choices.find(c=>c.id===pool)?.players ?? [])}>
       {remove && <button className="ad-btn ad-danger" onClick={remove}><Trash2/>Delete auction</button>}
     </Actions>
   </ModalBox>;
@@ -119,11 +113,14 @@ function EditAuction({room,save,remove,ipl}:{ipl:boolean;room?:AuctionSetup;save
 
 export default function AdminPage(){
   const {adminUser,authReady,role}=useAuction();
+  const [bright]=usePreference("hammerdown.bright",false);
+  const {moving}=useMotionPreference();
   const router=useRouter();
   useEffect(()=>{
     if(authReady && (!adminUser || role!=="admin")) router.replace(role==="team_owner"?"/auction#dashboard":"/");
   },[authReady,adminUser,role,router]);
-  if(!authReady || !adminUser || role!=="admin") return null;
+  if(!authReady) return <main className="hd ad" data-theme={bright?"bright":"dark"} data-motion={moving?"on":"off"}><DeskLoading label="Opening your dashboard…"/></main>;
+  if(!adminUser || role!=="admin") return null;
   return <Workspace key={adminUser.id} user={adminUser}/>;
 }
 
@@ -216,11 +213,10 @@ function Workspace({user}:{user:AdminUser}){
     if(!keepOpen) close();
     else notice("");
   };
-  const edit=async (name:string,scheduledStartTime:string,allowTradesBeforeAuction:boolean,allowTradesAfterAuction:boolean,pool:Player[])=>{
-    const windows={allowTradesBeforeAuction,allowTradesAfterAuction};
+  const edit=async (name:string,scheduledStartTime:string,windows:TradeRules,pool:Player[])=>{
     if(!scheduledStartTime || !Number.isFinite(Date.parse(scheduledStartTime)))return notice("Select the date and time.");
     if(all.some(r=>r.settings.id!==selected?.settings.id && r.settings.name.toLowerCase()===name.toLowerCase())) return notice("Choose a different auction name.");
-    if(selected) return save({settings:{...room.settings,name,scheduledStartTime,...(locked?{allowTradesAfterAuction}:windows)}});
+    if(selected) return save({settings:{...room.settings,name,scheduledStartTime,...windows,...(locked?{allowTradesBeforeAuction:room.settings.allowTradesBeforeAuction}:{})}});
     if(!platform && !platformIssue)return notice("Loading platform defaults. Please try again in a moment.");
     const seed=newDraft(shared.settings,name,scheduledStartTime,ipl);
     const settings={...seed.settings,...(ipl?{}:ruleDefaults(defaults)),...windows};
@@ -303,11 +299,11 @@ function Workspace({user}:{user:AdminUser}){
     {platformIssue && <p className="ad-note" role="status">{platformIssue} <button onClick={()=>retry(a=>a+1)}>Retry</button></p>}
     {screen==="create" || screen==="platform" || screen==="teams" || selected ? <button className="ad-back" onClick={()=>navigate()}><ArrowLeft/> Back to dashboard</button> : null}
     {screen==="platform" && user.email.trim().toLowerCase()===SUPPORT ? (
-      platform?.elevated ? <Platform data={platform} update={setPlatform}/> :
+      platform?.elevated ? <PanelRecovery><Platform data={platform} update={setPlatform}/></PanelRecovery> :
       <section className="ad-empty" role="status"><h1>Super Admin</h1>
         {platformIssue ? "Use Retry above to reconnect." : platform ? "Access could not be verified." : "Verifying access…"}</section>
     ) :
-    screen==="create" ? <CreateOptions select={v=>{setIPL(v);show("create")}}/> : selected ? <AuctionDesk key={screen} tab={tab}/> :
+    screen==="create" ? <CreateOptions select={v=>{setIPL(v);show("create")}}/> : selected ? <PanelRecovery key={screen}><AuctionDesk tab={tab}/></PanelRecovery> :
       <>
         <h1>Welcome, <span>{user.name}</span></h1>
         <p className="ad-sub">{user.email}</p>

@@ -1,31 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pause, Clock3, BellRing } from "lucide-react";
 import { useAuction } from "@/context/AuctionContext";
-import { leagueMoney } from "@/app/admin/model";
-import { getNextMinimumIncrement } from "@/lib/rules";
-import type { AuctionMessage } from "@/types/auction";
+import type { AuctionMessage, AuctionEventLog, TradeOffer } from "@/types/auction";
 
 // The protected inbox RPC supplies the role and team. Never trust a team name in message text.
 export const pauseText=(auction:string)=>"Pause requested · "+auction;
 export const declineText=(auction:string,id:string)=>"Pause declined · "+auction+" · "+id;
 const lifetime=120000;
-export function OwnerAlert({inRoom=false}:{inRoom?:boolean}){
-  const {role,activeFranchise:team,auctionStatus,currentPlayer:player,currentBids=[],watchlists=[],settings,isTimerRunning}=useAuction();
-  if(!team || role!=="team_owner" || auctionStatus!=="Live" || !isTimerRunning || player?.status!=="upcoming")return null;
-  const target=watchlists.find(w=>w.playerId===player.id && w.franchiseId===team.id);
-  const leader=currentBids[currentBids.length-1];
-  if(leader?.franchiseId===team.id)return null;
-  const outbid=leader && currentBids.some(b=>b.franchiseId===team.id);
-  if(!target && !outbid)return null;
-  const money=leagueMoney(settings);
-  const next=leader?leader.amount+getNextMinimumIncrement(leader.amount,settings.basePrices):player.basePrice;
-  return <div className="hd-lot-notice" role="status">
-    <BellRing size={17}/>{outbid?"Outbid on "+player.name+" · "+leader.franchiseName+" leads at "+money(leader.amount)
-      :"★ Wishlist · "+player.name+" is open for bids"}
-    {target?.maxIntendedBid ? <span>{next>target.maxIntendedBid?"Next bid exceeds your target of ":"Target "}{money(target.maxIntendedBid)}</span>:null}
-    {!inRoom && <a href="#room">Go to bidding →</a>}
-  </div>;
-}
 export function pauseInbox(messages:AuctionMessage[],auction:string,after:number,now:number){
   const requests=new Map<string,AuctionMessage>();
   const declined=new Set<string>();
@@ -40,22 +21,39 @@ export function pauseInbox(messages:AuctionMessage[],auction:string,after:number
   return {requests,declined};
 }
 
+export function ownerDecisions(room:string, team:string, messages:AuctionMessage[], events:AuctionEventLog[], trades:TradeOffer[]){
+  const notices:{id:string;time:number;text:string;trade?:TradeOffer}[]=trades.filter(t=>t.toFranchiseId===team && t.status==="pending")
+    .map(t=>({id:"trade-"+t.id,time:t.createdAt,trade:t,text:"New trade offer"}));
+  const pauses=events.filter(e=>e.type==="pause"||e.type==="resume"||e.type==="start").sort((a,b)=>a.timestamp-b.timestamp);
+  const declines=new Map(messages.filter(m=>m.channel==="owners" && m.senderRole==="admin").map(m=>[m.text,m.timestamp]));
+  for(const m of messages){
+    if(m.senderRole!=="team_owner" || m.channel!=="owners" || m.franchiseId!==team || m.text!==pauseText(room))continue;
+    const change=pauses.find(e=>e.timestamp>=m.timestamp);
+    const refusal=declines.get(declineText(room,m.id));
+    const declined=refusal!=null && refusal>=m.timestamp && (!change || refusal<=change.timestamp);
+    const time=declined?refusal:change?.type==="pause"?change.timestamp:undefined;
+    if(time!=null && time-m.timestamp<=lifetime)
+      notices.push({id:"pause-"+m.id,time,text:declined?"Pause declined":"Pause approved"});
+  }
+  return notices.sort((a,b)=>b.time-a.time);
+}
+
 export function PauseRequests(){
-  const {role,activeFranchise,auctionStatus,settings,franchises,messages=[],eventLogs=[],sendMessage,pauseAuction,rtmState}=useAuction();
+  const {role,activeFranchise,auctionStatus,settings,franchises,messages=[],eventLogs=[],sendMessage,pauseAuction,rtmState,serverNow=Date.now}=useAuction();
   const [busy,setBusy]=useState(false);
   const [issue,report]=useState("");
-  const [now,tick]=useState(Date.now);
+  const [now,tick]=useState(0);
   const live=auctionStatus==="Live";
   const {requests,declined}=useMemo(()=>{
     const since=eventLogs.reduce((n,e)=>["pause","resume","start"].includes(e.type)?Math.max(n,e.timestamp):n,0);
-    return pauseInbox(messages,settings.id,since,Math.max(now,Date.now()));
-  },[messages,eventLogs,settings.id,now]);
+    return pauseInbox(messages,settings.id,since,serverNow());
+  },[messages,eventLogs,settings.id,now,serverNow]);
   useEffect(()=>{
     if(!live || !requests.size)return;
     const first=Math.min(...Array.from(requests.values(),m=>m.timestamp));
-    const timeout=setTimeout(()=>tick(Date.now()),Math.max(1,first+lifetime-Date.now()+1));
+    const timeout=setTimeout(()=>tick(n=>n+1),Math.max(1,first+lifetime-serverNow()+1));
     return ()=>clearTimeout(timeout);
-  },[requests,live]);
+  },[requests,live,serverNow]);
   useEffect(()=>report(""),[settings.id,live]);
   if(!live || role==="spectator")return null;
   async function post(text:string){
@@ -74,7 +72,7 @@ export function PauseRequests(){
       <button className="ad-btn" disabled={busy||!!waiting} onClick={()=>post(pauseText(settings.id))}>
         {waiting?<Clock3/>:<Pause/>}{busy?"Sending…":waiting?"Pause requested":"Request pause"}
       </button>
-      <span role="status">{issue || (waiting?"Waiting for the auctioneer. Bidding continues.":refused?"The auctioneer declined your request.":"")}</span>
+      <span role="status">{issue || (waiting?"Waiting for the auctioneer. Bidding continues.":"")}</span>
     </div>;
   }
   if(role!=="admin")return null;

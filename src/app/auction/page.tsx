@@ -45,7 +45,9 @@ import { SaleAudio } from "@/components/AuctionAnnouncementOverlay";
 import { RtmModal, RtmStatus } from "@/components/RtmModal";
 import { AccountBar } from "@/components/AccountBar";
 import { SurfaceMotion } from "@/components/SurfaceMotion";
-import { PauseRequests, OwnerAlert } from "@/components/PauseRequests";
+import { PauseRequests } from "@/components/PauseRequests";
+import { OwnerNotifications } from "@/components/OwnerNotifications";
+import { DeskLoading, PanelRecovery } from "@/components/PanelRecovery";
 
 import type { Franchise } from "@/types/auction";
 import "../admin/admin.css";
@@ -95,10 +97,21 @@ export default function Auction() {
   const money = leagueMoney(settings);
   const liveId=["Live","Paused"].includes(auctionStatus) ? app.currentPlayer?.id : undefined;
   const players=useMemo(()=>rawPlayers.filter(p=>visibleInAuction(p,liveId)),[rawPlayers,liveId]);
-  const room = { settings, players, franchises, tradeOffers };
+  const room = useMemo(()=>({ settings, players, franchises, tradeOffers }),[settings, players, franchises, tradeOffers]);
+  const totals = useMemo(() => ({
+    squad: mine ? roster(players, mine).length : franchises.length,
+    signings: players.filter(signed).length,
+    results: players.filter(p=>p.status==="sold").length,
+    complete: role!=="admin" || hasCompleteSquad({settings,players,franchises}),
+  }), [players, mine?.id, franchises, role, settings.minSquadSize]);
   const [requestedTab, setTab] = useState("room"),
     [feedback, notice] = useState("");
-  const xiReady = role !== "admin" || auctionStatus==="Completed" || hasCompleteSquad(room);
+  useEffect(()=>{
+    if(!feedback.startsWith("Bid confirmed · "))return;
+    const id=setTimeout(()=>notice(""),2200);
+    return ()=>clearTimeout(id);
+  },[feedback]);
+  const xiReady = auctionStatus==="Completed" || totals.complete;
   const dashboard = requestedTab === "dashboard" && role === "team_owner" && !!mine;
   const tab = requestedTab === "dashboard" && !dashboard ? "room" :
     requestedTab==="xi" && !xiReady ? "squad" : requestedTab;
@@ -106,6 +119,7 @@ export default function Auction() {
   const navRef = useRef<HTMLElement>(null);
   const [xiRevision,refreshXI]=useState(0);
   const unsavedXI=useRef(false);
+  const flushXI=useRef<(() => Promise<boolean>) | null>(null);
   useEffect(() => {
     const nav = navRef.current;
     const active = nav?.querySelector<HTMLElement>('[aria-pressed="true"]');
@@ -121,8 +135,16 @@ export default function Auction() {
   const { moving } = useMotionPreference();
   const [bright, setBright] = usePreference("hammerdown.bright", false);
   useEffect(() => {
-    const sync = () => {
+    const sync = async () => {
       const key = location.hash.slice(1);
+      if (key !== "xi" && unsavedXI.current && flushXI.current) {
+        const saved = await flushXI.current();
+        if (location.hash.slice(1) !== key) return;
+        if (!saved) {
+          history.replaceState(history.state, "", "#xi");
+          return;
+        }
+      }
       setTab(key === "dashboard" || Object.hasOwn(tabs, key) ? key : "room");
       window.scrollTo(0,0);
       notice("");
@@ -138,27 +160,30 @@ export default function Auction() {
     notice("");
   };
   const save = (changes: Partial<typeof room>) => {
-    if (role === "admin" && !locked && changes.settings)
-      app.updateSettings(changes.settings);
+    if (role === "admin" && changes.settings) {
+      if (!locked) app.updateSettings(changes.settings);
+      else if (popup?.kind==="tradeRules") app.updateSettings({
+        allowTradesAfterAuction:changes.settings.allowTradesAfterAuction,
+        tradeFormats:changes.settings.tradeFormats,
+      });
+    }
     close();
   };
-  const pending = tradeOffers.filter(
-    (t) => t.status === "pending" && t.toFranchiseId === mine?.id,
-  ).length;
   const [slow, setSlow] = useState(false);
   useEffect(() => {
+    if(authReady)return;
     const timer = setTimeout(() => setSlow(true), 6500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [authReady]);
   if (!authReady)
     return (
-      <main className="hd ad ad-empty">
+      <main className="hd ad ad-empty" data-motion={moving?"on":"off"} data-theme={bright?"bright":"dark"}>
         {slow ? (
           <button className="ad-btn" onClick={() => location.reload()}>
             Slow connection · Retry
           </button>
         ) : (
-          "Opening the lobby…"
+          <DeskLoading label="Opening the lobby…"/>
         )}
       </main>
     );
@@ -177,13 +202,13 @@ export default function Auction() {
     );
   const liveRoom = auctionStatus === "Live" || auctionStatus === "Paused";
   const counts: Record<string, string | number> = {
-    squad: mine ? roster(players, mine).length : franchises.length,
+    squad: totals.squad,
     players: players.length,
-    rules: "4/4",
-    signings: players.filter(signed).length,
+    rules: "5/5",
+    signings: totals.signings,
     trades: tradeOffers.length,
     teams: franchises.length,
-    results: players.filter((p) => p.status === "sold").length,
+    results: totals.results,
   };
   const navigation = (
     <nav ref={navRef} className="ad-tabs" aria-label="Auction room tabs">
@@ -311,15 +336,11 @@ export default function Auction() {
           {!compact && liveRoom && <RoomSummary />}
           {!compact && liveRoom && <RtmStatus/>}
           {!compact && mine && app.rtmState?.active && <RtmModal />}
-          {!compact && pending > 0 && tab !== "trades" && (
-            <a href="#trades" className="ad-note ad-line">
-              {pending} {pending === 1 ? "trade" : "trades"} awaiting your response · Review →
-            </a>
-          )}
           {!compact && !dashboard && navigation}
           {!compact && admin && <PauseRequests/>}
-          {!compact && <OwnerAlert/>}
+          {!compact && <PanelRecovery><OwnerNotifications/></PanelRecovery>}
           <section key={tab} className="ad-panel">
+            <PanelRecovery>
             {dashboard && mine ? (
               <OwnerDashboard team={mine}/>
             ) : tab === "results" ? (
@@ -336,7 +357,7 @@ export default function Auction() {
               <Rosters tab="Squads" />
             ) : tab === "xi" ? (
               mine ? (
-                <Lineup key={mine.id + settings.id + xiRevision} team={mine} unsaved={unsavedXI} />
+                <Lineup key={mine.id + settings.id + xiRevision} team={mine} unsaved={unsavedXI} flush={flushXI}/>
               ) : (
                 <Rosters tab="Playing XIs" />
               )
@@ -374,9 +395,9 @@ export default function Auction() {
                 navigation={navigation}
                 bright={bright}
                 onTheme={() => setBright(!bright)}
-                pendingTrades={pending}
               />
             )}
+            </PanelRecovery>
           </section>
           {popup?.kind === "lock" && admin && !locked ? (
             <RulesDialog popup={popup} />
@@ -419,10 +440,14 @@ function RoomSummary() {
   );
 }
 
-function Lineup({ team,unsaved }: { team: Franchise;unsaved:React.MutableRefObject<boolean> }) {
+function Lineup({ team,unsaved,flush }: {
+  team: Franchise;
+  unsaved: React.MutableRefObject<boolean>;
+  flush: React.MutableRefObject<(() => Promise<boolean>) | null>;
+}) {
   const { players, ownerAction, settings } = useAuction();
-  const pool = roster(players, team);
-  const byId = new Map(pool.map((p) => [p.id, p]));
+  const pool = useMemo(()=>roster(players, team),[players, team.id]);
+  const byId = useMemo(()=>new Map(pool.map((p) => [p.id, p])),[pool]);
   const [slots, setSlots] = useState(() =>
     Array.from(
       { length: 11 },
@@ -436,11 +461,10 @@ function Lineup({ team,unsaved }: { team: Franchise;unsaved:React.MutableRefObje
     [vice, v] = useState(team.viceCaptainId);
   const [message, note] = useState("");
   const [saving, wait] = useState(false);
-  useEffect(()=>{
-    unsaved.current=saving || captain!==team.captainId || vice!==team.viceCaptainId ||
-      slots.some((id,i)=>id!==((team.xiSlots??team.playingXI)?.[i]||""));
-    return ()=>{unsaved.current=false};
-  },[team,captain,vice,slots,saving,unsaved]);
+  const signature = JSON.stringify([slots, captain, vice]);
+  const [saved, setSaved] = useState(signature);
+  const dirty = signature !== saved;
+  const pending = useRef<Promise<boolean> | null>(null);
   const chosen = ids.filter(Boolean).map((id) => byId.get(id)!);
   const bench = pool.filter((p) => !ids.includes(p.id));
   const selected = target === null ? undefined : byId.get(ids[target]);
@@ -468,7 +492,7 @@ function Lineup({ team,unsaved }: { team: Franchise;unsaved:React.MutableRefObje
   };
   const drag = (e: React.DragEvent, id: string) =>
     e.dataTransfer.setData("text/plain", id);
-  const save = async () => {
+  const persist = async () => {
     wait(true);
     try {
       const error = await ownerAction({
@@ -477,13 +501,38 @@ function Lineup({ team,unsaved }: { team: Franchise;unsaved:React.MutableRefObje
         captain: captain && ids.includes(captain) ? captain : undefined,
         vice: vice && ids.includes(vice) ? vice : undefined,
       });
-      note(error || "Saved at " + new Date().toLocaleTimeString());
+      if (error) { note(error); return false; }
+      setSaved(signature);
+      note("Saved at " + new Date().toLocaleTimeString());
+      return true;
     } catch {
       note("Could not save your XI. Check your connection and try again.");
+      return false;
     } finally {
       wait(false);
     }
   };
+  function save() {
+    if (!pending.current) pending.current = persist().finally(() => { pending.current = null; });
+    return pending.current;
+  }
+  useEffect(() => {
+    flush.current = save;
+    unsaved.current = saving || dirty;
+    return () => { flush.current = null; unsaved.current = false; };
+  });
+  // Bid updates change the context frequently. Only edits restart this delay.
+  useEffect(() => {
+    if (!dirty || saving || message) return;
+    const timer = setTimeout(() => void flush.current?.(), 1100);
+    return () => clearTimeout(timer);
+  }, [signature, dirty, saving, message, flush]);
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty,saving]);
   return (
     <>
       <PanelTitle title="Playing XI" count={chosen.length}>
@@ -691,8 +740,12 @@ function Lineup({ team,unsaved }: { team: Franchise;unsaved:React.MutableRefObje
       </fieldset>
       <div className="hd-save-line ad-inset ad-wrap">
         <span role="status" className="ad-grow">
-          {message || "Choose any position or drag a player into the order."}
+          {saving ? "Saving your XI…" : message || (dirty ? "Saving shortly…" : "Changes save automatically. Drag players to reorder.")}
         </span>
+        {dirty && message && !saving && <button className="ad-btn" onClick={()=>{
+          const [order,lead,deputy]=JSON.parse(saved);
+          setSlots(order); c(lead ?? undefined); v(deputy ?? undefined); setTarget(null); note("");
+        }}>Discard edits</button>}
         <button
           className="ad-btn"
           disabled={saving}
@@ -712,7 +765,7 @@ function Lineup({ team,unsaved }: { team: Franchise;unsaved:React.MutableRefObje
           section="Playing XI"
         />
         <button className="ad-btn ad-go" disabled={saving} onClick={save}>
-          {saving ? "Saving…" : "Save XI"}
+          {saving ? "Saving…" : dirty && message ? "Retry save" : "Save XI"}
         </button>
       </div>
     </>

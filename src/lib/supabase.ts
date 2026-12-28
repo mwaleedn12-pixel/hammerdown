@@ -85,6 +85,16 @@ export function createRecoveryClient() {
 
 let supabaseInstance: SupabaseClient | null = null;
 
+// Only report a category, duration and room. Diagnostics must never delay bidding.
+const reported=new Map<string,number>();
+export function reportRoomIssue(kind:"slow_read"|"slow_bid"|"bid_unconfirmed"|"sync_failed"|"save_failed",ms=0){
+  if(!scoped || typeof window==="undefined" || new URLSearchParams(location.search).get("role")==="spectator")return;
+  const now=Date.now();
+  if(now-(reported.get(kind)??0)<60000)return;
+  reported.set(kind,now);
+  void Promise.resolve().then(()=>getSupabase()?.rpc("hd_report",{r:DEFAULT_ROOM_ID,kind,ms:Math.round(ms)})).catch(()=>{});
+}
+
 export const getSupabase = (): SupabaseClient | null => {
   if (!isSupabaseConfigured()) {
     return null;
@@ -92,7 +102,20 @@ export const getSupabase = (): SupabaseClient | null => {
   if (!supabaseInstance) {
     try {
       supabaseInstance = createClient(supabaseUrl!, supabaseAnonKey!, {
-        ...(scoped ? {global:{headers:{"x-hd-room":DEFAULT_ROOM_ID}}}:{}),
+        ...(scoped ? {global:{headers:{"x-hd-room":DEFAULT_ROOM_ID},
+          fetch:async(input,init)=>{
+            // Bound stalled live requests. Never automatically resubmit a timed-out bid.
+            const url=typeof input==="string"?input:input instanceof URL?input.href:input.url;
+            if(!/\/rest\/v1\/(rpc\/hd_live_(read|move)|hd_rooms)(\?|$)/.test(url))return fetch(input,init);
+            const abort=new AbortController();
+            const cancel=()=>abort.abort();
+            const timer=setTimeout(cancel,url.includes("hd_rooms")?20000:8000);
+            if(init?.signal?.aborted)cancel();
+            init?.signal?.addEventListener("abort",cancel);
+            try{return await fetch(input,{...init,signal:abort.signal})}
+            finally{clearTimeout(timer);init?.signal?.removeEventListener("abort",cancel)}
+          }
+        }}:{}),
         auth: {
           persistSession: true,
           autoRefreshToken: true,

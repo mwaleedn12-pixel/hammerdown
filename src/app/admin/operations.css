@@ -1,0 +1,16 @@
+.hd-ops {display:grid;gap:16px;margin-top:24px;grid-template-columns:minmax(0,1fr)}
+.hd-ops .ad-inset {padding:18px;overflow-wrap:break-word}
+.hd-ops .ad-inset strong {overflow-wrap:anywhere}
+.hd-ops p {color:var(--dim);font-size:14px;margin:7px 0 12px}
+.hd-ops :is(textarea,input:not([type=checkbox])) {background:var(--surface);color:var(--title);border:1px solid var(--stroke);padding:12px;border-radius:12px;min-width:0}
+.hd-ops textarea {display:block;width:100%;margin:10px 0;resize:vertical}
+.hd-ops input[type=checkbox]{width:19px;height:19px;accent-color:#5dcca1}
+.hd-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:14px}
+.hd-metrics article {background:linear-gradient(120deg,#56dbc126,transparent),var(--surface);padding:18px;border:1px solid var(--stroke);border-radius:18px;color:var(--dim);font-size:13px}
+.hd-metrics article:nth-child(even){background:linear-gradient(120deg,#7da9fa33,transparent),var(--surface)}
+.hd-metrics small {text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.hd-metrics strong {display:block;font:800 32px "HD Barlow";color:var(--title);margin-block:6px}
+@media(prefers-reduced-motion:no-preference){
+ .hd[data-motion=on] .hd-metrics article {transition:transform .2s,border-color .2s}
+ .hd[data-motion=on] .hd-metrics article:hover {transform:translateY(-3px);border-color:#55bfad}
+}

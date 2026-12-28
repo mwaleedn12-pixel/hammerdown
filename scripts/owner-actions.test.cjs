@@ -80,6 +80,15 @@ create table psl_private_team_state(id int);create table psl_auction_owner_messa
   const setPool = players=>db.query("update psl_auction_rooms set state=jsonb_set(state,'{players}',$1::jsonb)",[JSON.stringify(players)]);
   await setPool(historic);
   const swap = {op:"offer",team:"t2",giveIds:["p1","p3"],takeIds:["p2"]};
+  const formats = value=>db.query("update psl_auction_rooms set state=jsonb_set(state,'{settings,tradeFormats}',$1::jsonb)",[JSON.stringify(value)]);
+  await formats({swap:false});
+  await assert.rejects(run(swap),/trade type is disabled/);
+  await formats({cash:false});
+  await assert.rejects(run({...swap,giveIds:[],cash:25}),/trade type is disabled/);
+  await assert.rejects(run({...swap,takeIds:[],requestedCash:25}),/trade type is disabled/);
+  await formats({mixed:false});
+  await assert.rejects(run({...swap,cash:25}),/trade type is disabled/);
+  await assert.rejects(run({...swap,requestedCash:25}),/trade type is disabled/);
   await assert.rejects(run({...swap,giveIds:["p1","p1"]}), /Check players/);
   await assert.rejects(run({...swap,giveIds:["p2"],takeIds:["p1"]}), /Check players/);
   await db.exec("begin");
@@ -88,6 +97,10 @@ create table psl_private_team_state(id int);create table psl_auction_owner_messa
   await assert.rejects(run({...sign,player:"p3"}),/pending trade/);
   await assert.rejects(run({...swap,giveIds:["p3"]}),/pending trade/);
   await login(2);
+  await formats({swap:false});
+  await assert.rejects(run({op:"accept",id:pending.id}),/trade type is disabled/);
+  await formats({});
+  console.log("PASS trade types in both cash directions and changed rules on pending offers");
   await db.exec("begin");
   const result = await run({op:"accept",id:pending.id});
   assert.deepEqual(result.franchises.map(t=>t.remainingPurse),[445750000,429500000]);

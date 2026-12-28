@@ -4,7 +4,7 @@ import { Ticket, ArrowRight } from "lucide-react";
 import React, { useState } from "react";
 import "../admin/admin.css";
 import Link from "next/link";
-import { multiRoomEnabled, scoped } from "@/lib/supabase";
+import { DEFAULT_ROOM_ID, getSupabase, multiRoomEnabled, scoped } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
 import { useAuction } from "@/context/AuctionContext";
 import {
@@ -13,10 +13,13 @@ import {
 } from "@/components/HammerdownAuthPage";
 import { HammerdownFrame } from "@/components/HammerdownFrame";
 
+const squadUrl = "/auction" + (scoped ? "?auction="+encodeURIComponent(DEFAULT_ROOM_ID) : "") + "#squad";
+const inviteKey = scoped ? "pendingInvite."+DEFAULT_ROOM_ID : "pendingInvite";
+
 function Invitation({ team, code }: { team: string; code: string }) {
   const app = useAuction(),
     router = useRouter();
-  const [mode, change] = useState<HammerdownAuthMode>("signup"),
+  const [mode, change] = useState<HammerdownAuthMode>("login"),
     [name, setName] = useState(""),
     [email, setEmail] = useState(""),
     [password, setPassword] = useState(""),
@@ -24,6 +27,25 @@ function Invitation({ team, code }: { team: string; code: string }) {
   const [error, fail] = useState(""),
     [success, info] = useState(""),
     [loading, wait] = useState(false);
+  const [account,setAccount]=useState<{id:string;email:string}>();
+  React.useEffect(()=>{
+    let current=true;
+    getSupabase()?.auth.getSession().then(({data})=>{
+      const user=data.session?.user;
+      if(current && user?.email)setAccount({id:user.id,email:user.email});
+    }).catch(()=>{ /* The password form remains available. */ });
+    return ()=>{current=false};
+  },[]);
+  const switchAccount=async()=>{
+    wait(true);
+    try {
+      const result=await getSupabase()?.auth.signOut({scope:"local"});
+      if(!result || result.error)throw Error();
+      setAccount(undefined);
+      setMode("login");
+    } catch { fail("Unable to switch accounts. Please try again."); }
+    finally {wait(false)}
+  };
   const setMode = (m: HammerdownAuthMode) => {
     change(m);
     fail("");
@@ -32,8 +54,8 @@ function Invitation({ team, code }: { team: string; code: string }) {
     setConfirm("");
   };
   const go = () => {
-    sessionStorage.removeItem("pendingInvite");
-    router.replace("/auction#squad");
+    sessionStorage.removeItem(inviteKey);
+    router.replace(squadUrl);
   };
   return (
     <HammerdownFrame
@@ -43,10 +65,12 @@ function Invitation({ team, code }: { team: string; code: string }) {
       onSignUp={() => setMode("signup")}
     >
       <HammerdownAuthPage
-        onBack={()=>{sessionStorage.removeItem("pendingInvite");location.replace("/join")}}
+        onBack={()=>{sessionStorage.removeItem(inviteKey);location.replace("/join")}}
         mode={mode}
         setMode={setMode}
         invitedTeam={app.franchises.find((f) => f.id === team)?.name}
+        invitedAccount={account?.email}
+        switchAccount={switchAccount}
         name={name}
         setName={setName}
         email={email}
@@ -74,7 +98,7 @@ function Invitation({ team, code }: { team: string; code: string }) {
               mode === "forgot"
                 ? await app.sendPasswordReset(email)
                 : mode === "login"
-                  ? await app.loginWithAccount(email, password, "team_owner")
+                  ? await app.loginWithAccount(email, password, "team_owner", {team,code,currentUserId:account?.id})
                   : await app.registerTeamOwner(
                       email,
                       password,
@@ -82,12 +106,6 @@ function Invitation({ team, code }: { team: string; code: string }) {
                       code,
                       team,
                     );
-            if (
-              mode === "login" &&
-              !result.success &&
-              result.message.startsWith("Account signed in")
-            )
-              setMode("signup");
             if (!result.success) fail(result.message);
             else if (mode === "forgot") info(result.message);
             else go();
@@ -108,7 +126,6 @@ export default function JoinAuctionPage() {
     franchises,
     role,
     authenticatedFranchiseId,
-    logoutToSpectator,
     settings,
   } = useAuction();
   const [invite, setInvite] = useState<{ team: string; code: string } | null>(
@@ -117,11 +134,13 @@ export default function JoinAuctionPage() {
   const [error, setError] = useState("");
   React.useEffect(() => {
     const readInvite = () => {
-      const raw = location.hash.slice(1) || sessionStorage.getItem("pendingInvite") || "";
+      const fragment = new URLSearchParams(location.hash.slice(1));
+      const raw = fragment.has("invite") || fragment.has("team")
+        ? fragment.toString() : sessionStorage.getItem(inviteKey) || "";
       const params = new URLSearchParams(raw);
       const team = params.get("team") || "", code = params.get("invite") || "";
-      if (team && code) sessionStorage.setItem("pendingInvite", raw);
-      else sessionStorage.removeItem("pendingInvite");
+      if (team && code) sessionStorage.setItem(inviteKey, new URLSearchParams({team,invite:code}).toString());
+      else sessionStorage.removeItem(inviteKey);
       if (location.hash) history.replaceState(history.state, "", location.pathname+location.search);
       setInvite({ team, code });
     };
@@ -151,12 +170,15 @@ export default function JoinAuctionPage() {
               catch { return setError("Paste the complete team invitation link."); }
               const params = new URLSearchParams(url.hash.slice(1));
               const team = params.get("team"), code = params.get("invite");
-              if(multiRoomEnabled && team && code && url.origin===location.origin && url.pathname==="/join" && (url.searchParams.has("auction") || scoped)){
-                location.assign(url.href);return;
+              const auction=url.searchParams.get("auction");
+              if(multiRoomEnabled && team && code && /^\/join\/?$/.test(url.pathname) && ["http:","https:"].includes(url.protocol) && (auction || scoped)){
+                if(auction && !/^[a-f0-9-]{36}$/i.test(auction))return setError("Check the auction link and try again.");
+                const route="/join"+(auction?"?auction="+encodeURIComponent(auction):"");
+                location.assign(route+"#"+new URLSearchParams({team,invite:code}));return;
               }
               if (!["http:", "https:"].includes(url.protocol) || !/^\/join\/?$/.test(url.pathname) || !team || !code || !franchises.some(f => f.id === team))
                 return setError("This invitation doesn't match an active team. Ask your auctioneer for a new link.");
-              sessionStorage.setItem("pendingInvite", params.toString());
+              sessionStorage.setItem(inviteKey, new URLSearchParams({team,invite:code}).toString());
               setError("");
               setInvite({ team, code });
             }}>
@@ -176,24 +198,30 @@ export default function JoinAuctionPage() {
     return (
       <main className="hd ad-empty">
         <div>
-          <Link className="ad-back" href={role==="admin"?"/admin":"/auction#squad"}>← Back to dashboard</Link>
+          <Link className="ad-back" href={role==="admin"?"/admin":squadUrl}>← Back to dashboard</Link>
           {authenticatedFranchiseId === invite.team ? (
             <Link
-              href="/auction#squad"
-              onClick={() => sessionStorage.removeItem("pendingInvite")}
+              href={squadUrl}
+              onClick={() => sessionStorage.removeItem(inviteKey)}
             >
               Open my squad →
             </Link>
           ) : (
             <>
-              <p>Another account is signed in.</p>
-              <button onClick={logoutToSpectator}>
+              <p>This account already has a different role or team in this auction.</p>
+              <button className="ad-btn" onClick={async()=>{
+                try {
+                  const result=await getSupabase()?.auth.signOut({scope:"local"});
+                  if(!result || result.error)throw Error();
+                } catch { setError("Could not sign out. Please retry."); }
+              }}>
                 Sign out and use invitation
               </button>
+              {error && <p role="alert">{error}</p>}
             </>
           )}
         </div>
       </main>
     );
-  return <Invitation key={invite.team} team={invite.team} code={invite.code} />;
+  return <Invitation key={invite.team+invite.code} team={invite.team} code={invite.code} />;
 }
