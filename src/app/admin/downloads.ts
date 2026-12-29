@@ -124,7 +124,7 @@ export async function downloadTeam(format:string,section:string,s:AuctionSetting
   image(images[0],70,78,182,91);
   txt(section.toUpperCase(),280,105,30,"#ecffca",430,true);
   txt(teamName(t).toUpperCase(),280,162,74,"white",squad?730:535,true);
-  txt(s.name+" · HBL PSL 2027",280,221,24,"#d5dff3",710);
+  txt(s.name+" · "+s.season,280,221,24,"#d5dff3",710);
   txt("OWNER    "+(t.isClaimed?t.ownerName:"Unassigned"),280,263,21,"#ecffdd",700);
   if(!squad){txt("REMAINING PURSE",1008,95,17,"#b9c6d9",190,false,true);txt(money(t.remainingPurse),1008,128,32,"#deff98",185,true,true)}
   let y=300;

@@ -17,7 +17,7 @@ import {
   AdminUser,
   AuctionMessage,
 } from "@/types/auction";
-import { makeClock, makeCountdown, mergeLiveUpdate, type Countdown, type LiveUpdate } from "@/lib/liveUpdate";
+import { makeClock, makeCountdown, makeRoomFingerprint, mergeLiveUpdate, type Countdown, type LiveUpdate } from "@/lib/liveUpdate";
 import { reconcilePlayers } from "@/lib/reconcilePlayers";
 import { INITIAL_FRANCHISES } from "@/data/initialFranchises";
 import { INITIAL_PLAYERS } from "@/data/initialPlayers";
@@ -25,7 +25,7 @@ import { visibleInAuction } from "@/lib/platform";
 import { PSL_11_SQUADS, Psl11SquadPlayer } from "@/data/psl11Squads";
 import { afterUndo, ownerMove, type OwnerMove } from "@/lib/bidding";
 import { nextRoundPlayer } from "@/lib/lotRules";
-import { chooseSaleClip, hasClip, saleDuration } from "@/lib/anthem";
+import { supportsAnthems, chooseSaleClip, hasClip, saleDuration } from "@/lib/anthem";
 import { soundEngine } from "@/lib/audio";
 import { validateBid, getNextMinimumIncrement } from "@/lib/rules";
 import confetti from "canvas-confetti";
@@ -172,6 +172,7 @@ interface AuctionContextType {
   authReady: boolean;
   authIssue: string;
   roomIssue: string;
+  roomUnavailable?:boolean;
   ownerAction: (command: Record<string, unknown>) => Promise<string>;
   adminUser: AdminUser | null;
 
@@ -258,6 +259,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [eventLogs, setEventLogs] = useState<AuctionEventLog[]>([]);
   const [rtmState, setRtmState] = useState<RtmState | null>(null);
   const [isCloudConnected, setIsCloudConnected] = useState<boolean>(false);
+  const [roomUnavailable,setRoomUnavailable]=useState(false);
   const [roomIssue,setRoomIssue]=useState("");
   const [authIssue,setAuthIssue] = useState("");
   const [roomLoaded,setRoomLoaded]=useState(!isSupabaseConfigured());
@@ -382,25 +384,13 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const lastShared = useRef("");
   const lastReceived = useRef("");
   // Ignore countdown ticks and incoming realtime echoes. Only local changes are written.
-  const catalogueJSON=useRef(new WeakMap<object,string>());
-  const fingerprint = (state: Record<string, unknown>) => {
-    const list=state.players as Player[] | undefined;
-    let encoded="";
-    if(list){
-      const cache=catalogueJSON.current;
-      encoded=cache.get(list) ?? JSON.stringify(list);
-      cache.set(list,encoded);
-    }
-    return encoded+JSON.stringify([
-    state.settings,state.franchises,state.auctionStatus,state.currentPlayerIndex,
-    state.currentBids,state.franchiseStatuses,state.tradeOffers,state.eventLogs,state.rtmState,
-    state.timerExpiresAt,state.isTimerRunning,state.announcementOverlay,(state.messages as AuctionMessage[]|undefined)?.filter(m=>m.channel==="spectators")
-  ]);
-  };
+  const [fingerprint] = useState(makeRoomFingerprint);
   const receiveRoom = useCallback((state: Record<string, unknown>) => {
     if(scoped && ((state.settings as AuctionSettings)?.id!==DEFAULT_ROOM_ID ||
        Number(state.revision)<Number(remoteRoom.current?.revision)))return;
 
+    setRoomLoaded(true);
+    setRoomUnavailable(false);
     if(scoped && state.revision != null && state.revision === remoteRoom.current?.revision &&
         lastShared.current === lastReceived.current) return;
     remoteReady.current=true;
@@ -881,7 +871,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           authSubscription = authChange.subscription;
           if(scoped && !DEFAULT_ROOM_ID){
             setRoomLoaded(true);
-            setSettings(s=>({...s,deleted:true}));
+            setRoomUnavailable(true);
             return ()=>{authVersion++;authSubscription?.unsubscribe();privateChannelRef.current?.unsubscribe();window.removeEventListener("storage",handleStorageEvent)};
           }
 
@@ -912,12 +902,24 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             const before=lastShared.current;
             let failed=false;
             const started=Date.now();
-            const state=await fetchRemoteAuctionState(DEFAULT_ROOM_ID,()=>{failed=true});
+            let state=await fetchRemoteAuctionState(DEFAULT_ROOM_ID,()=>{failed=true});
+            // An empty read can race session restoration or a newly created room.
+            // Do not turn a read failure into a persisted deletion.
+            if(scoped && !state?.settings && !disposed && !remoteRoom.current){
+              for(const delay of [450,1200]){
+                await new Promise(resolve=>setTimeout(resolve,delay));
+                if(disposed || version!==generation || lastShared.current!==before)return false;
+                failed=false;
+                state=await fetchRemoteAuctionState(DEFAULT_ROOM_ID,()=>{failed=true});
+                if(state?.settings)break;
+              }
+            }
             if(disposed)return false;
             if(version!==generation)return lastShared.current!==before;
             setRoomLoaded(true);
             if(lastShared.current!==before)return true;
-            if(failed){
+            if(failed || (scoped && (state?.settings as AuctionSettings | undefined)?.id!==DEFAULT_ROOM_ID)){
+              if(scoped && !remoteRoom.current)setRoomUnavailable(true);
               reportRoomIssue("sync_failed",Date.now()-started);
               setRoomIssue("Unable to load the shared room. Changes on this device are not syncing.");
               return false;
@@ -926,7 +928,6 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             remoteReady.current=true;
             setRoomIssue("");
             if(state?.settings)receiveRoom(state);
-            else if(scoped && !state)setSettings(s=>({...s,deleted:true}));
             return !!state?.settings;
           };
           reloadShared.current=refreshRoom;
@@ -1153,7 +1154,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (lastCelebratedSaleRef.current === saleId) return;
     lastCelebratedSaleRef.current = saleId;
     // Keep the winning clip clear of queued bids, closing calls and the gavel.
-    if (announcementOverlay.type === "sold" && settings.playTeamAnthem !== false &&
+    if (announcementOverlay.type === "sold" && supportsAnthems(settings.season) && settings.playTeamAnthem !== false &&
         hasClip(announcementOverlay.franchise?.id)) {
       soundEngine.silenceForAnthem(announcementOverlay.expiresAt ?? Date.now()+6000);
       return;
@@ -1724,8 +1725,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const saleAnnouncement = {
         id: `sale-${playerToSell.id}-${startedAt}-${Math.random().toString(36).slice(2, 7)}`,
         startedAt,
-        anthemClip: settings.playTeamAnthem === false ? undefined : chooseSaleClip(soldToFranchiseId, settings.id),
-        expiresAt: startedAt + saleDuration(soldToFranchiseId, settings.playTeamAnthem, settings.openingDelaySeconds),
+        anthemClip: !supportsAnthems(settings.season) || settings.playTeamAnthem === false ? undefined : chooseSaleClip(soldToFranchiseId, settings.id),
+        expiresAt: startedAt + saleDuration(soldToFranchiseId, supportsAnthems(settings.season) && settings.playTeamAnthem !== false, settings.openingDelaySeconds),
         type: "sold",
         player: { ...playerToSell, soldPrice, soldToFranchiseId },
         franchise: winningTeam,
@@ -3347,7 +3348,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         dismissAnnouncementOverlay,
         themeMode,
         toggleThemeMode,
-        authReady:authReady && roomLoaded, authIssue, roomIssue, ownerAction, refreshAuction,
+        authReady:authReady && roomLoaded, authIssue, roomIssue, roomUnavailable, ownerAction, refreshAuction,
         adminUser,
         signupAdmin,
         addNewPlayerDuringAuction,

@@ -34,10 +34,11 @@ export const iplTeams: Franchise[] = iplClubs.map(
     rtmCardsLeft: 0,
   }),
 );
-export const isIPL = (s?: AuctionSettings) => s?.season === "TATA IPL 2027";
-export const leagueLogo = (s: AuctionSettings) =>
-  isIPL(s) ? "/ipl/ipl.png" : "/hammerdown/psl.png";
-export const currency = (s?: AuctionSettings) => (isIPL(s) ? "INR" : "PKR");
+export const isIPL = (s?: Pick<AuctionSettings,"season">) => s?.season === "TATA IPL 2027";
+export const isInternational = (s?: Pick<AuctionSettings,"season">) => s?.season === "International";
+export const leagueLogo = (s: Pick<AuctionSettings,"season">) =>
+  isInternational(s) ? "/hammerdown/world.svg" : isIPL(s) ? "/ipl/ipl.png" : "/hammerdown/psl.png";
+export const currency = (s?: Pick<AuctionSettings,"season">) => (isIPL(s) ? "INR" : "PKR");
 const role: Record<string, PlayerRole> = {
   BATTER: "Batter",
   BOWLER: "Bowler",

@@ -1,3 +1,5 @@
+// Older PSL snapshots predate the season field.
+export const supportsAnthems = (season?:string) => !season || /\bPSL\b/i.test(season);
 // Only local, user-provided excerpts are eligible. No remote lookups or video.
 const playlists = new Map<string, string[]>();
 for (const clip of (process.env.NEXT_PUBLIC_SALE_CLIPS || "").split(",")) {

@@ -10,7 +10,7 @@ import { Badge, Crest } from "../admin/ui";
 
 type Membership = { id: string; name: string; status: string; team: Franchise };
 const originalRoom = "psl12-main";
-const summary = "room_id,name:state->settings->>name,status:state->>auctionStatus,deleted:state->settings->>deleted";
+const summary = "room_id,name:state->settings->>name,status:state->>auctionStatus,deleted:state->settings->>deleted,clubs:state->franchises";
 
 // Only read memberships on this screen. The active room stays on its live subscription.
 async function otherMemberships(): Promise<Membership[]> {
@@ -27,8 +27,8 @@ async function otherMemberships(): Promise<Membership[]> {
     if (seat.room_id !== DEFAULT_ROOM_ID && seat.franchise_id) ids.set(seat.room_id, seat.franchise_id);
   }
   const result: Membership[] = [];
-  function include(row: { room_id:string; name:string; status:string; deleted:string | null }) {
-    const team = [...teams, ...iplTeams].find(t => t.id === ids.get(row.room_id));
+  function include(row: { room_id:string; name:string; status:string; deleted:string | null; clubs?:unknown }) {
+    const team = (Array.isArray(row.clubs) ? row.clubs as Franchise[] : [...teams, ...iplTeams]).find(t => t.id === ids.get(row.room_id));
     if (team && row.name && row.deleted !== "true")
       result.push({id:row.room_id, name:row.name, status:row.status, team});
   }
@@ -51,7 +51,7 @@ async function otherMemberships(): Promise<Membership[]> {
   return result;
 }
 
-export function OwnerDashboard({ team }: { team: Franchise }) {
+export function OwnerDashboard({ team }: { team?: Franchise }) {
   const { settings, auctionStatus, refreshAuction, players } = useAuction();
   const [byTeam, setByTeam] = useState(false);
   const [others, setOthers] = useState<Membership[]>([]);
@@ -74,12 +74,12 @@ export function OwnerDashboard({ team }: { team: Franchise }) {
     void load().catch(() => {});
     return () => { request.current++; };
   }, [load]);
-  const rows = [{id:DEFAULT_ROOM_ID, name:settings.name, status:auctionStatus, team}, ...others];
+  const rows = team ? [{id:DEFAULT_ROOM_ID, name:settings.name, status:auctionStatus, team}, ...others] : others;
   return <section className="hd-owner-home" aria-label="Owner dashboard">
     <div className="ad-wrap">
       <div className="ad-grow">
         <small>Franchise owner</small>
-        <h1>Welcome, <span>{team.ownerName || teamName(team)}</span></h1>
+        <h1>{team ? <>Welcome, <span>{team.ownerName || teamName(team)}</span></> : "My other auctions"}</h1>
       </div>
       <TabRefresh label="Owner dashboard" reload={async () => {
         await Promise.all([refreshAuction(), load()]);
@@ -102,8 +102,8 @@ export function OwnerDashboard({ team }: { team: Franchise }) {
           <span className="ad-wrap"><Badge>{row.status}</Badge>{byTeam ? row.name : teamName(row.team)}</span>
         </div>
         {current && <div className="hd-funds">
-          <small>{roster(players, team).length} players · Purse left</small>
-          <b>{leagueMoney(settings)(team.remainingPurse)}</b>
+          <small>{roster(players, row.team).length} players · Purse left</small>
+          <b>{leagueMoney(settings)(row.team.remainingPurse)}</b>
         </div>}
         <span className="ad-btn ad-go">{byTeam ? "My squad" : "Open room"} <ArrowRight/></span>
       </a>;

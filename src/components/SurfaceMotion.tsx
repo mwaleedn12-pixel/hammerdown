@@ -16,7 +16,7 @@ export function SurfaceMotion() {
       block = null;
     };
     const move = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || root.dataset.motion !== "on") {
+      if (e.buttons || e.pointerType !== "mouse" || root.dataset.motion !== "on") {
         clear();
         return;
       }
@@ -32,12 +32,12 @@ export function SurfaceMotion() {
         if (block !== next) {
           block?.removeAttribute("data-lit");
           block = next;
+          if(block)block.dataset.lit = "";
         }
         if (!block || !bounds) return;
         const r = bounds;
         block.style.setProperty("--px", x - r.left + "px");
         block.style.setProperty("--py", y - r.top + "px");
-        block.dataset.lit = "";
       });
     };
     root.addEventListener("pointermove", move, { passive: true });

@@ -25,7 +25,7 @@ import {
   SquadSheet,
   CountdownLabel,
 } from "./RoomPanels";
-import { leagueLogo, isIPL } from "@/data/ipl";
+import { leagueLogo, isInternational, isIPL } from "@/data/ipl";
 import { roles, leagueMoney } from "../admin/model";
 import { playerColors } from "@/components/PlayerIdentity";
 import { useRoomPresence } from "./useRoomPresence";
@@ -982,7 +982,8 @@ export function Room({
   const [shortcut,ask]=useState("");
   const [fullscreen,setFullscreen]=useState(false);
   const sold=useMemo(()=>players.filter(x=>x.status==="sold").length,[players]);
-  const reserve=mine?Math.max(0,settings.minSquadSize-roster(players,mine).length-1)*limits(settings).tiers[0].price:0;
+  const myCount=useMemo(()=>mine?roster(players,mine).length:0,[players,mine?.id]);
+  const reserve=mine?Math.max(0,settings.minSquadSize-myCount-1)*limits(settings).tiers[0].price:0;
   const safe=mine?Math.max(0,mine.remainingPurse-reserve):0;
   const lotKey=[settings.id,p?.id,settings.openedAt,bid?.id,next].join("/");
   const overTarget=!!wish?.maxIntendedBid && next>wish.maxIntendedBid;
@@ -1212,10 +1213,10 @@ export function Room({
           Starting the auction will decline pending trades. Review →
         </a>
       )}
-      <div className="pitch">
+      <div className={"pitch"+(clubs.length>10?" hd-many-teams":"")}>
         {rail(clubs.slice(0, split))}
         <section
-          className={"pitch-center" + (isIPL(settings) ? " hd-ipl" : "")}
+          className={"pitch-center" + (isIPL(settings) ? " hd-ipl" : isInternational(settings) ? " hd-world" : "")}
           data-player={opened || undefined}
         >
           <AuctionAnnouncementOverlay />

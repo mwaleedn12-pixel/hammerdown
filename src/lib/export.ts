@@ -356,7 +356,7 @@ export async function exportFranchiseTeamSheetPDF(franchise: Franchise, players:
 
   try {
     const logo = new window.Image();
-    logo.src = franchise.logo?.endsWith(".png") ? franchise.logo : `/team-logos/${franchise.id}.png`;
+    logo.src = franchise.logo || `/team-logos/${franchise.id}.png`;
     await logo.decode();
     const canvas = document.createElement("canvas");
     canvas.width = logo.naturalWidth;

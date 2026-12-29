@@ -1,4 +1,4 @@
-import { currency, isIPL, iplHistory, iplPlayers, iplHistoryFor } from "@/data/ipl";
+import { currency, isInternational, isIPL, iplHistory, iplPlayers, iplHistoryFor } from "@/data/ipl";
 import { leagueTeams } from "./model";
 import { useState } from "react";
 import {
@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { PSL_11_SQUADS } from "@/data/psl11Squads";
 import { FULL_CATALOGUE } from "@/data/initialPlayers";
-import type { Player, AuctionSettings } from "@/types/auction";
+import type { Player, AuctionSettings, Franchise } from "@/types/auction";
 import { code, colors, teamName, teams, useDesk, type Popup } from "./model";
 import { Actions, ModalBox, Crest, Badge } from "./ui";
 import { PlayerGrid, exportRows } from "./PlayerGrid";
@@ -39,8 +39,8 @@ export function linkHistory(players: Player[], rows: Rows) {
   }
   return links;
 }
-export function applyHistory(players: Player[], settings: AuctionSettings) {
-  const teams=leagueTeams(settings);
+export function applyHistory(players: Player[], settings: AuctionSettings, franchises?:Franchise[]) {
+  const teams=leagueTeams(settings,franchises);
   const links = linkHistory(players, historyRows(settings));
   return players.map((p) => {
     const row = links.get(p.id),
@@ -62,7 +62,8 @@ function Picker({
   select: (id: string) => void;
   id?: string;
 }) {
-  const teams=leagueTeams(useDesk().room.settings);
+  const {room}=useDesk();
+  const teams=leagueTeams(room.settings,room.franchises);
   return (
     <div className="ad-picker">
       {teams.map((t) => {
@@ -85,12 +86,12 @@ function Picker({
 export function HistoryPanel() {
   const {
     iplCatalogue,
-    room: { players, settings },
+    room: { players, settings, franchises },
     show,
     locked,
     save,
   } = useDesk();
-  const teams=leagueTeams(settings);
+  const teams=leagueTeams(settings,franchises);
   const rows=historyRows(settings);
   const count = rows.length - linkHistory(players, rows).size;
   return (
@@ -117,7 +118,7 @@ export function HistoryPanel() {
           className="ad-btn"
           onClick={() =>
             exportRows(
-              (isIPL(settings)?iplHistoryFor(iplCatalogue ?? iplPlayers):defaults).map((r) => ({
+              (isInternational(settings)?rows:isIPL(settings)?iplHistoryFor(iplCatalogue ?? iplPlayers):defaults).map((r) => ({
                 Team: code(teams.find((t) => t.id === r.team)!),
                 Name: r.name,
                 ["Price ("+currency(settings)+")"]: r.price,
@@ -153,7 +154,7 @@ export function HistoryPanel() {
             </button>
           </>
         ) : null}
-        {settings.lastSeason !== undefined && (
+        {!isInternational(settings) && settings.lastSeason !== undefined && (
           <button
             className="ad-btn"
             disabled={locked}
@@ -184,12 +185,12 @@ export function HistoryPanel() {
 export function HistoryDialog({ popup }: { popup: Popup }) {
   const {
     iplCatalogue,
-    room: { players, settings },
+    room: { players, settings, franchises },
     save,
     locked,
     notice,
   } = useDesk();
-  const teams=leagueTeams(settings);
+  const teams=leagueTeams(settings,franchises);
   const rows=historyRows(settings);
   const links = linkHistory(players, rows),
     matched = new Set(Array.from(links.values()));

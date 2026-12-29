@@ -209,12 +209,19 @@ body .hd.ad .hd-trade-window label:hover {color:var(--sea)}
 body .hd.ad .ad-btn,body .hd.ad .ad-switch button {font-weight:700}
 body .hd.ad .ad-btn:focus-visible {outline-offset:3px}
 body .hd.ad .ad-switch button[aria-pressed=true] svg {background:#39200d12;border-color:#412c1e24}
-body .hd.ad .ad-auction.ad-green:not(:has(img[src^="/ipl/"])) {
-  background:linear-gradient(105deg,#104b54,#0e2939 65%,#103848);
-  border-color:#4abbaa75;border-left:4px solid #5ee5c1;
+body .hd.ad .ad-auction.hd-league-card {border-radius:22px;color:#f7fff8}
+.hd-league-card :is(.hd-clubs,.hd-start) {display:inline-flex;gap:9px;align-items:center}
+.hd-league-card .hd-clubs {gap:18px;white-space:nowrap}
+.hd-league-card .ad-grow {min-width:0;overflow-wrap:anywhere}
+.hd-league-card .ad-psl {flex:none}
+body .hd.ad .hd-league-card .ad-badge {color:inherit;border-radius:16px;background:#ffffff0c;border-color:#ffffff45}
+@media(max-width:760px){
+  .hd.ad .hd-league-card {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px}
+  .hd-league-card .hd-clubs {grid-row:2;grid-column:1/-1;justify-content:space-between}
+  .hd-league-card .ad-stack .ad-crest {height:31px;width:31px}
+  .hd-league-card .ad-stack .ad-crest+.ad-crest {margin-left:-12px}
+  .hd-league-card .hd-start {flex-basis:100%;order:3}
 }
-body .hd.ad .ad-auction.ad-green:before {background:linear-gradient(112deg,transparent 55%,#48ead510 55% 60%,transparent 60% 61%,#48ead50a 61% 72%,transparent 72%)}
-body .hd.ad .ad-auction.ad-green:hover {border-color:var(--sea);box-shadow:0 8px 24px var(--wash)}
 @media (min-width:1260px) and (max-width:1500px) {
   body .hd.ad .hd-room-row {gap:8px}
   body .hd.ad .hd-statuses,body .hd.ad .hd-tools {gap:6px}
@@ -244,4 +251,40 @@ body .hd.ad .ad-auction.ad-green:hover {border-color:var(--sea);box-shadow:0 8px
   body .hd.ad.stadium .hd-scorebar .hd-room-name img {width:46px;height:36px}
   body .hd.ad.stadium .hd-scorebar .hd-room-name small {letter-spacing:.08em}
   body .hd.ad.stadium .hd-scorebar .hd-tools {justify-content:space-between}
+}
+
+/* International setup and larger leagues */
+body .hd.ad .hd-world,body .hd.ad .pitch-center.hd-world {
+  background:radial-gradient(ellipse at 12% 0%,#146876a6,transparent 55%),
+    radial-gradient(ellipse at 90% 110%,#61388da6,transparent 55%),linear-gradient(120deg,#11344a,#161b43);
+  border-color:#77e6e78c;color:#f0fffe;
+}
+.hd.ad .ad-create .hd-world {grid-column:1/-1}
+.hd.ad .hd-world img.ad-psl {padding:0;background:transparent;object-fit:contain}
+.hd.ad .hd-world .ad-stack {flex-wrap:wrap;max-width:100%;row-gap:6px}
+.hd.ad .hd-world .ad-stack .ad-crest {margin-right:0;width:clamp(27px,6vw,40px);height:clamp(27px,6vw,40px)}
+.hd.ad .hd-world input[type=checkbox] {width:19px;height:19px;min-height:0;accent-color:#6af4ce}
+.hd-new-club summary {font-weight:700;cursor:pointer;color:var(--title)}
+.hd-new-club[open]>*+* {margin-top:14px}
+.hd-new-club .ad-themed {padding:14px;border-radius:14px;overflow-wrap:anywhere}
+.hd-new-club label {min-width:0}
+.hd-new-club .ad-wrap label {display:flex;align-items:center;gap:8px}
+.hd.ad .hd-new-club input[type=color] {width:52px;min-height:38px;padding:3px;cursor:pointer}
+.hd-new-club small {display:block}
+.hd-room-retry {max-width:720px;margin:8vh auto 32px;text-align:center;padding:32px}
+.hd-room-retry .ad-wrap {justify-content:center;margin-top:18px}
+.hd.ad .hd-many-teams .club-ring {
+  aspect-ratio:auto;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));align-content:center;
+  gap:12px 6px;border-radius:22px;background:#05143140;padding:18px 10px;max-height:460px;overflow:auto;
+}
+.hd.ad .hd-many-teams .club-ring>strong {grid-column:1/-1;font-size:32px;aspect-ratio:auto;width:100%;padding:10px;border-radius:14px}
+.hd.ad .hd-many-teams .club-ring>strong small {font-size:11px}
+.hd.ad .hd-many-teams .club-ring>span {position:static;transform:none}
+.hd.ad .hd-many-teams .club-ring>span .ad-crest {width:40px;height:40px}
+.hd.ad .hd-many-teams .club-ring>span b {font-size:11px}
+.hd.ad .hd-many-teams .team-rail {align-self:start;max-height:clamp(480px,80vh,940px);overflow:auto;padding:4px;scrollbar-width:thin}
+.hd.ad .ad-inset .ad-stack,.hd.ad .ad-rule .ad-stack,.hd.ad .ad-banner .ad-stack {flex-wrap:wrap;max-width:100%;row-gap:6px}
+@media(max-width:520px){
+  .hd-new-club .ad-duo {grid-template-columns:minmax(0,1fr)}
+  .hd.ad .hd-world .ad-stack .ad-crest+.ad-crest {margin-left:-6px}
 }

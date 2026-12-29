@@ -1,4 +1,6 @@
-import { currency, leagueLogo, isIPL } from "@/data/ipl";
+import { currency, leagueLogo, isIPL, isInternational } from "@/data/ipl";
+import { CustomClub } from "./CustomClub";
+import type { Franchise } from "@/types/auction";
 import { leagueTeams, leagueMoney } from "./model";
 import { useState, type ReactNode } from "react";
 import { ArrowRightLeft, CalendarDays, Check, ChevronDown, Copy, Eye, FileSignature, Gavel, LayoutGrid, Link2, LockKeyhole, PencilLine, Plus, Settings2, Shield, Sparkles, Trash2, Users } from "lucide-react";
@@ -63,7 +65,7 @@ export function AuctionDesk({tab}:{tab:Tab}){
   const counts=[franchises.length,players.length,players.filter(signed).length,tradeOffers.length,"5/5",players.filter(p=>p.soldToFranchiseId).length];
   return <>
     <div className="ad-eyebrow">AUCTION</div>
-    <section className={"ad-banner ad-line ad-green"+(isIPL(s)?" hd-ipl":"")}>
+    <section className={"ad-banner ad-line ad-green"+(isIPL(s)?" hd-ipl":isInternational(s)?" hd-world":"")}>
       <img className="ad-psl" src={leagueLogo(s)} alt={s.season}/>
       <div className="ad-grow"><small>{s.season}</small>
         <h1>{s.name}</h1><button onClick={()=>show("edit")}><CalendarDays/>{stamp(s.scheduledStartTime)}</button>
@@ -86,7 +88,7 @@ export function AuctionDesk({tab}:{tab:Tab}){
 }
 function Teams(){
   const {room,locked,active,show,activate,invites}=useDesk();
-  const teams=leagueTeams(room.settings);
+  const teams=leagueTeams(room.settings,room.franchises);
   const selected=room.franchises;
   const claimed=selected.filter(f=>f.isClaimed).length;
   const issued=selected.filter(f=>active && !f.isClaimed && invites[f.id]).length;
@@ -121,15 +123,18 @@ export function TeamDialogs({popup}:{popup:Popup}){
   const {room,active,close,save,notice,invites,setInvite}=useDesk();
   const {issueFranchiseInvite,releaseFranchise}=useAuction();
   const [taking,choose]=useState(room.franchises.map(t=>t.id));
+  const [added,addClubs]=useState<Franchise[]>([]);
   const [busy,setBusy]=useState(false);
   const [copied,setCopied]=useState(false);
   const {kind,team}=popup;
   if(kind==="teams"){
-    const teams=leagueTeams(room.settings);
+    const world=isInternational(room.settings);
+    const teams=[...leagueTeams(room.settings,room.franchises),...added];
     const included=teams.filter(t=>taking.includes(t.id));
     const absent=teams.filter(t=>!taking.includes(t.id));
     return <ModalBox title="Choose teams">
-      <div className="ad-line ad-inset"><strong className="ad-figure">{included.length}</strong> of {teams.length} teams selected <Stack items={included}/></div>
+      <div className="ad-line ad-inset"><strong className="ad-figure">{included.length}</strong> of {teams.length} teams selected {!world && <Stack items={included}/>}</div>
+      {world && <CustomClub clubs={teams} add={t=>{addClubs(prev=>[...prev,t]);choose(prev=>[...prev,t.id])}}/>}
       <div className="ad-choices">{teams.map(t=>{
         const yes=taking.includes(t.id);
         const signings=room.players.filter(p=>p.soldToFranchiseId===t.id).length;
@@ -139,7 +144,10 @@ export function TeamDialogs({popup}:{popup:Popup}){
         </button>;
       })}</div>
       {!!absent.length && <p className="ad-inset">{absent.map(teamName).join(", ")} {absent.length===1?"sits":"sit"} out</p>}
-      <Actions label="Save teams" disabled={included.length<2} onSave={()=>save({franchises:included.map(t=>room.franchises.find(f=>f.id===t.id)||{...t,ownerName:"",isClaimed:false})})}/>
+      <Actions label="Save teams" disabled={included.length<2} onSave={()=>save({
+        ...(world?{settings:{...room.settings,inactiveClubs:absent.filter(t=>t.id.startsWith("club-"))}}:{}),
+        franchises:included.map(t=>room.franchises.find(f=>f.id===t.id)||{...t,ownerName:"",isClaimed:false})
+      })}/>
     </ModalBox>;
   }
   if(kind==="remove" && team){

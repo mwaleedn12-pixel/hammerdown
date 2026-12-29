@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { visibleInAuction } from "@/lib/platform";
 import Link from "next/link";
 import {
-  Plus,
   Gavel,
   LayoutGrid,
   ChevronRight,
@@ -40,6 +39,7 @@ import { Badge, Crest, PanelTitle, Photo } from "../admin/ui";
 import { Rules, RulesDialog } from "../admin/Rules";
 import { Standings } from "./Standings";
 import { DownloadMenu, Rosters, RosterDialog, Trades } from "../admin/Rosters";
+import { FieldMap } from "./FieldMap";
 import { PlayerList, Room } from "./Room";
 import { SaleAudio } from "@/components/AuctionAnnouncementOverlay";
 import { RtmModal, RtmStatus } from "@/components/RtmModal";
@@ -57,6 +57,7 @@ import "../admin/desk-refresh.css";
 import { currency, leagueLogo } from "@/data/ipl";
 import { ViewerEntry } from "./ViewerEntry";
 import { OwnerDashboard } from "./OwnerDashboard";
+import { DEFAULT_ROOM_ID, scoped } from "@/lib/supabase";
 import { matchesViewerLink } from "@/lib/viewer";
 import { hasCompleteSquad, leagueMoney, roleList } from "../admin/model";
 
@@ -135,6 +136,12 @@ export default function Auction() {
   const { moving } = useMotionPreference();
   const [bright, setBright] = usePreference("hammerdown.bright", false);
   useEffect(() => {
+    // Keep the selected auction in copied links and on refresh in a new tab.
+    if(scoped && !new URLSearchParams(location.search).has("auction")){
+      const url=new URL(location.href);
+      url.searchParams.set("auction",DEFAULT_ROOM_ID);
+      history.replaceState(history.state,"",url);
+    }
     const sync = async () => {
       const key = location.hash.slice(1);
       if (key !== "xi" && unsavedXI.current && flushXI.current) {
@@ -189,17 +196,24 @@ export default function Auction() {
     );
   const admin = role === "admin";
   const compact = tab === "room";
+  if(app.roomUnavailable || settings.deleted){
+    return <main className="hd ad stadium" data-motion={moving?"on":"off"} data-theme={bright?"bright":"dark"}>
+      <div className="ad-main">
+        <section className="ad-panel hd-room-retry">
+          <h2>{settings.deleted && !app.roomUnavailable ? "This auction has been removed" : "We couldn’t open this auction"}</h2>
+          <p>{app.roomUnavailable ? "Check your connection or reopen the original invitation. We’ll keep trying." : "Open another auction or check the link with your host."}</p>
+          <div className="ad-wrap">
+            <button className="ad-btn ad-go" onClick={()=>location.reload()}>Try again</button>
+            <a className="ad-btn" href={admin ? "/admin?legacy=1" : role==="team_owner"?"/account":"/#home"}>{admin?"Dashboard":role==="team_owner"?"My account":"Back to Hammerdown"}</a>
+            {!admin && <a className="ad-btn" href="/join">Use an invitation</a>}
+          </div>
+        </section>
+        {role==="team_owner" && <OwnerDashboard/>}
+      </div>
+    </main>;
+  }
   if (role==="spectator" && (typeof window==="undefined" || !matchesViewerLink(location.href,settings,location.origin)))
     return <ViewerEntry settings={settings} issue={app.roomIssue || undefined}/>;
-  if (settings.deleted)
-    return (
-      <main className="hd ad ad-empty">
-        <h2>No active auction</h2>
-        <Link className="ad-btn" href={admin ? "/admin" : "/#login"}>
-          {admin ? "Dashboard" : "Back to Hammerdown"}
-        </Link>
-      </main>
-    );
   const liveRoom = auctionStatus === "Live" || auctionStatus === "Paused";
   const counts: Record<string, string | number> = {
     squad: totals.squad,
@@ -569,42 +583,18 @@ function Lineup({ team,unsaved,flush }: {
             </Badge>
           </div>
           {ground ? <>
-            <div className="hd-ground" aria-label="Playing XI positions">
-              <svg className="hd-field-lines" viewBox="0 0 600 620" preserveAspectRatio="none" aria-hidden="true" fill="none">
-                <ellipse cx="300" cy="310" rx="295" ry="305" stroke="var(--tone)" strokeWidth="4" strokeDasharray="14 5" opacity=".6"/>
-                <ellipse cx="300" cy="310" rx="277" ry="285" stroke="#eeffd6" strokeWidth="2.5" opacity=".84"/>
-                <rect x="152" y="114" width="296" height="392" rx="148" stroke="#eeffd6" strokeWidth="2" strokeDasharray="7 6" opacity=".65"/>
-                <rect x="256" y="221" width="88" height="178" rx="4" fill="#94af57" opacity=".6"/>
-                <rect x="274" y="230" width="52" height="160" fill="#dcb97c"/>
-                <path stroke="white" strokeWidth="2" d="M269 252h62m-57 -12h52m-45 -5v23m38 -23v23M269 368h62m-57 12h52m-45 -18v23m38 -23v23"/>
-                <path stroke="#663e20" strokeWidth="4" strokeLinecap="round" d="M295 240h10m-10 140h10"/>
-              </svg>
-              {ids.map((id,i)=>{
-                const player=byId.get(id);
-                const badge=id && captain===id?"C":id && vice===id?"VC":player?.primaryRole==="Wicketkeeper"?"WK":"";
-                return <button type="button" key={i} aria-pressed={target===i} data-filled={!!player} title={player?.name}
-                  aria-label={"Position "+(i+1)+" · "+(player?.name||"Empty")+(badge?" · "+badge:"")}
-                  draggable={!!player} onDragStart={e=>drag(e,id)} onDragOver={e=>e.preventDefault()}
-                  onDrop={e=>{e.preventDefault();place(e.dataTransfer.getData("text/plain"),i)}}
-                  onClick={()=>{
-                    if(target===i)setTarget(null);
-                    else if(target!==null && ids[target])place(ids[target],i);
-                    else if(target!==null && id)place(id,target);
-                    else setTarget(i);
-                  }}>
-                  <span className="hd-field-marker">
-                    {player?<Photo p={player}/>:<Plus size={19}/>}
-                    <b>{i+1}</b>
-                    {badge && <em>{badge}</em>}
-                  </span>
-                  <strong>{player?.name||(target===i?"Choose player":"Add player")}</strong>
-                </button>;
-              })}
-            </div>
+            <FieldMap key={settings.id+"."+team.id} players={chosen} scope={settings.id+"."+team.id} captain={captain} vice={vice}
+              selected={selected?.id} select={id=>setTarget(id?ids.indexOf(id):null)}
+              add={id=>{
+                if(saving || !id || !byId.has(id) || ids.includes(id) || !ids.includes(""))return false;
+                place(id,ids.indexOf(""));
+                return true;
+              }}/>
             <div className="hd-field-actions ad-wrap">
               <div className="ad-grow" role="status">
-                <strong>{selected?.name ?? (target===null?"Arrange your XI":"Position "+(target+1))}</strong>
-                <small>{selected?"Tap another spot to move or swap.":target===null?"Select a spot or drag a player onto the field.":"Choose a player from your squad or the field."}</small>
+                <strong>{selected?.name ?? "Field placement"}</strong>
+                <small>Drag a fielder or select one and tap the grass. Batting order stays the same.</small>
+                <small>Field placement is saved on this device.</small>
               </div>
               {selected && <>
                 <button className="ad-btn" aria-label="Captain" aria-pressed={captain===selected.id}
@@ -714,7 +704,7 @@ function Lineup({ team,unsaved,flush }: {
                   </h4>
                   {group.map((p) => (
                     <div
-                      className="ad-row ad-line hd-player-card hd-sweep"
+                      className="ad-row ad-line hd-player-card hd-sweep hd-bench"
                       style={playerColors(p)}
                       key={p.id}
                       draggable
@@ -722,13 +712,15 @@ function Lineup({ team,unsaved,flush }: {
                     >
                       <Photo p={p} />
                       <strong className="ad-grow">{p.name}</strong>
-                      <button
+                      {!(ground && selected && chosen.length===11) && <button
                         className="ad-btn"
-                        disabled={chosen.length === 11 && !(ground && selected)}
-                        onClick={() => place(p.id, target ?? ids.indexOf(""))}
+                        disabled={chosen.length === 11}
+                        onClick={() => place(p.id, ground ? ids.indexOf("") : target ?? ids.indexOf(""))}
                       >
-                        {ground && selected ? "Replace #" + (target! + 1) : "+ Add" + (target !== null ? " at " + (target + 1) : "")}
-                      </button>
+                        {"+ Add" + (!ground && target !== null ? " at " + (target + 1) : "")}
+                      </button>}
+                      {ground && selected && <button type="button" className="ad-btn" aria-label={"Replace "+selected.name+" with "+p.name}
+                        onClick={()=>place(p.id,target!)}>Replace</button>}
                     </div>
                   ))}
                 </div>

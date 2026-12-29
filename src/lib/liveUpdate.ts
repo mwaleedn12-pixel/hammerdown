@@ -1,6 +1,31 @@
-import type { AuctionEventLog, Bid } from "@/types/auction";
+import type { AuctionEventLog, AuctionMessage, Bid } from "@/types/auction";
 
 type Snapshot = Record<string, unknown>;
+
+// React and mergeLiveUpdate replace changed collections. Cache each immutable
+// slice independently so a bid never copies the catalogue into a new string.
+// Compare content on refetch too, where even unchanged arrays have new identities.
+export function makeRoomFingerprint() {
+  const cache = new Map<string,{value:unknown; json:string}>();
+  const fields = ["settings","franchises","players","currentBids","tradeOffers","eventLogs"];
+  let lastCore = "", version = 0;
+  return (state:Snapshot) => {
+    const core = JSON.stringify([state.auctionStatus,state.currentPlayerIndex,
+      state.franchiseStatuses,state.rtmState,state.timerExpiresAt,state.isTimerRunning,
+      state.announcementOverlay,(state.messages as AuctionMessage[]|undefined)?.filter(m=>m.channel==="spectators")]);
+    let changed = core!==lastCore;
+    for(const name of fields){
+      const value=state[name], previous=cache.get(name);
+      if(previous && value===previous.value)continue;
+      const json=JSON.stringify(value ?? null);
+      if(json!==previous?.json)changed=true;
+      cache.set(name,{value,json});
+    }
+    lastCore=core;
+    if(changed)version++;
+    return String(version);
+  };
+}
 export type LiveUpdate = {
   room_id:string;
   revision:number;

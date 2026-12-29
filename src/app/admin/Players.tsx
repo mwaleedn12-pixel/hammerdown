@@ -1,3 +1,4 @@
+import { worldOptions,worldCatalogue } from "@/lib/worldCatalogue";
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -15,7 +16,7 @@ import { playerColors } from "@/components/PlayerIdentity";
 import { PlayerGrid } from "./PlayerGrid";
 import { HistoryPanel, HistoryDialog } from "./History";
 import { INITIAL_PLAYERS } from "@/data/initialPlayers";
-import { iplRetained, iplPlayers, isIPL, currency } from "@/data/ipl";
+import { iplRetained, iplPlayers, isIPL, isInternational, currency } from "@/data/ipl";
 import {leagueMoney} from "./model";
 import { baseline, catalogueGroups, visibleInAuction } from "@/lib/platform";
 
@@ -57,11 +58,13 @@ export function catalogueOptions(ipl: boolean, visible = ipl ? iplPlayers : pslC
   ];
 }
 
+
 function CataloguePicker() {
   const {room, catalogue:psl, iplCatalogue} = useDesk();
   const ipl = isIPL(room.settings);
   const catalogue = ipl ? iplCatalogue : psl;
-  const options = useMemo(() => catalogueOptions(ipl, catalogue), [ipl, catalogue]);
+  const world=isInternational(room.settings);
+  const options = useMemo(() => world?worldOptions(psl ?? pslCatalogue,iplCatalogue ?? iplPlayers):catalogueOptions(ipl, catalogue), [world,ipl, catalogue,psl,iplCatalogue]);
   const [index, choose] = useState(0);
   const selected = options[index];
   return <>
@@ -79,7 +82,8 @@ function CataloguePicker() {
 function CatalogueTitle() {
   const desk=useDesk();
   const ipl=isIPL(desk.room.settings);
-  const catalogue=ipl ? desk.iplCatalogue ?? iplPlayers : desk.catalogue ?? pslCatalogue;
+  const world=isInternational(desk.room.settings);
+  const catalogue=useMemo(()=>world?worldCatalogue(desk.catalogue ?? pslCatalogue,desk.iplCatalogue ?? iplPlayers):ipl ? desk.iplCatalogue ?? iplPlayers : desk.catalogue ?? pslCatalogue,[world,ipl,desk.catalogue,desk.iplCatalogue]);
   return (
     <span className="ad-line">
       <span className="ad-stack">
@@ -89,9 +93,9 @@ function CatalogueTitle() {
         {catalogue.length>3 && <Badge>+{catalogue.length - 3}</Badge>}
       </span>
       <span>
-        <strong>{ipl?"TATA IPL 2027":"HBL PSL 12"}</strong>
+        <strong>{world?"International":ipl?"TATA IPL 2027":"HBL PSL 12"}</strong>
         <small>
-          {catalogueOptions(ipl, catalogue).map(o => o.label+" ("+o.players.length+")").join(" / ")}
+          {world?catalogue.length+" players":catalogueOptions(ipl, catalogue).map(o => o.label+" ("+o.players.length+")").join(" / ")}
         </small>
       </span>
     </span>

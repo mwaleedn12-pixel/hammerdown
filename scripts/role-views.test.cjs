@@ -51,6 +51,63 @@ const render = (Component, props = {}) =>
     ),
   );
 const signing = () => render(Rosters, { tab: "Pre-auction signings" });
+{
+const {AuctionCard,hostedCard,hostedSummary}=require("../src/app/admin/AuctionCard");
+assert.doesNotMatch(hostedSummary,/players|eventLogs/);
+for(const [season,clubs,currency] of [
+  ["HBL PSL 2027",room.franchises,"PKR"],
+  ["TATA IPL 2027",require("../src/data/ipl").iplTeams,"INR"],
+  ["International",require("../src/app/admin/model").worldTeams,"PKR"],
+]){
+  const row={room_id:"r",name:"Custom name",season,status:"Live",start:"2027-01-05T12:00:00Z"};
+  row.clubs=clubs;
+  const card=render(AuctionCard,{room:hostedCard(row),open(){}});
+  assert.ok(card.includes(currency) && card.includes("Custom name") && card.includes("Live"));
+  assert.equal(card.match(/class="ad-crest"/g)?.length,Math.min(10,clubs.length));
+  assert.match(card,/Jan/);
+  row.clubs=clubs.slice(1);
+  assert.equal(hostedCard(row).franchises.length,clubs.length-1);
+}
+console.log("PASS hosted PSL, IPL and International cards, league badges, date and participating teams");
+const {worldCatalogue}=require("../src/lib/worldCatalogue");
+const {baseline,platformCatalogue}=require("../src/lib/platform");
+const pslPool=platformCatalogue(baseline),iplPool=platformCatalogue(baseline,true);
+const world=worldCatalogue(pslPool,iplPool);
+const extra=world.filter(p=>p.id.startsWith("world-"));
+assert.deepEqual([pslPool.length,iplPool.length,world.length,extra.length],[784,511,1463,231]);
+assert.ok([...pslPool,...iplPool].every(p=>!p.id.startsWith("world-")));
+assert.ok(extra.every(p=>p.status==="upcoming" && p.currentPrice===6e6 &&
+  ["Batter","Bowler","All-Rounder","Wicketkeeper"].includes(p.primaryRole)));
+assert.deepEqual(extra.filter(p=>!p.photoUrl).map(p=>p.name),["Noorullah Ayobi","Uddish Suri"]);
+for(const p of extra) if(p.photoUrl) assert.ok(fs.existsSync(path.join("public",p.photoUrl)),p.name);
+const head=extra.find(p=>p.name==="Travis Head");
+const override={...head,id:"manual-head",photoUrl:"/original.webp",basePrice:11e6};
+const merged=worldCatalogue([override],[]).filter(p=>p.name===head.name);
+assert.deepEqual(merged.map(p=>[p.id,p.photoUrl,p.basePrice]),[["manual-head","/original.webp",11e6]]);
+console.log("PASS International-only additions, portraits and existing catalogue overrides");
+const settings=newDraft({},"International test","","international").settings;
+const names=new Set(world.map(p=>p.name.toLowerCase()+"|"+p.nationality));
+assert.ok(names.has("abdul samad|Pakistan") && names.has("abdul samad|India"));
+assert.ok(world.every(p=>settings.basePrices.some(t=>t.price===p.basePrice)));
+assert.equal(world.length,new Set(world.map(p=>p.id)).size);
+const prior=iplPool.find(p=>p.nationality==="India" && p.lastPSLPrice && p.previousFranchiseId);
+const listed=world.find(p=>p.id===prior.id);
+assert.equal(listed.lastPSLPrice,prior.lastPSLPrice);
+assert.equal(newDraft(settings,"PSL","").settings.playTeamAnthem,true);
+console.log("PASS combined catalogue, namesakes, price ladder and retention price");
+const xi=Array.from({length:11},(_,i)=>({id:"p"+i,primaryRole:i===7?"Wicketkeeper":"Batter"}));
+const {arrangeField}=require("../src/app/auction/FieldMap");
+const layout=arrangeField(xi,{spots:{}});
+assert.equal(new Set(Object.values(layout.spots).map(pt=>JSON.stringify(pt))).size,11);
+assert.deepEqual(layout.spots.p7,{x:50,y:26});
+assert.deepEqual(arrangeField([...xi].reverse(),layout),layout);
+const check=require("../src/lib/liveUpdate").makeRoomFingerprint();
+const frame={...room,timer:15,currentBids:[],messages:[]};
+const first=check(frame);
+assert.equal(first,check({...JSON.parse(JSON.stringify(frame)),timer:14,messages:[{channel:"private"}]}));
+assert.notEqual(first,check({...frame,currentBids:[{price:500}]}));
+console.log("PASS XI layout survives reordering and bid detection ignores duplicate snapshots");
+}
 app = { role: "admin", auctionStatus: "Ready" };
 assert.match(signing(), /Lock signings/);
 assert.equal(signing().match(/Add signing/g).length,room.franchises.length);

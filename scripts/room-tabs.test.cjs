@@ -28,6 +28,8 @@ const [mine,other]=room.franchises;
 room.players=require("@/data/initialPlayers").INITIAL_PLAYERS.slice(0,5).map((p,i)=>({
   ...p,status:i<2?"sold":"upcoming",soldToFranchiseId:i<2?mine.id:undefined
 }));
+room.players[0].primaryRole="Batter";
+room.players[1].primaryRole="Wicketkeeper";
 mine.xiSlots=[room.players[0].id,room.players[1].id];
 const held=require("@/data/expandedPlayers").addedPlayers.find(p=>!p.photoUrl);
 room.players.push(held);
@@ -163,33 +165,43 @@ async function main(){
   }
   console.log("PASS all nine tab refresh actions, room-only pause, Wishlist and trade inbox");
   await click("Ground view");
-  assert.equal(tree.root.findAllByProps({className:"hd-field-marker"}).length,11);
-  const slot=i=>buttons().find(b=>b.props["aria-label"]?.startsWith("Position "+i+" ·"));
-  await click(slot(1).props["aria-label"]);
+  assert.equal(tree.root.findAllByProps({className:"hd-field-marker"}).length,2);
+  const marker=i=>buttons().find(b=>typeof b.props["data-keeper"]==="boolean" && b.props.title===room.players[i].name);
+  const selectPlayer=i=>renderer.act(async()=>marker(i).props.onClick({stopPropagation(){}}));
+  const tap=(x,y)=>renderer.act(async()=>tree.root.findByProps({className:"hd-ground"}).props.onClick({
+    clientX:x,clientY:y,currentTarget:{getBoundingClientRect:()=>({left:0,top:0,width:100,height:100})}
+  }));
+  await selectPlayer(0);
+  await tap(31,52);
+  assert.deepEqual(marker(0).props.style,{left:"31%",top:"52%"});
+  await selectPlayer(1);
+  await tap(70,52);
+  assert.deepEqual(marker(1).props.style,{left:"50%",top:"26%"});
+  await selectPlayer(0);
   await click("Captain");
-  await click(slot(11).props["aria-label"]);
+  console.log("PASS free field placement, fixed keeper and independent batting order");
   const before=refreshed.length;
   await click("Refresh Playing XI");
   assert.equal(refreshed.length,before);
   assert.match(JSON.stringify(tree.toJSON()),/Save your XI before refreshing/);
   await click("Save XI");
-  assert.equal(lineup.slots[10],room.players[0].id);
+  assert.equal(lineup.slots[0],room.players[0].id);
   assert.equal(lineup.captain,room.players[0].id);
-  assert.equal(lineup.slots[0],"");
-  await click(slot(2).props["aria-label"]);
+  assert.equal(lineup.slots[10],"");
+  await selectPlayer(1);
   await click("Vice-captain");
   await click("Remove");
-  await click(slot(11).props["aria-label"]);
-  await click("Replace #11");
+  await selectPlayer(0);
+  await click("Replace");
   await click("Save XI");
-  assert.equal(lineup.slots[10],room.players[1].id);
+  assert.equal(lineup.slots[0],room.players[1].id);
   assert.equal(lineup.slots[1],"");
   assert.equal(lineup.captain,undefined);
   assert.equal(lineup.vice,undefined);
   const previousAction=app.ownerAction;
   let saves=0;
   app.ownerAction=async command=>{saves++;lineup=command;return saves===1?"Offline test":""};
-  await click(slot(11).props["aria-label"]);
+  await selectPlayer(1);
   await click("Captain");
   await click("Vice-captain");
   await renderer.act(async()=>{await new Promise(r=>setTimeout(r,1250))});
@@ -365,6 +377,71 @@ async function main(){
     assert.deepEqual(choices.map(c=>c.props.disabled),[true,false,true]);
     assert.equal(choices[1].props["aria-pressed"],true);
     console.log("PASS five trade rules, validation, save and owner default for cash-only trades");
+  }
+  {
+    const {TeamDialogs}=require("@/app/admin/Teams");
+    const {stadiumSurface}=require("@/lib/stadiumSurface");
+    const {supportsAnthems}=require("@/lib/anthem");
+    const {invalidSetup,rebalance}=require("@/app/admin/model");
+    const world=newDraft(room.settings,"World test","","international");
+    assert.equal(supportsAnthems(world.settings.season),false);
+    assert.equal(supportsAnthems("TATA IPL 2027"),false);
+    assert.equal(supportsAnthems("HBL PSL 2027"),true);
+    const desk={room:world,invites:{},save:change=>{saved=rebalance(world,{...world,...change})}};
+    const dialog=React.createElement(DeskContext.Provider,{value:desk},React.createElement(TeamDialogs,{popup:{kind:"teams"}}));
+    await renderer.act(async()=>{tree.update(dialog)});
+    const inputs=()=>tree.root.findAllByType("input");
+    const change=(index,value)=>renderer.act(async()=>inputs()[index].props.onChange({target:{value}}));
+    await change(0,"Test Stars");
+    await change(3,"#123456");
+    await change(4,"#654321");
+    const logo="data:image/webp;base64,dGVzdA==";
+    const prevDoc=global.document;
+    global.createImageBitmap=async()=>({width:300,height:150,close(){}});
+    global.document={createElement:()=>({getContext:()=>({drawImage(){}}),toDataURL:()=>logo})};
+    try{
+      await renderer.act(async()=>inputs()[2].props.onChange({target:{files:[{type:"image/png",size:500}]}}));
+      await click("Add to selection");
+      const options=tree.root.findByProps({className:"ad-choices"}).findAllByType("button");
+      assert.equal(options.length,19);
+      await renderer.act(async()=>options[1].props.onClick());
+      await click("Save teams");
+      assert.equal(saved.franchises.length,18);
+      const club=saved.franchises.find(t=>t.name==="Test Stars");
+      assert.equal(club.logo,logo);
+      assert.equal(club.remainingPurse,world.settings.totalPursePerTeam);
+      assert.match(stadiumSurface(club).backgroundImage,/#123456.*#654321/);
+      assert.equal(invalidSetup(saved),"");
+      console.log("PASS International club upload, colours, selection, budget and PSL-only anthem policy");
+    }finally{
+      global.document=prevDoc;
+      delete global.createImageBitmap;
+    }
+  }
+  {
+    const {CatalogueRows}=require("@/components/CatalogueRows");
+    const callbacks=[];
+    global.IntersectionObserver=class {
+      constructor(cb){callbacks.push(cb)}
+      observe(){}
+      disconnect(){}
+    };
+    let catalogue;
+    try {
+      const items=Array.from({length:784},(_,i)=>i);
+      await renderer.act(async()=>{
+        catalogue=renderer.create(React.createElement(CatalogueRows,{
+          items,className:"hd-catalogue-grid",render:id=>React.createElement("article",{key:id},id)
+        }),{createNodeMock:()=>({contains:()=>false})});
+      });
+      assert.equal(catalogue.root.findAllByType("article").length,36);
+      await renderer.act(async()=>callbacks.at(-1)([{isIntersecting:true}]));
+      assert.equal(catalogue.root.findAllByType("article").at(-1).children[0],"783");
+      console.log("PASS 36 of 784 full cards mounted initially, last batch opens on scroll");
+    } finally {
+      catalogue?.unmount();
+      delete global.IntersectionObserver;
+    }
   }
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>tree?.unmount());

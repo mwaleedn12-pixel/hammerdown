@@ -113,7 +113,7 @@ export function RulesDialog({popup:{kind,price:original}}:{popup:Popup}){
     <section className="ad-inset" style={tint("#c6a3ff")}><h3><Users/>Squad size</h3>
       <div className="ad-duo">
         <Stepper label="Minimum players" value={form.minSquadSize} min={1} set={n=>change({minSquadSize:n})}/>
-        <Stepper label="Maximum players" value={form.maxSquadSize} min={1} set={n=>change({maxSquadSize:n})}/>
+        <Stepper label="Maximum players" value={form.maxSquadSize} min={1} set={n=>change({maxSquadSize:n,...(l.max===form.maxSquadSize?{maxOverseasSquad:n}:{})})}/>
       </div>
     </section>
     <section className="ad-inset" style={tint("#5adaca")}><h3>✈ Overseas players</h3>
@@ -130,6 +130,10 @@ export function RulesDialog({popup:{kind,price:original}}:{popup:Popup}){
   if(kind==="limits") return <ModalBox title="Pre-auction signings">
     <section className="ad-inset"><h3><Users/>Squad before the auction</h3><div className="ad-duo"><Stepper label="At most per team, retained and direct together" value={l.total} set={n=>change({maxSignings:n})}/></div></section>
     <section className="ad-inset" style={tint("#54e1b8")}><h3>🔒 Retained</h3><div className="ad-duo"><Stepper label="At most per team" value={l.retained} set={n=>change({maxRetentions:n,allowRetentions:n>0,maxSignings:l.total})}/></div></section>
+    {form.season==="International" && <section className="ad-inset"><h3>Right to match</h3>
+      <Stepper label="RTM cards per team" min={0} max={10} value={form.rtmCardsPerFranchise} set={n=>change({enableRTM:n>0,rtmCardsPerFranchise:n})}/>
+      <small>Leave at zero to disable. Only previous teams in this auction can match a bid.</small>
+    </section>}
     <section className="ad-inset" style={tint("#ed8fbc")}><h3>✍ Direct signings</h3>
       <div className="ad-duo"><Stepper label="At most per team" value={l.direct} set={n=>change({maxDirectForeignSignings:n,maxSignings:l.total})}/></div>
       <div className="ad-duo"><Stepper label="Of these, additional direct signings" value={l.extra} set={n=>change({maxAdditionalSignings:n})}/>

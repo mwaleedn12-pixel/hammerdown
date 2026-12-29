@@ -6,7 +6,7 @@ import { useAuction } from "@/context/AuctionContext";
 import { colors, leagueMoney, teamName } from "@/app/admin/model";
 import { Crest, Photo } from "@/app/admin/ui";
 
-import { hasClip, warmHook, playHook } from "@/lib/anthem";
+import { supportsAnthems, hasClip, warmHook, playHook } from "@/lib/anthem";
 
 // Keep playback mounted across tab changes, even if the host checks squads mid-sale.
 export function SaleAudio() {
@@ -17,7 +17,7 @@ export function SaleAudio() {
     () => soundEngine.isEnabled(),
     () => false,
   );
-  const enabled = settings.playTeamAnthem !== false && audio;
+  const enabled = supportsAnthems(settings.season) && settings.playTeamAnthem !== false && audio;
   const leader = highestBid?.franchiseId;
   useEffect(() => {
     if (enabled && leader) warmHook(soundEngine.audioContext(), leader);

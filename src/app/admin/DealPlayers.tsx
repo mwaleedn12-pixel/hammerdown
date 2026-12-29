@@ -78,7 +78,7 @@ export function tradePool(
   held: Set<string>,
   post = false,
 ) {
-  if (post) return roster(players,team).map(p=>({p,reason:held.has(p.id) ? "In a pending trade" : ""}));
+  if (post || (settings.season==="International" && settings.allowRetentions===false)) return roster(players,team).map(p=>({p,reason:held.has(p.id) ? "In a pending trade" : ""}));
   const candidates = players
     .filter(
       (p) =>

@@ -1,6 +1,6 @@
-import { clipCountFor, hasClip } from "@/lib/anthem";
+import { supportsAnthems, clipCountFor, hasClip } from "@/lib/anthem";
 import { tradeRules, validTradeRules } from "@/lib/tradeRules";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowRightLeft, Check, Gavel, Trophy } from "lucide-react";
 import { useAuction } from "@/context/AuctionContext";
 import type { Franchise } from "@/types/auction";
@@ -39,7 +39,7 @@ export function SquadStats({
   detail?: boolean;
 }) {
   const { settings, players } = useAuction();
-  const pool = roster(players, team),
+  const pool = useMemo(()=>roster(players, team),[players,team.id]),
     money = leagueMoney(settings);
   return (
     <div className="hd-squad-stats">
@@ -88,7 +88,7 @@ export function SquadSheet({
 }) {
   const { settings, players } = useAuction();
   const money = leagueMoney(settings),
-    pool = roster(players, team);
+    pool = useMemo(()=>roster(players,team),[players,team.id]);
   const index = clubs.findIndex((f) => f.id === team.id);
   const step = (by: number) =>
     select(clubs[(index + by + clubs.length) % clubs.length]);
@@ -158,7 +158,7 @@ export function RoomSettings({ close }: { close: () => void }) {
   const [auto, setAuto] = useState(settings.autoCloseBidding !== false);
   const [advance, setAdvance] = useState(settings.autoOpenNext !== false);
   const [allOut, setAllOut] = useState(settings.autoSellOnAllOut!==false);
-  const [music, setMusic] = useState(settings.playTeamAnthem !== false);
+  const [music, setMusic] = useState(supportsAnthems(settings.season) && settings.playTeamAnthem !== false);
   const [postTrades, setPostTrades] = useState(!!settings.allowTradesAfterAuction);
   const missingFormat=postTrades && !validTradeRules({...tradeRules(settings),allowTradesAfterAuction:true});
   const [delay, setDelay] = useState(settings.openingDelaySeconds ?? 5);
@@ -233,14 +233,14 @@ export function RoomSettings({ close }: { close: () => void }) {
           ))}
         </div>
       </section>
-      <section className="ad-inset ad-wrap hd-auto">
+      {supportsAnthems(settings.season) && <section className="ad-inset ad-wrap hd-auto">
         <Trophy />
         <div className="ad-grow">
           <strong>Team anthem</strong>
           <small>{clipCount ? `${trackCount} clips across ${clipCount} of ${franchises.length} teams. Each sale plays 5.5 s of the winning team's music and keeps the card visible for at least 6 s.` : "No team clips installed. Sales will use the usual auction sounds."}</small>
         </div>
         {toggle("Team anthem",music, setMusic)}
-      </section>
+      </section>}
       <section className="ad-inset ad-wrap hd-auto">
         <ArrowRightLeft />
         <div className="ad-grow">

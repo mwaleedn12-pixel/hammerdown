@@ -1,5 +1,5 @@
 import { applyLocalCaps } from "@/data/localCaps";
-import { isIPL, iplTeams, iplPlayers, iplTiers, iplHistory } from "@/data/ipl";
+import { isIPL, isInternational, iplTeams, iplPlayers, iplTiers, iplHistory } from "@/data/ipl";
 import { createContext, useContext, type CSSProperties } from "react";
 import type { AuctionSetup } from "@/context/AuctionContext";
 import type { AuctionSettings, Franchise, Player } from "@/types/auction";
@@ -7,7 +7,10 @@ import { INITIAL_FRANCHISES, palette } from "@/data/initialFranchises";
 
 export { palette };
 export const teams = Object.keys(palette).map(id => INITIAL_FRANCHISES.find(f => f.id === id)!);
-export const leagueTeams = (s:AuctionSettings)=>isIPL(s)?iplTeams:teams;
+export const worldTeams = [...teams,...iplTeams];
+export const leagueTeams = (s:AuctionSettings, active:Franchise[]=[])=>isInternational(s)
+  ? [...worldTeams,...active.filter(t=>t.id.startsWith("club-")),...(s.inactiveClubs??[])]
+  : isIPL(s)?iplTeams:teams;
 export const teamName = (team: Franchise) => team.id === "hhk" ? "Hyderabad Kingsmen" : team.name;
 export const code = (team: Franchise) => team.id === "hhk" ? "HK" : team.id === "raw" ? "RP" : team.shortName;
 export const tint = (color: string, second = color) => ({ "--tone": color, "--second": second } as CSSProperties);
@@ -38,7 +41,20 @@ export const limits = (s: AuctionSettings) => ({
   min:s.minOverseasSquad ?? 5, max:s.maxOverseasSquad ?? 7, tiers:s.basePrices || prices,
 });
 
-export function newDraft(source: AuctionSettings, name: string, scheduledStartTime: string, ipl=false): AuctionSetup {
+export function newDraft(source: AuctionSettings, name: string, scheduledStartTime: string, ipl:boolean|"international"=false): AuctionSetup {
+  source={...source,inactiveClubs:undefined,playTeamAnthem:!ipl,maxOverseasPlayingXI:4};
+  if (ipl==="international") {
+    const draft=newDraft(source,name,scheduledStartTime);
+    return {
+      ...draft,
+      settings:{...draft.settings,season:"International",roomCode:"INT-"+draft.settings.id.slice(0,8).toUpperCase(),
+        rulePreset:"Custom",allowRetentions:false,maxRetentions:0,enableRTM:false,rtmCardsPerFranchise:0,
+        minOverseasSquad:0,maxOverseasSquad:20,maxOverseasPlayingXI:11,minUncappedU23Squad:0,
+        playTeamAnthem:false,lastSeason:[]},
+      franchises:worldTeams.map(t=>({...t,ownerName:"",isClaimed:false,initialPurse:45e7,remainingPurse:45e7,
+        minSquadSize:16,maxSquadSize:20,minOverseas:0,maxOverseas:20,rtmCardsLeft:0,initialRtmCards:0})),
+    };
+  }
   const id = crypto.randomUUID();
   if (ipl) return {
     settings:{...source,id,name,createdAt:Date.now(),deleted:false,roomCode:"IPL-"+id.slice(0,8).toUpperCase(),
@@ -81,7 +97,7 @@ export function rebalance(room: AuctionSetup, next: AuctionSetup) {
     const {min,max} = limits(next.settings);
     const ids = new Set(squad.map(p=>p.id));
     const cards=next.settings.rtmCardsPerFranchise ?? 2;
-    return {...t, ...(!old ? {initialRtmCards:cards,rtmCardsLeft:cards} : {}), initialPurse, remainingPurse, minSquadSize, maxSquadSize, minOverseas:min, maxOverseas:max,
+    return {...t, ...(!old || cards!==room.settings.rtmCardsPerFranchise ? {initialRtmCards:cards,rtmCardsLeft:cards} : {}), initialPurse, remainingPurse, minSquadSize, maxSquadSize, minOverseas:min, maxOverseas:max,
       squadCount:squad.length, playingXI:t.playingXI?.filter(id=>ids.has(id)),
       captainId:ids.has(t.captainId || "") ? t.captainId : undefined,
       viceCaptainId:ids.has(t.viceCaptainId || "") ? t.viceCaptainId : undefined };

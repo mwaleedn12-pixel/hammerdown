@@ -113,6 +113,7 @@ export interface Bid {
 }
 
 export interface AuctionSettings {
+  inactiveClubs?: Franchise[];
   deleted?: boolean;
   id: string;
   name: string;

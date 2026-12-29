@@ -17,23 +17,34 @@ process.env.NEXT_PUBLIC_SALE_CLIPS="iu-01,iu-02"
 const {newDraft}=require('../src/app/admin/model')
 const file=require.resolve('../src/context/AuctionContext')
 const js=compile(file), db=new PGlite()
+const world=process.argv.includes("--world")
 const crowd=process.argv.includes("--crowd")
 const ipl=process.argv.includes("--ipl")
 const rapid=process.argv.includes("--rapid")
-const compact=crowd || ipl || rapid || process.argv.includes("--compact")
+const compact=world || crowd || ipl || rapid || process.argv.includes("--compact")
 const isolated=compact || process.argv.includes("--isolated")
-const hostIndex=ipl?10:8, viewerIndex=hostIndex+1
+const hostIndex=world?19:ipl?10:8, viewerIndex=hostIndex+1
 const clients=viewerIndex+(crowd?205:1)
 let startSaving=false
 let patches=0, fullReads=0, renders=0
 const users=[], roots=[], sockets=[], times=[]
 const ids=process.argv.includes("--auth-ids")?JSON.parse(fs.readFileSync("build/auction-qa/ids.json")):Array.from({length:hostIndex},()=>crypto.randomUUID())
 assert.equal(new Set(ids).size,hostIndex)
-const draft=newDraft({defaultTimerSeconds:30,openingDelaySeconds:2},"QA","",ipl)
+const draft=newDraft({defaultTimerSeconds:30,openingDelaySeconds:2},"QA","",world?"international":ipl)
 const state={...draft,currentPlayerIndex:-1,auctionStatus:"Ready",currentBids:[],franchiseStatuses:{},timer:30,isTimerRunning:false,timerExpiresAt:null,rtmState:null,announcementOverlay:null,watchlists:[],messages:[],eventLogs:[],rulePreset:draft.settings.rulePreset}
 const platform = require('../src/lib/platform')
 if(rapid)state.tradeOffers=[{id:"pending",status:"pending"},{id:"completed",status:"approved_by_admin"}]
 state.players=structuredClone(ipl || process.argv.includes('--large') ? platform.platformCatalogue(platform.baseline,ipl) : require('../src/data/initialPlayers').INITIAL_PLAYERS)
+if(world){
+ const {worldCatalogue}=require("../src/lib/worldCatalogue")
+ state.players=worldCatalogue(platform.platformCatalogue(platform.baseline),platform.platformCatalogue(platform.baseline,true))
+ assert.equal(state.franchises.length,18)
+ assert.equal(new Set(state.players.map(p=>p.id)).size,state.players.length)
+ assert.equal(state.settings.playTeamAnthem,false)
+ assert.equal(state.settings.allowRetentions,false)
+ assert.ok(state.settings.maxDirectForeignSignings>0)
+ state.franchises.push({...state.franchises[0],id:"club-"+crypto.randomUUID(),name:"Test Stars",shortName:"TS",primaryColor:"#12ab34",secondaryColor:"#453312"})
+}
 const clubs=state.franchises
 const host=crypto.randomUUID()
 const [one,two,three]=state.players
@@ -90,7 +101,8 @@ function mount(i) {
    }catch(e){return {error:e}}
   }
  }
- const api={isSupabaseConfigured:()=>true,getSupabase:()=>client,reportRoomIssue:()=>{},fetchRemoteAuctionState:read,recordSupabaseBid:async()=>{},
+ let initialMiss=world && i===1;
+ const api={isSupabaseConfigured:()=>true,getSupabase:()=>client,reportRoomIssue:()=>{},fetchRemoteAuctionState:async()=>{if(initialMiss){initialMiss=false;return null}return read()},recordSupabaseBid:async()=>{},
  saveRemoteAuctionState:async data=>{assert.equal(i,8);await db.query("update psl_auction_rooms set state=$1",[JSON.stringify(data)]);await relay();return true}}
  if(isolated){
   const r=state.settings.id
@@ -168,6 +180,10 @@ async function main(){
  assert.equal(admin().role,"admin")
  assert.equal(viewers().role,"spectator")
  if(compact)await until(()=>sockets.filter(s=>s.event).length===clients && users.every(u=>u.authReady && u.settings.id===state.settings.id),"live channels")
+ if(world){
+   assert.ok(users.every(u=>!u.settings.deleted && !u.roomUnavailable))
+   console.log("PASS empty first read for an owner recovers without marking the room deleted")
+ }
  console.log("PASS",clients,"mounted clients with",state.players.length,"players")
  assert.ok(users.slice(viewerIndex).every(u=>u.role==="spectator"))
  admin().startAuction(true)
@@ -201,7 +217,7 @@ async function main(){
      assert.ok(size(packet)<1500 && patches>=2)
      await sleep(300)
      const before=fullReads
-     for(const i of [4,5,6,7,...(ipl?[8,9]:[]),0,2,3,1]){
+     for(const i of [4,5,6,7,...Array.from({length:hostIndex-8},(_,i)=>8+i),0,2,3,1]){
        const start=performance.now(), expected=admin().currentBids.length+1
        const result=await users[i].placeBid()
        assert.ok(result.success,result.message)
@@ -224,6 +240,12 @@ async function main(){
      console.log("PASS compact skip, out, and missed revision recovery")
    }
    admin().finalizePlayer(true)
+   if(world){
+     await sync(u=>u.announcementOverlay?.type==="sold","International sale")
+     assert.ok(users.every(u=>u.currentPlayer.soldToFranchiseId===clubs[1].id && !u.settings.playTeamAnthem && !u.rtmState))
+     console.log("PASS International sale, 18 league teams + custom team, no anthem or RTM")
+     return
+   }
    if(ipl){
      await sync(u=>u.announcementOverlay?.type==="sold","IPL sale")
      assert.ok(users.every(u=>u.currentPlayer.soldToFranchiseId===clubs[1].id && u.settings.currency==="INR" && !u.rtmState))
