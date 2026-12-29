@@ -1,4 +1,10 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+const readPlayers=name=>JSON.parse(readFileSync(new URL("./src/data/"+name+".json", import.meta.url),"utf8"));
+const added=readPlayers("pslAdditions");
+const awaitingPortrait=[...readPlayers("psl12"),...added].filter(p=>!p.photoUrl).map(p=>p.id);
+// Older rooms only need the identity and path to recover a missing photo.
+const portraits=added.filter(p=>p.photoUrl).map(p=>[p.id,p.name,p.nationality,
+  p.photoUrl==="/psl-additions/"+p.id+".webp" ? "" : p.photoUrl]);
 const folder = new URL("./public/anthems/", import.meta.url);
 const clips = existsSync(folder) ? readdirSync(folder)
   .filter(file => /^[a-z0-9_-]+\.mp3$/.test(file))
@@ -7,9 +13,13 @@ const clips = existsSync(folder) ? readdirSync(folder)
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
-  env: { NEXT_PUBLIC_SALE_CLIPS: clips.join(",") },
+  env: {
+    NEXT_PUBLIC_SALE_CLIPS: clips.join(","),
+    NEXT_PUBLIC_PENDING_PORTRAITS: awaitingPortrait.join(","),
+    NEXT_PUBLIC_LEGACY_PORTRAITS: JSON.stringify(portraits),
+  },
   async headers() {
-    return ["thumbnails","psl12","psl-additions","ipl","flags","team-logos","anthems"].map(dir=>({
+    return ["thumbnails","psl12","psl-additions","international","ipl","flags","team-logos","anthems","hammerdown"].map(dir=>({
       source: "/"+dir+"/:file*",
       headers: [{key:"Cache-Control",value:"public, max-age=86400, stale-while-revalidate=604800"}],
     }));

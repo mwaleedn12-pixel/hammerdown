@@ -1,5 +1,5 @@
 import { CatalogueRows } from "@/components/CatalogueRows";
-import { memo, useId, useMemo, useState, type ReactNode } from "react";
+import { memo, useDeferredValue, useId, useMemo, useState, type ReactNode } from "react";
 import { Download, Search, SlidersHorizontal, Star, Users, X } from "lucide-react";
 import type { Player, WatchlistItem } from "@/types/auction";
 import { TabRefresh } from "@/components/TabRefresh";
@@ -88,12 +88,13 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
   };
   const { tiers, counts, rows } = useMemo(() => {
     const tiers = Array.from(new Set(players.map(p => p.basePrice))).sort((a,b) => b-a);
+    const prices = new Map(tiers.map(t=>[t,money(t)]));
     const counts = new Map<string,number>();
     const rows = players.map(p => {
       const state = p.id === liveId || p.status === "live" ? "Live"
         : signed(p) ? "Signed" : p.status === "sold" ? "Sold"
         : p.status === "unsold" ? "Unsold" : "Available";
-      const labels = [p.primaryRole, money(p.basePrice), world ? playerCountry(p) : p.isOverseas ? "Overseas" : local, state];
+      const labels = [p.primaryRole, prices.get(p.basePrice)!, world ? playerCountry(p) : p.isOverseas ? "Overseas" : local, state];
       if (mine && p.soldToFranchiseId === mine) labels.push("Yours");
       if (p.isUncapped) labels.push("Uncapped");
       for (const key of labels) counts.set(key, (counts.get(key) || 0) + 1);
@@ -117,20 +118,20 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
     },
   ];
   const statuses = ["", "Available", "Signed", "Sold", "Unsold", ...(count("Live") || status === "Live" ? ["Live"] : []), ...(mine ? ["Yours"] : [])];
-  const needle = query.trim().toLowerCase();
+  const needle = useDeferredValue(query.trim().toLowerCase());
+  const ordered = useMemo(() => rows.slice().sort(({p:a},{p:b}) => {
+    if (sort === "Name (Z–A)") return b.name.localeCompare(a.name);
+    const delta = sort === "Price (high first)" ? b.basePrice - a.basePrice
+      : sort === "Price (low first)" ? a.basePrice - b.basePrice : 0;
+    return delta || a.name.localeCompare(b.name);
+  }), [rows,sort]);
   const visible = useMemo(() => {
-    const filtered = rows.filter(({p, text, labels}) =>
+    return ordered.filter(({p, text, labels}) =>
       text.includes(needle) &&
       (history || (filters.every((key,i) => !key || key === labels[i]) &&
         (!uncapped || p.isUncapped) && (!status || labels.includes(status))))
     ).map(row => row.p);
-    return filtered.sort((a, b) => {
-      if (sort === "Name (Z–A)") return b.name.localeCompare(a.name);
-      const delta = sort === "Price (high first)" ? b.basePrice - a.basePrice
-        : sort === "Price (low first)" ? a.basePrice - b.basePrice : 0;
-      return delta || a.name.localeCompare(b.name);
-    });
-  }, [rows, needle, history, filters, uncapped, status, sort]);
+  }, [ordered, needle, history, filters, uncapped, status]);
   return (
     <>
       <div className="ad-wrap hd-player-search">

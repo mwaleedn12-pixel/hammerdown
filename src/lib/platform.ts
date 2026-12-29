@@ -43,10 +43,7 @@ const awaitingPortrait=new Set(catalogue.filter(p=>!p.photoUrl).map(p=>p.id));
 
 // Older snapshots keep their original positions for bids and sales. Filter
 // the browsing and opening lists, never the underlying indexed room state.
-export function visibleInAuction(p:Player, liveId?:string) {
-  return p.id===liveId || !!p.soldToFranchiseId || !["upcoming","unsold"].includes(p.status) ||
-    !!p.photoUrl || !awaitingPortrait.has(p.id);
-}
+export { visibleInAuction } from "./playerVisibility";
 
 // Apply manual visibility after resolving overrides. A new photo automatically
 // releases a missing profile, but never overrides an explicit admin hide.

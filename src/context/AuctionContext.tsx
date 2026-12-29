@@ -21,7 +21,7 @@ import { makeClock, makeCountdown, makeRoomFingerprint, mergeLiveUpdate, type Co
 import { reconcilePlayers } from "@/lib/reconcilePlayers";
 import { INITIAL_FRANCHISES } from "@/data/initialFranchises";
 import { INITIAL_PLAYERS } from "@/data/initialPlayers";
-import { visibleInAuction } from "@/lib/platform";
+import { visibleInAuction } from "@/lib/playerVisibility";
 import { PSL_11_SQUADS, Psl11SquadPlayer } from "@/data/psl11Squads";
 import { afterUndo, ownerMove, type OwnerMove } from "@/lib/bidding";
 import { nextRoundPlayer } from "@/lib/lotRules";
@@ -371,6 +371,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const saveInFlight=useRef(0);
   const nextHostSave=useRef<{key:string;state:Record<string,unknown>}|null>(null);
   const reloadShared=useRef<() => Promise<boolean>>(async()=>false);
+  const syncDecision=useRef<()=>Promise<void>>(async()=>{});
   const drainUpdates=useRef<()=>void>(()=>{});
   const reloadPrivate=useRef<(lists:boolean)=>Promise<boolean>>(async()=>true);
   const refreshAuction=async(includeWishlist=false)=>{
@@ -970,6 +971,14 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           // A resumed tab often receives online, visibility and subscription events together.
           let activeRead:Promise<void>|undefined;
           const catchUp=()=>activeRead??(activeRead=reconcile().finally(()=>{activeRead=undefined}));
+          syncDecision.current=async()=>{
+            if(disposed)return;
+            if(compact.current){
+              const result=await streamRead().catch(()=>null);
+              if(result && acceptUpdate(result))return;
+            }
+            if(!disposed)await refreshRoom();
+          };
           const offline=()=>{setQuality("offline");setIsCloudConnected(false)};
           const online=()=>{setQuality("slow");setIsCloudConnected(subscribed);refreshWhenVisible()};
           const refreshWhenVisible=()=>{
@@ -1758,9 +1767,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (isSold !== !!finalBid) return;
       if(scoped){
         const db=getSupabase();
+        const before=remoteRoom.current;
         if(db)void db.rpc("hd_step",{r:DEFAULT_ROOM_ID,action:"close",player:current.id,
           deadline:timerExpiresAt,amount:finalBid?.amount??null}).then(async({error})=>{
-          await reloadShared.current();
+          if(error || remoteRoom.current===before)await syncDecision.current();
           if(error && error.message!=="Lot changed")setRoomIssue(error.message);
         });
         return;
@@ -2058,7 +2068,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if(!client)return "Unable to connect to the auction.";
     const {error}=scoped?await client.rpc("hd_step",{r:DEFAULT_ROOM_ID,action:choice,amount:amount??null,deadline:rtmState.expiresAt,player:rtmState.playerId})
       :await client.rpc("psl_rtm_choice",{choice,amount:amount??null,deadline:rtmState.expiresAt,player:rtmState.playerId,auction:settings.id});
-    if(scoped)await reloadShared.current();
+    if(scoped)await syncDecision.current();
     return error?.message||"";
   };
   const goToPreviousPlayer = () => {
@@ -2464,7 +2474,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       let retry:ReturnType<typeof setTimeout>;
       let stopped=false;
       const check=async()=>{
-        await reloadShared.current();
+        await syncDecision.current();
         if(!stopped)retry=setTimeout(check,3000);
       };
       retry=setTimeout(check,answer ? 900 : delay+600);

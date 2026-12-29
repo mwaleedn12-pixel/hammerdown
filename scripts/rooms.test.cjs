@@ -28,6 +28,9 @@ async function main(){
  const migration=require("node:fs").readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8");
  await db.exec(migration);
  await db.exec(migration);
+ const fast=require("node:fs").readFileSync("supabase/migrations/20261230110000_fast_live.sql","utf8");
+ await db.exec(fast);
+ await db.exec(fast);
  for(const [id,r] of [[host,a],[peer,b]]){
   await login(id);
   await sql("insert into psl_user_roles values($1,'admin','Host')",id);

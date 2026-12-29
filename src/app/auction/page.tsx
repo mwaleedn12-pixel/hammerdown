@@ -3,7 +3,7 @@
 import { LiveCountdown } from "@/components/LiveCountdown";
 import { playerColors } from "@/components/PlayerIdentity";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { visibleInAuction } from "@/lib/platform";
+import { visibleInAuction } from "@/lib/playerVisibility";
 import Link from "next/link";
 import {
   Gavel,

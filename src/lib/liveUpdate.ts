@@ -31,6 +31,11 @@ export type LiveUpdate = {
   revision:number;
   serverMs?:number;
   patch:null | {
+    kind:"lot"; index:number; id:string; bidCount:number; logCount:number;
+    fields:Snapshot; player:{id:string}|null; opening:Snapshot|null;
+    shiftQueue:boolean; prepend:AuctionEventLog|null;
+  } | {
+    kind?:never;
     logCount:number; bidCount:number; event:AuctionEventLog; bid:Bid|null;
     franchiseStatuses:Record<string,string>; timer:number; timerExpiresAt:number;
   }
@@ -46,8 +51,25 @@ export function mergeLiveUpdate(room:Snapshot|null, update:LiveUpdate, id:string
   if (!patch || update.revision!==rev+1 || room.auctionStatus!=="Live") return null;
   const bids=room.currentBids as Bid[], logs=room.eventLogs as AuctionEventLog[];
   const player=(room.players as {id:string}[])?.[Number(room.currentPlayerIndex)];
-  if (!player || patch.event?.playerId!==player.id || (patch.bid && patch.bid.playerId!==player.id) ||
-      bids?.length!==patch.bidCount || logs?.length!==patch.logCount) return null;
+  if (!player || bids?.length!==patch.bidCount || logs?.length!==patch.logCount) return null;
+  if(patch.kind==="lot"){
+    if(patch.index!==room.currentPlayerIndex || patch.id!==player.id || !patch.fields ||
+      (patch.player && patch.player.id!==player.id))return null;
+    const next:Snapshot={...room,...patch.fields,revision:update.revision};
+    if(patch.player){
+      const players=(room.players as {id:string}[]).slice();
+      players[patch.index]=patch.player;
+      next.players=players;
+    }
+    if(patch.opening){
+      const {openedAt,openingQueue,...rest}=room.settings as Snapshot;
+      if(patch.shiftQueue && !Array.isArray(openingQueue))return null;
+      next.settings={...rest,...patch.opening,...(patch.shiftQueue ? {openingQueue:(openingQueue as string[]).slice(1)} : {})};
+    }
+    if(patch.prepend)next.eventLogs=[patch.prepend,...logs];
+    return next;
+  }
+  if (patch.event?.playerId!==player.id || (patch.bid && patch.bid.playerId!==player.id)) return null;
   return {...room, revision:update.revision,
     currentBids:patch.bid ? [...bids,patch.bid] : bids,
     eventLogs:[...logs,patch.event], franchiseStatuses:patch.franchiseStatuses,

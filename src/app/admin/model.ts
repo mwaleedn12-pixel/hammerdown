@@ -30,7 +30,11 @@ export const signed = (p: Player) => p.status === "retained" || p.status === "di
 export const cost = (p: Player) => p.additionalSigning ? 0 : (p.soldPrice ?? p.currentPrice);
 export const acquired = (p: Player) => p.tradedIn ? "Traded in" : p.additionalSigning ? "Additional DS" : p.status === "direct_signing" ? "DS" : p.status === "retained" ? "Retained" : "Bought";
 export function hasCompleteSquad({settings, players, franchises}: Pick<AuctionSetup,"settings"|"players"|"franchises">) {
-  return franchises.some(t => roster(players,t).length >= settings.minSquadSize);
+  const counts=new Map<string,number>();
+  for(const {soldToFranchiseId:id} of players){
+    if(id)counts.set(id,(counts.get(id)??0)+1);
+  }
+  return franchises.some(t=>(counts.get(t.id)??0)>=settings.minSquadSize);
 }
 export const roster = (players: Player[], team: Franchise) => players.filter(p => p.soldToFranchiseId === team.id);
 export const roles = { Batter:"🏏", Bowler:"🔴", "All-Rounder":"🏏", Wicketkeeper:"🧤" };

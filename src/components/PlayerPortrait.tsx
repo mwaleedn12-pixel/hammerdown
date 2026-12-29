@@ -1,10 +1,15 @@
 import {useId, useState} from "react";
 import type {Player} from "@/types/auction";
 import {playerColors} from "./PlayerIdentity";
-import additions from "@/data/pslAdditions.json";
 
 // Older rooms can contain a player from before their portrait was added.
-const portraits = new Map(additions.filter(p => p.photoUrl).map(p => [p.id, p]));
+type Portrait = Pick<Player,"id"|"name"|"nationality"|"photoUrl">;
+const legacy:Portrait[]=process.env.NEXT_PUBLIC_LEGACY_PORTRAITS
+  ? JSON.parse(process.env.NEXT_PUBLIC_LEGACY_PORTRAITS).map(([id,name,nationality,url]:string[])=>({
+    id,name,nationality,photoUrl:url||"/psl-additions/"+id+".webp",
+  }))
+  : require("../data/pslAdditions.json");
+const portraits = new Map(legacy.filter(p => p.photoUrl).map(p => [p.id, p]));
 
 export function portraitUrl(player: Player) {
   if (player.photoUrl) return player.photoUrl;
@@ -23,7 +28,7 @@ export function PlayerPortrait({player:p,className="",alt="",small=false}:{playe
     ? "/thumbnails"+original+".webp" : "";
   const src=thumb && failed!==thumb && failed!==original ? thumb : original;
   if(src && failed!==src) return <img className={className} src={src} alt={alt}
-    loading="lazy" decoding="async" onError={()=>fail(src)}/>;
+    loading={small?"lazy":"eager"} decoding="async" onError={()=>fail(src)}/>;
   const initials=p.name.replace(/\s*\(.+\)$/,"").trim().split(/\s+/).filter((_,i,a)=>!i||i===a.length-1).map(n=>n[0]).join("").toUpperCase();
   const paint=(id:string)=>"url(#"+uid+id+")";
   return <svg className={"hp-portrait "+className} role="img" aria-label={p.name+" · illustrated cricket kit"}

@@ -180,6 +180,7 @@ async function main(){
      assert.equal(await buy("Batter",true,10e6+1),false)
    }
    if(compact)await db.exec(fs.readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8"))
+   if(compact && !process.argv.includes("--old-stream"))await db.exec(fs.readFileSync("supabase/migrations/20261230110000_fast_live.sql","utf8"))
    await db.query("select set_config('test.uid',$1,false)",[host])
    await db.query("select hd_create($1)",[JSON.stringify(state)])
    await db.query("insert into hd_seats(room_id,user_id,franchise_id,display_name,role) select $1,user_id,franchise_id,display_name,role from psl_user_roles where role='team_owner'",[state.settings.id])
@@ -254,9 +255,31 @@ async function main(){
      await sync(u=>u.franchiseStatuses[clubs[7].id]==="out" && u.franchiseStatuses[clubs[6].id]==="skipped","gap repair")
      console.log("PASS compact skip, out, and missed revision recovery")
    }
+   const saleReads=fullReads
    admin().finalizePlayer(true)
    if(world){
      await sync(u=>u.announcementOverlay?.type==="sold","International sale")
+     const packet=(await db.query("select * from hd_live_updates")).rows[0]
+     console.log("Sale packet bytes",Buffer.byteLength(JSON.stringify(packet)),"full reads during sale",fullReads-saleReads)
+     if(!process.argv.includes("--old-stream")){
+       assert.equal(packet.patch?.kind,"lot")
+       assert.equal(fullReads,saleReads)
+       // Reconstruct the next opening from the previous revision exactly,
+       // even when almost the entire international pool is in the queue.
+       const queue=state.players.slice(1).map(p=>p.id)
+       await db.query("update hd_rooms set state=jsonb_set(jsonb_set(state,'{settings,openingQueue}',$1::jsonb),'{announcementOverlay,expiresAt}','1')",[JSON.stringify(queue)])
+       const previous=await read()
+       await db.query("select hd_tick()")
+       const opening=(await db.query("select * from hd_live_updates")).rows[0]
+       assert.ok(opening.patch?.shiftQueue)
+       const merge=require("../src/lib/liveUpdate").mergeLiveUpdate
+       assert.deepEqual(merge(previous,opening,opening.room_id),await read())
+       assert.equal(merge({...previous,revision:previous.revision-1},opening,opening.room_id),null)
+       assert.equal(merge(previous,{...opening,patch:{...opening.patch,id:"wrong"}},opening.room_id),null)
+       console.log("Next player bytes",Buffer.byteLength(JSON.stringify(opening)),"queue length",queue.length)
+       await db.query("update hd_rooms set state=jsonb_set(state,'{players,88,name}','\"Edited\"')")
+       assert.equal((await db.query("select patch from hd_live_updates")).rows[0].patch,null)
+     }
      assert.ok(users.every(u=>u.currentPlayer.soldToFranchiseId===clubs[1].id && !u.settings.playTeamAnthem && !u.rtmState))
      console.log("PASS International sale, 18 league teams + custom team, no anthem or RTM")
      return

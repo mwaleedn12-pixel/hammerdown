@@ -32,7 +32,8 @@ import { playerColors } from "@/components/PlayerIdentity";
 import { useRoomPresence } from "./useRoomPresence";
 import { code, teams as orderedTeams } from "../admin/model";
 import { PlayerGrid } from "../admin/PlayerGrid";
-import { visibleInAuction } from "@/lib/platform";
+import { portraitUrl } from "@/components/PlayerPortrait";
+import { visibleInAuction } from "@/lib/playerVisibility";
 import { allPassed, nextRoundPlayer, playerRequests, requestText } from "@/lib/lotRules";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PauseRequests } from "@/components/PauseRequests";
@@ -170,27 +171,28 @@ export function PlayerList({
   }
   const orderIds=active ? settings.openingQueue : settings.customQueue;
   const queued = useMemo(()=>lineup(upcoming,orderIds),[upcoming,orderIds]);
-  const queue = queued.map((p) => p.id);
-  const queueIds = new Set(queue);
+  const queue = useMemo(()=>queued.map((p) => p.id),[queued]);
+  const queueIds = useMemo(()=>new Set(queue),[queue]);
   const move = (i: number, delta: number) => {
     const ids = queue.slice();
     ids.splice(i + delta, 0, ...ids.splice(i, 1));
     write(ids);
   };
+  const needle=q.trim().toLowerCase();
   const matches = useMemo(()=>
     view === 1
       ? queued
       : pool.filter(
           (p) =>
-            (p.name + " " + p.nationality)
+            (!needle || (p.name + " " + p.nationality)
               .toLowerCase()
-              .includes(q.trim().toLowerCase()) &&
+              .includes(needle)) &&
             (!filter[0] || filter[0] === p.primaryRole) &&
             (!filter[1] || filter[1] === money(p.basePrice)) &&
             (!filter[2] || filter[2] === (world ? playerCountry(p) : p.isOverseas ? "Overseas" : local)) &&
             (!filter[3] ||
               filter[3] === (p.isUncapped ? "Uncapped" : "Capped")),
-        ),[view,queued,pool,q,filter,local,settings]);
+        ),[view,queued,pool,needle,filter,local,settings,world]);
   const start = (ids: string[]) => {
     if (!canOpen || !ids.length) return;
     openRun(ids);
@@ -889,6 +891,16 @@ export function Room({
     available,
     p && !lobby ? settings.openingQueue : settings.customQueue,
   ),[available,p,lobby,settings.openingQueue,settings.customQueue]);
+  const nextPhoto=live && queued[0] ? portraitUrl(queued[0]) : "";
+  useEffect(()=>{
+    if(!nextPhoto || !/^\/(psl12|psl-additions|ipl|international)\//.test(nextPhoto)
+      || typeof Image==="undefined" || document.hidden)return;
+    const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+    if(connection?.saveData || connection?.effectiveType?.includes("2g"))return;
+    const photo=new Image();
+    photo.fetchPriority="low";
+    photo.src=nextPhoto;
+  },[nextPhoto]);
   const [stopping, setStopping] = useState(false);
   const stopQueue = async () => {
     setStopping(true);
@@ -1782,7 +1794,7 @@ export function Room({
 function OwnerBar({ team }: { team: Franchise }) {
   const { players, settings } = useAuction();
   const money = leagueMoney(settings);
-  const squad = roster(players, team),
+  const squad = useMemo(()=>roster(players,team),[players,team.id]),
     rules = limits(settings);
   const left = Math.max(0, settings.minSquadSize - squad.length);
   const maxBid =

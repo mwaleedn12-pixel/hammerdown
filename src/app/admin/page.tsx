@@ -10,7 +10,8 @@ import type { AdminUser, Franchise, Player } from "@/types/auction";
 import { type Defaults, baseline, platformCatalogue, ruleDefaults, SUPPORT, visibleInAuction } from "@/lib/platform";
 import { trackAuctions } from "./Overview";
 import { DEFAULT_ROOM_ID, scoped, multiRoomEnabled, getSupabase, visitRoom } from "@/lib/supabase";
-import { Platform, platformRequest, type PlatformData } from "./Platform";
+import dynamic from "next/dynamic";
+import { platformRequest, type PlatformData } from "./platformRequest";
 import { useDesk, DeskContext, drafts, invalidSetup, newDraft, rebalance, stamp, tabs, teams, type Popup, type Tab } from "./model";
 import { Actions, Badge, ModalBox, PanelTitle, Stack } from "./ui";
 import { TradeOptions } from "./TradeWindows";
@@ -141,6 +142,10 @@ export default function AdminPage(){
   if(!adminUser || role!=="admin") return null;
   return <Workspace key={adminUser.id} user={adminUser}/>;
 }
+
+const Platform=dynamic(()=>import("./Platform").then(m=>m.Platform),{
+  loading:()=> <DeskLoading label="Opening platform controls…"/>,
+});
 
 function Workspace({user}:{user:AdminUser}){
   const app=useAuction();
