@@ -1,19 +1,19 @@
-import { currency } from "@/data/ipl";
+import { currency, isInternational } from "@/data/ipl";
 import type { AuctionSettings, Franchise, Player } from "@/types/auction";
 import { acquired, cost, teamName } from "../admin/model";
 
 type Result = {team:Franchise; squad:Player[]; spent:number};
 
 export function reportTables(settings:AuctionSettings,teams:Result[]){
-  const unit=currency(settings);
+  const unit=currency(settings),world=isInternational(settings);
   const ranking=teams.map(({team,squad,spent},index)=>[
-    index+1,teamName(team),squad.length,squad.filter(p=>p.isOverseas).length,spent,team.remainingPurse,
+    index+1,teamName(team),squad.length,squad.filter(p=>world?p.isUncapped:p.isOverseas).length,spent,team.remainingPurse,
   ]);
   const squads=teams.flatMap(({team,squad})=>squad.map(p=>[
     teamName(team),p.name,p.primaryRole,p.nationality,acquired(p),cost(p),
   ]));
   return [
-    {name:"Standings",columns:["Rank","Franchise","Players","Overseas","Auction spend ("+unit+")","Purse left ("+unit+")"],rows:ranking},
+    {name:"Standings",columns:["Rank","Franchise","Players",world?"Uncapped":"Overseas","Auction spend ("+unit+")","Purse left ("+unit+")"],rows:ranking},
     {name:"Squads",columns:["Franchise","Player","Role","Country","Signing","Price ("+unit+")"],rows:squads},
   ];
 }

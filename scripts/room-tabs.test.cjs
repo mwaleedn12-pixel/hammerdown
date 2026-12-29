@@ -298,6 +298,35 @@ async function main(){
   console.log("PASS owner player request to host openings");
   await mount(PlayerList,{mode:"Browse"});
   const choose=async(name,value)=>renderer.act(async()=>tree.root.findByProps({"aria-label":name}).props.onChange({target:{value}}));
+  {
+    const previous=app.settings, before=room.settings;
+    const international=newDraft({},"World","","international").settings;
+    const entries=group.map((p,i)=>({...p,nationality:i<2?"India":"England",isOverseas:true,isUncapped:i===1 || i===2}));
+    app.settings=room.settings=international;
+    app.players=entries;
+    await mount(PlayerList,{mode:"Manage player openings"});
+    assert.doesNotMatch(JSON.stringify(tree.toJSON()),/Overseas|Pakistani/);
+    await choose("Country","India");
+    await click("🌟 Uncapped only");
+    const start=buttons().find(b=>b.children.some(c=>typeof c==="string" && c.includes("Start the category")));
+    assert.ok(start);
+    await renderer.act(async()=>start.props.onClick());
+    assert.deepEqual(picked,["B"]);
+    const {PlayerGrid}=require("@/app/admin/PlayerGrid");
+    await mount(PlayerGrid,{players:entries});
+    await choose("Country","England");
+    await click("🌟 Uncapped only");
+    const markup=JSON.stringify(tree.toJSON());
+    assert.match(markup,/Test C/);
+    assert.doesNotMatch(markup,/Test [ABD]|Overseas|Pakistani/);
+    await click("Clear all");
+    assert.equal(tree.root.findAllByType("article").length,4);
+    app.settings=previous;
+    room.settings=before;
+    app.players=group;
+    await mount(PlayerList,{mode:"Browse"});
+    console.log("PASS International country and uncapped filters in Players and live category openings");
+  }
   await choose("Role","Batter");
   await choose("Price","PKR 1.1 Cr");
   await click("Open");

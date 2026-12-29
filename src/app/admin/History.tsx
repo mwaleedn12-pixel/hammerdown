@@ -333,7 +333,7 @@ export function HistoryDialog({ popup }: { popup: Popup }) {
                 basePrice: r.price,
                 primaryRole: p?.primaryRole || old?.role,
                 nationality: p?.nationality || old?.nationality,
-                isOverseas: p?.isOverseas ?? old?.isOverseas,
+                isOverseas: isInternational(settings) ? false : p?.isOverseas ?? old?.isOverseas,
                 status: "upcoming",
               } as Player)
             : null,

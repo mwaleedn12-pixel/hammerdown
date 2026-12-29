@@ -3,7 +3,8 @@ import { memo, useId, useMemo, useState, type ReactNode } from "react";
 import { Download, Search, SlidersHorizontal, Star, Users, X } from "lucide-react";
 import type { Player, WatchlistItem } from "@/types/auction";
 import { TabRefresh } from "@/components/TabRefresh";
-import { isIPL,currency } from "@/data/ipl";
+import { isIPL,isInternational,currency } from "@/data/ipl";
+import { CountryFilter,playerCountry } from "@/components/CountryFilter";
 import { useDesk, leagueMoney, roles, roleList, signed } from "./model";
 import { Photo } from "./ui";
 
@@ -72,6 +73,7 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
   const [expanded, expand] = useState(false);
   const money=useMemo(()=>leagueMoney(settings),[settings.season]);
   const local=isIPL(settings)?"Indian":"Pakistani";
+  const world=isInternational(settings);
   const [query, search] = useState(""),
     [sort, order] = useState("Name (A–Z)"),
     [filters, select] = useState(["", "", ""]),
@@ -91,14 +93,14 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
       const state = p.id === liveId || p.status === "live" ? "Live"
         : signed(p) ? "Signed" : p.status === "sold" ? "Sold"
         : p.status === "unsold" ? "Unsold" : "Available";
-      const labels = [p.primaryRole, money(p.basePrice), p.isOverseas ? "Overseas" : local, state];
+      const labels = [p.primaryRole, money(p.basePrice), world ? playerCountry(p) : p.isOverseas ? "Overseas" : local, state];
       if (mine && p.soldToFranchiseId === mine) labels.push("Yours");
       if (p.isUncapped) labels.push("Uncapped");
       for (const key of labels) counts.set(key, (counts.get(key) || 0) + 1);
       return { p, labels, text: (p.name + " " + p.nationality).toLowerCase() };
     });
     return { tiers, counts, rows };
-  }, [players, mine, liveId, local, money]);
+  }, [players, mine, liveId, local, money, world]);
   const count = (key:string) => key ? counts.get(key) ?? 0 : players.length;
   const groups = [
     {
@@ -110,7 +112,7 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
       options: ["", ...tiers.map(money)],
     },
     {
-      label: "Players",
+      label: world ? "Country" : "Players",
       options: ["", local, "Overseas"],
     },
   ];
@@ -193,7 +195,8 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
             <div key={label}>
               <strong>{label}</strong>
               <div>
-                {options.map((o) => (
+                {world && i===2 ? <CountryFilter players={players} value={filters[2]}
+                  onChange={country=>select([filters[0],filters[1],country])}/> : options.map((o) => (
                   <button
                     key={o}
                     aria-pressed={filters[i] === o}
@@ -251,7 +254,7 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
       {!visible.length && <p className="ad-empty">No players match these filters.</p>}
       <CatalogueRows items={visible} className="hd-catalogue-grid" render={p => (
         <article key={p.id} className="hd-sweep hd-player-card" style={playerColors(p)}>
-          <CardDetails p={p} plan={plans?.get(p.id)} money={money} live={p.id===liveId} history={history}
+          <CardDetails world={world} p={p} plan={plans?.get(p.id)} money={money} live={p.id===liveId} history={history}
             club={p.soldToFranchiseId && (franchises.find(f=>f.id===p.soldToFranchiseId)?.shortName || p.soldToFranchiseId)}/>
           {action?.(p)}
         </article>
@@ -261,7 +264,8 @@ function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps
 }
 
 // Reuse portraits and details across room updates, keeping action handlers current.
-const CardDetails = memo(function CardDetails({p, plan, money, live, history, club}:{
+const CardDetails = memo(function CardDetails({p, plan, money, live, history, club, world}:{
+  world:boolean;
   p: Player; plan?: WatchlistItem; money: (amount:number)=>string;
   live: boolean; history: boolean; club?: string;
 }) {
@@ -273,7 +277,7 @@ const CardDetails = memo(function CardDetails({p, plan, money, live, history, cl
                 <em>
                   {roles[p.primaryRole]} {p.primaryRole}
                 </em>
-                {p.isOverseas && <em>✈ Overseas</em>}
+                {!world && p.isOverseas && <em>✈ Overseas</em>}
                 {p.isUncapped && <em className="uncapped">🌟 Uncapped</em>}
                 <span>
                   {p.nationality}

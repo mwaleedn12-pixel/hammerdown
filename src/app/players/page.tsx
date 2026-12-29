@@ -1,5 +1,6 @@
 "use client";
 
+import { CountryFilter, playerCountry } from "@/components/CountryFilter";
 import {PlayerPortrait} from "@/components/PlayerPortrait";
 import { CountryFlag, playerColors } from "@/components/PlayerIdentity";
 import React, { useState, useRef } from "react";
@@ -31,7 +32,7 @@ import {
 
 export default function PlayerCentrePage() {
   const {
-    role,
+    role, settings,
     players,
     eventLogs,
     franchises,
@@ -46,6 +47,7 @@ export default function PlayerCentrePage() {
     handleTradeAction,
   } = useAuction();
 
+  const world=settings.season==="International";
   const [activeTab, setActiveTab] = useState<"database" | "import" | "trade">("database");
 
   // Database search & filters
@@ -54,7 +56,7 @@ export default function PlayerCentrePage() {
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [basePriceFilter, setBasePriceFilter] = useState<string>("all");
-  const [originFilter, setOriginFilter] = useState<"all" | "pakistan" | "overseas">("all");
+  const [originFilter, setOriginFilter] = useState<string>("all");
   const [uncappedOnly, setUncappedOnly] = useState(false);
   const [sortOrder, setSortOrder] = useState<"name" | "price-high" | "price-low" | "role">("name");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -108,6 +110,7 @@ export default function PlayerCentrePage() {
     if (roleFilter !== "all" && p.primaryRole !== roleFilter) return false;
     if (statusFilter !== "all" && p.status !== statusFilter) return false;
     if (basePriceFilter !== "all" && p.basePrice !== Number(basePriceFilter)) return false;
+    if (world && originFilter!=="all" && playerCountry(p)!==originFilter) return false;
     if (originFilter === "pakistan" && p.isOverseas) return false;
     if (originFilter === "overseas" && !p.isOverseas) return false;
     if (uncappedOnly && !p.isUncapped) return false;
@@ -147,7 +150,7 @@ export default function PlayerCentrePage() {
       category: newPlayerCategory,
       primaryRole: newPlayerRole,
       nationality: newPlayerNationality,
-      isOverseas: newPlayerNationality.toLowerCase() !== "pakistan",
+      isOverseas: !world && newPlayerNationality.toLowerCase() !== "pakistan",
       basePrice: Number(newPlayerBasePrice),
       age: Number(newPlayerAge),
       isUnder23: Number(newPlayerAge) <= 23,
@@ -186,7 +189,7 @@ export default function PlayerCentrePage() {
       name: r.name,
       photoUrl: "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400",
       nationality: r.nationality,
-      isOverseas: r.isOverseas,
+      isOverseas: !world && r.isOverseas,
       age: r.age,
       battingStyle: r.battingStyle,
       bowlingStyle: r.bowlingStyle,
@@ -197,7 +200,7 @@ export default function PlayerCentrePage() {
       status: "upcoming",
       auctionRound: 1,
       isUnder23: r.age <= 23,
-      isUncapped: !r.isOverseas && r.age <= 23,
+      isUncapped: world ? !!r.isUncapped : !r.isOverseas && r.age <= 23,
       hasPlayedPSL: false,
       statsType: "T20",
     }));
@@ -336,9 +339,9 @@ export default function PlayerCentrePage() {
                 </div>
               </div>
               <div>
-                <p className="mb-2 text-[10px] uppercase tracking-wider font-black text-slate-500">Origin</p>
+                <p className="mb-2 text-[10px] uppercase tracking-wider font-black text-slate-500">{world?"Country":"Origin"}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {(["all", "pakistan", "overseas"] as const).map((value) => <button key={value} aria-pressed={originFilter === value} onClick={() => setOriginFilter(value)} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${originFilter === value ? "border-[#c7f36b]/40 bg-[#c7f36b]/10 text-[#c7f36b]" : "border-[#344038] text-slate-400 hover:text-white"}`}>{value === "all" ? "Any country" : value === "pakistan" ? "Pakistani" : "Overseas"}</button>)}
+                  {world ? <CountryFilter players={players} value={originFilter==="all"?"":originFilter} onChange={country=>setOriginFilter(country||"all")}/> : (["all", "pakistan", "overseas"] as const).map((value) => <button key={value} aria-pressed={originFilter === value} onClick={() => setOriginFilter(value)} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${originFilter === value ? "border-[#c7f36b]/40 bg-[#c7f36b]/10 text-[#c7f36b]" : "border-[#344038] text-slate-400 hover:text-white"}`}>{value === "all" ? "Any country" : value === "pakistan" ? "Pakistani" : "Overseas"}</button>)}
                   <button aria-pressed={uncappedOnly} onClick={() => setUncappedOnly((value) => !value)} className={`rounded-full border px-3 py-1.5 text-xs font-bold ${uncappedOnly ? "border-[#c7f36b]/40 bg-[#c7f36b]/10 text-[#c7f36b]" : "border-[#344038] text-slate-400 hover:text-white"}`}>Uncapped only</button>
                 </div>
               </div>
@@ -704,7 +707,7 @@ export default function PlayerCentrePage() {
                   onChange={(e) => setNewPlayerIsU23Uncapped(e.target.checked)}
                 />
                 <label htmlFor="u23" className="text-slate-300 font-semibold cursor-pointer">
-                  Uncapped local player
+                  {world?"Uncapped player":"Uncapped local player"}
                 </label>
               </div>
 

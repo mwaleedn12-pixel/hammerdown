@@ -44,6 +44,16 @@ export function getMaxOverseasForSquadSize(squadCount: number): number {
   return 7;
 }
 
+export function squadRequirement(squad:Player[],settings:AuctionSettings):string {
+  const left=Math.max(0,(settings.minSquadSize??16)-squad.length);
+  const missing=Math.max(0,(settings.minUncappedU23Squad??0)-squad.filter(p=>p.isUncapped).length);
+  const keeper=!squad.some(p=>p.primaryRole==="Wicketkeeper");
+  if(keeper && !left && missing) return "This spot needs an uncapped wicketkeeper.";
+  if(keeper && !left) return "Reserve a spot for a wicketkeeper.";
+  if(missing>left) return "Reserve "+missing+" spot"+(missing===1?"":"s")+" for uncapped players.";
+  return "";
+}
+
 export function validateBid(
   proposedBid: number,
   player: Player,
@@ -86,7 +96,7 @@ export function validateBid(
   }
 
   // Check dynamic overseas player limit (5 to 7 depending on projected squad size)
-  if (player.isOverseas) {
+  if (settings?.season !== "International" && player.isOverseas) {
     const projectedSquadSize = currentTeamSquad.length + 1;
     const allowedOverseas = settings?.maxOverseasSquad ?? getMaxOverseasForSquadSize(projectedSquadSize);
     const currentOverseas = currentTeamSquad.filter((p) => p.isOverseas).length;
@@ -99,10 +109,13 @@ export function validateBid(
     }
   }
 
-  // Minimum reserve purse check:
-  // Must have enough budget to buy remaining players up to minimum squad (16) at 60 Lakh base price
+  if(settings){
+    const reason=squadRequirement([...currentTeamSquad,player],settings);
+    if(reason)return {valid:false,reason};
+  }
   const remainingSlotsNeeded = Math.max(0, minSquadSize - (currentTeamSquad.length + 1));
-  const reservePurseNeeded = remainingSlotsNeeded * defaultBasePrice;
+  const floor=settings?.basePrices?.length ? Math.min(...settings.basePrices.map(t=>t.price)) : defaultBasePrice;
+  const reservePurseNeeded = remainingSlotsNeeded * floor;
   const purseAfterBid = franchise.remainingPurse - proposedBid;
 
   if (purseAfterBid < reservePurseNeeded) {
@@ -120,7 +133,7 @@ export function validateBid(
 // - 3 to 4 Overseas players (at least 7 local)
 // - At least 1 Uncapped Under-23 player in Playing XI
 export function validatePlayingXI(
-  selectedPlayers: Player[]
+  selectedPlayers: Player[], settings?: Pick<AuctionSettings,"season">
 ): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
 
@@ -128,6 +141,8 @@ export function validatePlayingXI(
     errors.push(`Playing XI must have exactly 11 players (currently ${selectedPlayers.length}).`);
   }
 
+  if(!selectedPlayers.some(p=>p.primaryRole==="Wicketkeeper")) errors.push("Choose a wicketkeeper for your XI.");
+  if (settings?.season==="International") return {valid:errors.length===0,errors};
   const overseasCount = selectedPlayers.filter((p) => p.isOverseas).length;
   if (overseasCount < 3) {
     errors.push(`Playing XI must contain at least 3 overseas players (currently ${overseasCount}).`);

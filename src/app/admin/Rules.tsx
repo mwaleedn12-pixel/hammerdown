@@ -1,3 +1,4 @@
+import { isInternational } from "@/data/ipl";
 import {leagueMoney} from "./model";
 import {useAuction} from "@/context/AuctionContext";
 import { useState, type ReactNode } from "react";
@@ -13,7 +14,8 @@ function Formation({s}:{s:AuctionSettings}){
   const l=limits(s);
   const checks:[string,number,number][]=[
     ["players",s.minSquadSize,p.length],["overseas players",l.min,p.filter(x=>x.isOverseas).length],
-    ["uncapped players",s.minUncappedU23Squad,p.filter(x=>x.isUncapped).length]
+    ["uncapped players",s.minUncappedU23Squad,p.filter(x=>x.isUncapped).length],
+    ["wicketkeepers",1,p.filter(x=>x.primaryRole==="Wicketkeeper").length]
   ];
   return <>
     <div className="ad-dots">{Array.from({length:s.maxSquadSize},(_,i)=><i key={i} style={{background:i>=s.minSquadSize?"transparent":i<l.min?"#58decb":i<l.min+s.minUncappedU23Squad?"#ffca65":"#ceb0ff"}}/>)}</div>
@@ -46,7 +48,8 @@ export function Rules(){
       <p>Up to <b>{money(Math.max(0,s.totalPursePerTeam-(s.minSquadSize-1)*l.tiers[0].price))}</b> for a team’s first player</p>
     </Rule>
     <Rule title="Squad formation" tone="#bf91fc" value={s.minSquadSize+"–"+s.maxSquadSize+" players"} kind="squad">
-      <Badge>✈ Overseas {l.min}–{l.max}</Badge> <Badge>🌟 Uncapped · at least {s.minUncappedU23Squad}</Badge>
+      {!isInternational(s) && <Badge>✈ Overseas {l.min}–{l.max}</Badge>} <Badge>🌟 Uncapped · at least {s.minUncappedU23Squad}</Badge>
+      <Badge>🧤 Keeper required in squad and XI</Badge>
       <Formation s={s}/>
     </Rule>
     <Rule title="Pre-auction signings" tone="#5ae7ac" value={"Up to "+l.total+" per team"} kind="limits">
@@ -116,12 +119,12 @@ export function RulesDialog({popup:{kind,price:original}}:{popup:Popup}){
         <Stepper label="Maximum players" value={form.maxSquadSize} min={1} set={n=>change({maxSquadSize:n,...(l.max===form.maxSquadSize?{maxOverseasSquad:n}:{})})}/>
       </div>
     </section>
-    <section className="ad-inset" style={tint("#5adaca")}><h3>✈ Overseas players</h3>
+    {!isInternational(form) && <section className="ad-inset" style={tint("#5adaca")}><h3>✈ Overseas players</h3>
       <div className="ad-duo">
         <Stepper label="At least" enabled={l.min>0} toggle={yes=>change({minOverseasSquad:yes?1:0})} value={l.min} set={n=>change({minOverseasSquad:n})}/>
         <Stepper label="At most" enabled={l.max<form.maxSquadSize} toggle={yes=>change({maxOverseasSquad:yes?Math.min(7,form.maxSquadSize-1):form.maxSquadSize})} value={l.max} set={n=>change({maxOverseasSquad:n})}/>
       </div>
-    </section>
+    </section>}
     <section className="ad-inset" style={tint("#ffca65")}><h3>🌟 Uncapped players</h3>
       <div className="ad-duo"><Stepper label="At least" enabled={form.minUncappedU23Squad>0} toggle={yes=>change({minUncappedU23Squad:yes?1:0})} value={form.minUncappedU23Squad} set={n=>change({minUncappedU23Squad:n})}/></div>
     </section>

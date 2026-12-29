@@ -26,6 +26,7 @@ import {
   CountdownLabel,
 } from "./RoomPanels";
 import { leagueLogo, isInternational, isIPL } from "@/data/ipl";
+import { CountryFilter,playerCountry } from "@/components/CountryFilter";
 import { roles, leagueMoney } from "../admin/model";
 import { playerColors } from "@/components/PlayerIdentity";
 import { useRoomPresence } from "./useRoomPresence";
@@ -131,6 +132,7 @@ export function PlayerList({
   } = useAuction();
   const money = leagueMoney(settings);
   const local = isIPL(settings) ? "India" : "Pakistan";
+  const world = isInternational(settings);
   const manage = mode === "Manage player openings";
   const preparing = ["Ready", "Draft", "Configuration"].includes(auctionStatus);
   const liveId=preparing ? undefined : currentPlayer?.id;
@@ -185,7 +187,7 @@ export function PlayerList({
               .includes(q.trim().toLowerCase()) &&
             (!filter[0] || filter[0] === p.primaryRole) &&
             (!filter[1] || filter[1] === money(p.basePrice)) &&
-            (!filter[2] || filter[2] === (p.isOverseas ? "Overseas" : local)) &&
+            (!filter[2] || filter[2] === (world ? playerCountry(p) : p.isOverseas ? "Overseas" : local)) &&
             (!filter[3] ||
               filter[3] === (p.isUncapped ? "Uncapped" : "Capped")),
         ),[view,queued,pool,q,filter,local,settings]);
@@ -323,7 +325,7 @@ export function PlayerList({
           const filterLabels = [
             filter[0] && (filter[0] === "Batsman" ? "Batters" : filter[0] === "Bowler" ? "Bowlers" : filter[0] === "All-Rounder" ? "All-rounders" : "Keepers"),
             filter[1],
-            filter[2] === local ? localLabel : filter[2],
+            !world && filter[2] === local ? localLabel : filter[2],
             filter[3] === "Uncapped" ? "Uncapped only" : "",
           ].filter(Boolean);
           return (
@@ -374,8 +376,10 @@ export function PlayerList({
                   </div>
                 </div>
                 <div className="hd-cat-row">
-                  <small>PLAYERS</small>
+                  <small>{world?"COUNTRY":"PLAYERS"}</small>
                   <div className="hd-cat-pills">
+                    {world ? <CountryFilter players={pool} value={filter[2]}
+                      onChange={country=>pick([filter[0],filter[1],country,filter[3]])}/> : <>
                     <button
                       aria-pressed={!filter[2] && !filter[3]}
                       onClick={() => pick([ filter[0], filter[1], "", "" ])}
@@ -394,6 +398,7 @@ export function PlayerList({
                     >
                       {localLabel} <b>{pool.filter((x) => !x.isOverseas).length}</b>
                     </button>
+                    </>}
                     <button
                       aria-pressed={filter[3] === "Uncapped"}
                       onClick={() => pick([ filter[0], filter[1], filter[2], filter[3] === "Uncapped" ? "" : "Uncapped" ])}
@@ -502,7 +507,8 @@ export function PlayerList({
                   Array.from(new Set(players.map((p) => money(p.basePrice)))),
                   [local, "Overseas"],
                   ["Uncapped", "Capped"],
-                ].map((opts, i) => (
+                ].map((opts, i) => world && i===2 ? <CountryFilter key={i} players={pool} value={filter[2]}
+                  onChange={country=>pick([filter[0],filter[1],country,filter[3]])}/> : (
                   <select
                     key={i}
                     aria-label={["Role", "Price", "Origin", "Caps"][i]}
@@ -1807,11 +1813,15 @@ function OwnerBar({ team }: { team: Franchise }) {
         <strong>{left}</strong>
         <span>of {settings.minSquadSize} min</span>
       </div>
-      <div>
+      {isInternational(settings) ? <div>
+        <small>Uncapped</small>
+        <strong>{squad.filter(p=>p.isUncapped).length}</strong>
+        {settings.minUncappedU23Squad>0 && <span>{settings.minUncappedU23Squad} required</span>}
+      </div> : <div>
         <small>Overseas</small>
         <strong>{squad.filter((p) => p.isOverseas).length}</strong>
         <span>of {rules.max} max</span>
-      </div>
+      </div>}
       <div>
         <small>Max bid</small>
         <strong>{money(maxBid)}</strong>

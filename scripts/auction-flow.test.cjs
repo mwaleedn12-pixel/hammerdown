@@ -164,6 +164,21 @@ async function main(){
  for (let i=0;i<hostIndex;i++)await db.query("insert into psl_user_roles values($1,'team_owner',$2,$3)",[ids[i],clubs[i].id,"Test "+i])
  if(isolated){
    await db.exec(require("./build-rooms.cjs")())
+   await db.exec(fs.readFileSync("supabase/migrations/20261229190000_squad_limits.sql","utf8"))
+   if(world){
+     const squad=Array.from({length:15},(_,i)=>({soldToFranchiseId:"a",primaryRole:"Batter",isUncapped:i<3}))
+     const buy=async (primaryRole,isUncapped,price=10e6)=>{
+       const room={settings:{season:"International",minSquadSize:16,minUncappedU23Squad:4,basePrices:[{price:42e6},{price:6e6}]},
+         franchises:[{id:"a",remainingPurse:16e6}],currentPlayerIndex:squad.length,players:[...squad,{primaryRole,isUncapped,basePrice:6e6}]}
+       return (await db.query("select hd_can_buy($1,'a',$2) ok",[JSON.stringify(room),price])).rows[0].ok
+     }
+     assert.equal(await buy("Wicketkeeper",false),false)
+     assert.equal(await buy("Batter",true),false)
+     assert.equal(await buy("Wicketkeeper",true),true)
+     squad.pop()
+     assert.equal(await buy("Batter",true),true)
+     assert.equal(await buy("Batter",true,10e6+1),false)
+   }
    if(compact)await db.exec(fs.readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8"))
    await db.query("select set_config('test.uid',$1,false)",[host])
    await db.query("select hd_create($1)",[JSON.stringify(state)])

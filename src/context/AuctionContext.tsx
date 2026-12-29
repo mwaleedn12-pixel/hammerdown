@@ -40,6 +40,7 @@ import {
   scoped, scopedProfile, roomRow, originalProfile, multiRoomEnabled,
 } from "@/lib/supabase";
 import { applyLocalCaps } from "@/data/localCaps";
+import { roomPool } from "@/lib/roomPool";
 import { RealtimeChannel } from "@supabase/supabase-js";
 
 export interface AuctionSetup {
@@ -315,7 +316,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const applySyncedState = useCallback((syncData: Record<string, unknown>) => {
     if (syncData.franchises) setFranchises(syncData.franchises as Franchise[]);
     if (syncData.players) {
-      const incoming = syncData.players as Player[];
+      const incoming = roomPool(syncData.players as Player[],syncData.settings as AuctionSettings | undefined);
       setPlayers(previous => previous===incoming ? previous : reconcilePlayers(previous, incoming));
     }
     if (syncData.auctionStatus) setAuctionStatus(syncData.auctionStatus as AuctionStatus);
@@ -651,7 +652,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             parsed.messages = (parsed.messages || []).filter((message: AuctionMessage) => message.channel === "spectators");
           }
           if (parsed.franchises) setFranchises(parsed.franchises);
-          if (parsed.players) setPlayers(parsed.players.map(applyLocalCaps));
+          if (parsed.players) setPlayers(roomPool(parsed.players.map(applyLocalCaps),parsed.settings));
           if (parsed.auctionStatus) setAuctionStatus(parsed.auctionStatus);
           if (typeof parsed.currentPlayerIndex === "number") setCurrentPlayerIndex(parsed.currentPlayerIndex);
           if (parsed.currentBids) setCurrentBids(parsed.currentBids);
@@ -1471,7 +1472,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       name: newPlayerData.name || "Custom Player",
       photoUrl: newPlayerData.photoUrl || "https://images.icc-cricket.com/image/upload/t_player-headshot-portrait-lg-webp/prd/assets/players/generic/colored/69957.png",
       nationality: newPlayerData.nationality || "Pakistan",
-      isOverseas: Boolean(newPlayerData.isOverseas),
+      isOverseas: settings.season!=="International" && Boolean(newPlayerData.isOverseas),
       age: newPlayerData.age || 25,
       battingStyle: newPlayerData.battingStyle || "Right-hand bat",
       bowlingStyle: newPlayerData.bowlingStyle || "Right-arm medium",
@@ -2392,19 +2393,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (f.id === currentLeadingFranchiseId) return false;
         if (franchiseStatuses[f.id] === "out") return false;
 
-        const squad = players.filter((p) => p.soldToFranchiseId === f.id);
-        if (squad.length >= f.maxSquadSize) return false;
-
-        if (currentPlayer.isOverseas) {
-          const overseasSquad = squad.filter((p) => p.isOverseas);
-          if (overseasSquad.length >= f.maxOverseas) return false;
-        }
-
         const minInc = highestBid ? getNextMinimumIncrement(highestBid.amount, settings.basePrices) : 0;
         const proposed = highestBid ? highestBid.amount + minInc : currentPlayer.basePrice;
-        const slotsNeeded = Math.max(0, f.minSquadSize - squad.length - 1);
-        const reserveBudget = slotsNeeded * (settings.basePrices?.[0]?.price ?? 6000000);
-        if (f.remainingPurse < proposed + reserveBudget) return false;
+        if (!validateBid(proposed,currentPlayer,f,highestBid?.amount??null,players,
+          settings.minSquadSize,settings.maxSquadSize,settings.basePrices?.[0]?.price,settings).valid) return false;
 
         // Realistic valuation threshold
         const maxValuationMultipliers: Record<string, number> = {
@@ -2892,7 +2884,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       name: newPlayer.name || "Unknown Player",
       photoUrl: newPlayer.photoUrl || "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?w=400",
       nationality: newPlayer.nationality || "Pakistan",
-      isOverseas: !!newPlayer.isOverseas,
+      isOverseas: settings.season!=="International" && !!newPlayer.isOverseas,
       age: newPlayer.age || 25,
       battingStyle: newPlayer.battingStyle || "Right-hand bat",
       bowlingStyle: newPlayer.bowlingStyle || "Right-arm medium",

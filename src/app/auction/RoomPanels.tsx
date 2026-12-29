@@ -1,3 +1,4 @@
+import { isInternational } from "@/data/ipl";
 import { supportsAnthems, clipCountFor, hasClip } from "@/lib/anthem";
 import { tradeRules, validTradeRules } from "@/lib/tradeRules";
 import { useEffect, useMemo, useState } from "react";
@@ -42,7 +43,7 @@ export function SquadStats({
   const pool = useMemo(()=>roster(players, team),[players,team.id]),
     money = leagueMoney(settings);
   return (
-    <div className="hd-squad-stats">
+    <div className="hd-squad-stats" data-world={isInternational(settings)}>
       <span>
         Squad
         <b>
@@ -60,18 +61,18 @@ export function SquadStats({
           </span>
         </>
       )}
-      <span>
+      {!isInternational(settings) && <span>
         Overseas
         <b>
           {pool.filter((p) => p.isOverseas).length}
           <small>/{limits(settings).max}</small>
         </b>
-      </span>
+      </span>}
       <span>
         Uncapped
         <b>
           {pool.filter((p) => p.isUncapped).length}
-          <small>/{settings.minUncappedU23Squad}</small>
+          {settings.minUncappedU23Squad>0 && <small>/{settings.minUncappedU23Squad}</small>}
         </b>
       </span>
     </div>
@@ -132,7 +133,7 @@ export function SquadSheet({
           <b className="hd-rank">{i + 1}</b>
           <Photo p={p} />
           <strong className="ad-grow">
-            {p.name} {p.isOverseas ? "✈" : ""}
+            {p.name} {!isInternational(settings) && p.isOverseas ? "✈" : ""}
             <small>
               {roles[p.primaryRole]} {p.primaryRole}
             </small>

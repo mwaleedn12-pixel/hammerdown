@@ -25,7 +25,7 @@ function Guide(){
     ["Teams taking part",f.length+" teams take part",<button disabled={locked} onClick={()=>show("teams")}><Shield/>Choose teams</button>],
     ["Budget",money(s.totalPursePerTeam)+" for each team · "+money(l.bonus)+" more with a purse-paid direct signing",<button disabled={locked} onClick={()=>show("budget")}><PencilLine/>Change</button>],
     ["Base prices and bid increases",l.tiers.length+" base prices, "+money(l.tiers[0].price)+" to "+money(l.tiers[l.tiers.length-1].price),<button onClick={()=>{changeTab("Rules");requestAnimationFrame(()=>document.getElementById("bid-settings")?.scrollIntoView({block:"center"}))}}><PencilLine/>Change</button>],
-    ["Squad rules",s.minSquadSize+"–"+s.maxSquadSize+" players · "+l.min+"–"+l.max+" overseas · at least "+s.minUncappedU23Squad+" uncapped",<button disabled={locked} onClick={()=>show("squad")}><PencilLine/>Change</button>],
+    ["Squad rules",s.minSquadSize+"–"+s.maxSquadSize+" players · "+(isInternational(s)?"":l.min+"–"+l.max+" overseas · ")+"at least "+s.minUncappedU23Squad+" uncapped",<button disabled={locked} onClick={()=>show("squad")}><PencilLine/>Change</button>],
     ["Players",p.length?p.length+" players · "+p.filter(v=>v.photoUrl).length+" with photos":"No players yet. A catalogue brings in a whole league at once, with photos.",p.length?
       <><button disabled={locked} onClick={()=>show("photos")}>Upload photos</button><button onClick={()=>changeTab("Players")}><Users/>See the players</button></>:
       <><button className="ad-btn ad-go" disabled={locked} onClick={()=>show("catalogue")}>Add from a player catalogue</button><button className="ad-btn" disabled={locked} onClick={()=>show("import")}>Import Excel or CSV</button></>,!!p.length],

@@ -2,11 +2,17 @@
 create function public.hd_can_buy(s jsonb, f text, price bigint) returns boolean language sql stable set search_path=pg_catalog,public as $$
  select coalesce((select price>0 and price >= (p->>'basePrice')::bigint
    and size < coalesce((cfg->>'maxSquadSize')::int,20)
-   and (not coalesce((p->>'isOverseas')::boolean,false) or foreign_count<coalesce((cfg->>'maxOverseasSquad')::int,7))
-   and (team->>'remainingPurse')::bigint-price>=greatest(0,coalesce((cfg->>'minSquadSize')::int,16)-size-1)*coalesce((cfg#>>'{basePrices,0,price}')::bigint,6000000)
+   and (cfg->>'season'='International' or not coalesce((p->>'isOverseas')::boolean,false) or foreign_count<coalesce((cfg->>'maxOverseasSquad')::int,7))
+   and (size+1<coalesce((cfg->>'minSquadSize')::int,16) or keepers>0 or p->>'primaryRole'='Wicketkeeper')
+   and uncapped + case when p->>'isUncapped'='true' then 1 else 0 end
+       + greatest(0,coalesce((cfg->>'minSquadSize')::int,16)-size-1)>=coalesce((cfg->>'minUncappedU23Squad')::int,0)
+   and (team->>'remainingPurse')::bigint-price>=greatest(0,coalesce((cfg->>'minSquadSize')::int,16)-size-1)
+       *coalesce((select min((t->>'price')::bigint) from jsonb_array_elements(cfg->'basePrices') t where (t->>'price')::bigint>0),6000000)
  from jsonb_array_elements(s->'franchises') team,
  (select s->'settings' cfg, s->'players'->((s->>'currentPlayerIndex')::int) p) a,
- (select count(*) as size,count(*) filter(where (x->>'isOverseas')::boolean) foreign_count from jsonb_array_elements(s->'players') x where x->>'soldToFranchiseId'=f) b
+ (select count(*) as size,count(*) filter(where (x->>'isOverseas')::boolean) foreign_count,
+   count(*) filter(where x->>'primaryRole'='Wicketkeeper') keepers,count(*) filter(where x->>'isUncapped'='true') uncapped
+   from jsonb_array_elements(s->'players') x where x->>'soldToFranchiseId'=f) b
  where team->>'id'=f),false)
 $$;
 

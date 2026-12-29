@@ -1,6 +1,6 @@
 import { ChevronDown, Download } from "lucide-react";
 import { useState } from "react";
-import { currency } from "@/data/ipl";
+import { currency, isInternational } from "@/data/ipl";
 import { playerColors } from "@/components/PlayerIdentity";
 import { useAuction } from "@/context/AuctionContext";
 import {
@@ -133,7 +133,7 @@ export function Standings() {
               <strong>{teamName(team)}{team.id === activeFranchise?.id && " · You"}</strong>
             </span>
             <span className="hd-result-size">
-              <span>{squad.length}/{settings.maxSquadSize} players · {squad.filter(p => p.isOverseas).length} overseas</span>
+              <span>{squad.length}/{settings.maxSquadSize} players · {isInternational(settings) ? squad.filter(p=>p.isUncapped).length+" uncapped" : squad.filter(p => p.isOverseas).length+" overseas"}</span>
               <progress aria-label={teamName(team) + " squad size"} max={settings.maxSquadSize} value={squad.length}/>
             </span>
             <span className="hd-result-money"><small>Auction spend</small><b>{money(spent)}</b></span>

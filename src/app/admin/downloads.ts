@@ -1,5 +1,5 @@
 import type { AuctionSettings, Franchise, Player } from "@/types/auction";
-import { currency } from "@/data/ipl";
+import { currency, isInternational } from "@/data/ipl";
 import { leagueMoney, acquired, code, cost, money, palette, teamName } from "./model";
 
 // Render at export resolution even on systems without colour emoji fonts.
@@ -73,8 +73,8 @@ export async function downloadTeam(format:string,section:string,s:AuctionSetting
   if(format!=="Picture"){
     const x=await import("xlsx");
     const safe=(value:string)=>/^[\s]*[=+@-]/.test(value)?"'"+value:value;
-    const rows=[["Team","Owner","Auction","Player","Role","Country","Overseas","Uncapped","Signing","Price "+currency(s),"Leadership","Purse left "+currency(s)],
-      ...players.map(p=>[teamName(t),safe(t.isClaimed?t.ownerName:""),safe(s.name),safe(p.name),p.primaryRole,safe(p.nationality),!!p.isOverseas,!!p.isUncapped,acquired(p),cost(p),captain(p,t),t.remainingPurse])];
+    const rows=[["Team","Owner","Auction","Player","Role","Country",...(isInternational(s)?[]:["Overseas"]),"Uncapped","Signing","Price "+currency(s),"Leadership","Purse left "+currency(s)],
+      ...players.map(p=>[teamName(t),safe(t.isClaimed?t.ownerName:""),safe(s.name),safe(p.name),p.primaryRole,safe(p.nationality),...(isInternational(s)?[]:[!!p.isOverseas]),!!p.isUncapped,acquired(p),cost(p),captain(p,t),t.remainingPurse])];
     const book=x.utils.book_new();
     const sheet=x.utils.aoa_to_sheet(rows);
     sheet["!cols"]=rows[0].map(()=>({wch:23}));
@@ -137,7 +137,7 @@ export async function downloadTeam(format:string,section:string,s:AuctionSetting
       if(squad)tile(76,y+10,4,h-20,a,2);
       image(images[index+1],88,y+9,h-18,12);
       const mid=y+h/2;
-      const name=(xi?(index+1)+". ":"")+p.name+(p.isOverseas?" (OS)":"")+(p.isUncapped?" (U)":"");
+      const name=(xi?(index+1)+". ":"")+p.name+(!isInternational(s)&&p.isOverseas?" (OS)":"")+(p.isUncapped?" (U)":"");
       if(!squad)symbol(ctx,104+h,mid,p.primaryRole);
       country(ctx,(squad?90:126)+h,mid,p.nationality);
       txt(name,(squad?138:176)+h,mid,28,"white",squad?415:355);
@@ -150,7 +150,7 @@ export async function downloadTeam(format:string,section:string,s:AuctionSetting
   }
   if(!players.length)txt("No players yet",72,360,25);
   tile(72,height-90,936,1,"#ffffff30",0);
-  txt(players.length+" players · "+players.filter(p=>p.isOverseas).length+" overseas · "+players.filter(p=>p.isUncapped).length+" uncapped · "+money(players.reduce((n,p)=>n+cost(p),0)),72,height-50,20,"#bfcee4",640);
+  txt(players.length+" players · "+(isInternational(s)?"":players.filter(p=>p.isOverseas).length+" overseas · ")+players.filter(p=>p.isUncapped).length+" uncapped · "+money(players.reduce((n,p)=>n+cost(p),0)),72,height-50,20,"#bfcee4",640);
   txt("Made with Hammerdown",1008,height-50,21,"#eef3ff",260,false,true);
   const aLink=document.createElement("a");
   const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,"image/png"));

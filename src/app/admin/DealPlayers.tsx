@@ -9,6 +9,7 @@ import type {
 import { PSL_11_SQUADS } from "@/data/psl11Squads";
 import { FULL_CATALOGUE } from "@/data/initialPlayers";
 import { isIPL, iplPlayers } from "@/data/ipl";
+import { squadRequirement } from "@/lib/rules";
 import { historyRows } from "./History";
 import {
   leagueMoney,
@@ -253,7 +254,8 @@ export function previewDeal(
     cash +
     (Number(after.some(paid)) - Number(before.some(paid))) * l.bonus;
   const invalid =
-    left < 0 ||
+    left < Math.max(0,settings.minSquadSize-after.length)*l.tiers[0].price ||
+    !!squadRequirement(after,settings) ||
     retained(after) > l.retained ||
     after.length > (post ? settings.maxSquadSize : Math.min(l.total, settings.maxSquadSize)) ||
     (post && after.length < Math.min(before.length,settings.minSquadSize)) ||

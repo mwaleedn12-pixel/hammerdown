@@ -28,7 +28,7 @@ export default function SquadsPage() {
     activeFranchise,
     franchises,
     players,
-    savePlayingXI,
+    savePlayingXI, settings,
   } = useAuction();
 
   // If team owner, default to their own team
@@ -39,6 +39,7 @@ export default function SquadsPage() {
   const [activeTeamId, setActiveTeamId] = useState<string>(defaultTeamId);
   const [viewMode, setViewMode] = useState<"psl12" | "psl11">("psl12");
   const [roleFilter, setRoleFilter] = useState<string>("all");
+  const world=settings.season==="International";
   const [originFilter, setOriginFilter] = useState<string>("all");
   const [isXIModalOpen, setIsXIModalOpen] = useState(false);
 
@@ -51,6 +52,7 @@ export default function SquadsPage() {
 
   const filteredSquad = squad.filter((p) => {
     if (roleFilter !== "all" && p.primaryRole !== roleFilter) return false;
+    if (world && originFilter!=="all" && originFilter!=="u23" && p.nationality!==originFilter) return false;
     if (originFilter === "domestic" && p.isOverseas) return false;
     if (originFilter === "overseas" && !p.isOverseas) return false;
     if (originFilter === "u23" && (p.isOverseas || !p.isUncapped)) return false;
@@ -58,7 +60,7 @@ export default function SquadsPage() {
   });
 
   const overseasCount = squad.filter((p) => p.isOverseas).length;
-  const u23UncappedSquad = squad.filter((p) => p.isUnder23 && p.isUncapped).length;
+  const u23UncappedSquad = squad.filter((p) => (world || p.isUnder23) && p.isUncapped).length;
   const playingXICount = currentFranchise.playingXI?.length || 0;
 
   // Permission check: only admin or the specific team owner can edit playing XI
@@ -76,7 +78,7 @@ export default function SquadsPage() {
             <Users className="w-7 h-7 text-emerald-400" /> Squad Management & Playing XI
           </h1>
           <p className="text-xs text-slate-400 mt-1">
-            Section 6 & 7: Official roster size (16-20), overseas allocation (5-7), and Under-23 player mandates.
+            {world ? "International squads · "+settings.minSquadSize+"–"+settings.maxSquadSize+" players" : "Section 6 & 7: Official roster size (16-20), overseas allocation (5-7), and Under-23 player mandates."}
           </p>
         </div>
 
@@ -182,9 +184,9 @@ export default function SquadsPage() {
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
               <span>Squad: <strong className="text-white">{squad.length} / {currentFranchise.maxSquadSize}</strong></span>
               <span>•</span>
-              <span>Overseas: <strong className="text-blue-400">{overseasCount} / {currentFranchise.maxOverseas} max</strong></span>
+              {!world && <span>Overseas: <strong className="text-blue-400">{overseasCount} / {currentFranchise.maxOverseas} max</strong></span>}
               <span>•</span>
-              <span>Uncapped U-23: <strong className={u23UncappedSquad >= 2 ? "text-emerald-400" : "text-amber-400"}>{u23UncappedSquad} / 2 min</strong></span>
+              <span>{world?"Uncapped":"Uncapped U-23"}: <strong className={u23UncappedSquad >= (world?settings.minUncappedU23Squad:2) ? "text-emerald-400" : "text-amber-400"}>{u23UncappedSquad} / {world?settings.minUncappedU23Squad:2} min</strong></span>
               <span>•</span>
               <span>Purse Left: <strong className="text-amber-400">{formatPKR(currentFranchise.remainingPurse)}</strong></span>
             </div>
@@ -216,8 +218,8 @@ export default function SquadsPage() {
               className="bg-transparent text-slate-200 focus:outline-none cursor-pointer"
             >
               <option value="all" className="bg-slate-900">All Players</option>
-              <option value="domestic" className="bg-slate-900">Domestic (Pakistan)</option>
-              <option value="overseas" className="bg-slate-900">Overseas</option>
+              {world ? Array.from(new Set(squad.map(p=>p.nationality))).sort().map(country=><option key={country} value={country} className="bg-slate-900">{country}</option>) : <><option value="domestic" className="bg-slate-900">Domestic (Pakistan)</option>
+              <option value="overseas" className="bg-slate-900">Overseas</option></> }
               <option value="u23" className="bg-slate-900">Uncapped</option>
             </select>
           </div>
@@ -279,7 +281,7 @@ export default function SquadsPage() {
 
                 <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-1.5">
-                    {player.isOverseas ? (
+                    {world ? player.nationality : player.isOverseas ? (
                       <span className="text-blue-400 font-semibold">✈ {player.nationality}</span>
                     ) : (
                       <span className="text-emerald-400 font-semibold">Local</span>

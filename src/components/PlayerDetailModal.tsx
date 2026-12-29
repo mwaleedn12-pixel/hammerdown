@@ -3,6 +3,7 @@
 import {PlayerPortrait} from "@/components/PlayerPortrait";
 import { CountryFlag, playerColors } from "./PlayerIdentity";
 import React from "react";
+import { useAuction } from "@/context/AuctionContext";
 import { Player } from "@/types/auction";
 import { formatPKR } from "@/lib/rules";
 import { getCricinfoUrl, getCricbuzzUrl } from "@/lib/cricinfo";
@@ -25,6 +26,7 @@ interface PlayerDetailModalProps {
 }
 
 export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, onClose }) => {
+  const world=useAuction().settings.season==="International";
   if (!player) return null;
 
   const categoryStyles: Record<string, { bg: string; text: string; border: string; badge: string }> = {
@@ -113,7 +115,7 @@ export const PlayerDetailModal: React.FC<PlayerDetailModalProps> = ({ player, on
             <div className="flex-1 text-center sm:text-left space-y-2">
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900">{player.name}</h2>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-xs">
-                {player.isOverseas ? (
+                {world ? <span><CountryFlag player={player}/> {player.nationality}</span> : player.isOverseas ? (
                   <span className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-bold">
                     <CountryFlag player={player} /> Overseas ({player.nationality})
                   </span>

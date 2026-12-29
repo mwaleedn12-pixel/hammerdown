@@ -54,7 +54,7 @@ import "../admin/admin.css";
 import { stadiumSurface } from "@/lib/stadiumSurface";
 import "./room.css";
 import "../admin/desk-refresh.css";
-import { currency, leagueLogo } from "@/data/ipl";
+import { currency, leagueLogo, isInternational } from "@/data/ipl";
 import { ViewerEntry } from "./ViewerEntry";
 import { OwnerDashboard } from "./OwnerDashboard";
 import { DEFAULT_ROOM_ID, scoped } from "@/lib/supabase";
@@ -500,6 +500,10 @@ function Lineup({ team,unsaved,flush }: {
       if (next[index] === vice) v(undefined);
     }
     next[index] = id;
+    if(next.every(Boolean) && !next.some(key=>byId.get(key)?.primaryRole==="Wicketkeeper")){
+      note("Choose a wicketkeeper to complete your XI.");
+      return;
+    }
     setSlots(next);
     setTarget(null);
     note("");
@@ -507,6 +511,10 @@ function Lineup({ team,unsaved,flush }: {
   const drag = (e: React.DragEvent, id: string) =>
     e.dataTransfer.setData("text/plain", id);
   const persist = async () => {
+    if(chosen.length===11 && !chosen.some(p=>p.primaryRole==="Wicketkeeper")){
+      note("Choose a wicketkeeper to complete your XI.");
+      return false;
+    }
     wait(true);
     try {
       const error = await ownerAction({
@@ -566,9 +574,9 @@ function Lineup({ team,unsaved,flush }: {
           </div>
           <div className="ad-wrap">
             <Badge>Players {chosen.length}/11</Badge>
-            <Badge>
+            {!isInternational(settings) && <Badge>
               Overseas {chosen.filter((p) => p.isOverseas).length}/{settings.maxOverseasPlayingXI ?? 4}
-            </Badge>
+            </Badge>}
             <Badge>
               Keepers{" "}
               {chosen.filter((p) => p.primaryRole === "Wicketkeeper").length}
@@ -628,7 +636,7 @@ function Lineup({ team,unsaved,flush }: {
                   <>
                     <Photo p={p} />
                     <strong className="ad-grow">
-                      {p.name} {p.isOverseas ? "✈" : p.isUncapped ? "✳" : ""}
+                      {p.name} {!isInternational(settings) && p.isOverseas ? "✈" : p.isUncapped ? "✳" : ""}
                       <small>{p.primaryRole}</small>
                     </strong>
                     <button

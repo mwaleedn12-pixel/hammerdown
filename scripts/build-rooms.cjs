@@ -71,6 +71,17 @@ module.exports.upgrade=upgrade;
 if(require.main===module) {
  fs.mkdirSync("build",{recursive:true});
  const sql=build();
+ if(process.argv.includes("--squad-upgrade")) {
+   const buy=section(sql,"create function public.hd_can_buy(","create function public.hd_step(").replace("create function","create or replace function");
+   const owner=section(sql,"create or replace function public.hd_owner(","end $$;")+"end $$;";
+   const guard=`do $$ begin
+ if to_regprocedure('public.hd_can_buy(jsonb,text,bigint)') is null or to_regprocedure('public.hd_owner(jsonb)') is null
+ then raise exception 'Install the multi-auction rooms first'; end if;
+end $$;`;
+   fs.writeFileSync("supabase/migrations/20261229190000_squad_limits.sql",[
+     "-- Hammerdown multi-auction upgrade. Run between auctions. Retains room data and grants.",
+     "begin;",guard,buy,owner,"commit;",""].join("\n"));
+ }
  fs.writeFileSync("build/rooms-staging.sql",sql);
  fs.writeFileSync("build/auction-rules-upgrade.sql",upgrade(sql));
  // Existing installations only need the roster routines, not a room reinstall.

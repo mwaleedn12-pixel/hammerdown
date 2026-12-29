@@ -8,7 +8,7 @@ const internationalOnly: Player[] = additions.map(row => ({
   ...row,
   primaryRole:row.primaryRole as Player["primaryRole"],
   age:0, battingStyle:"", bowlingStyle:"",
-  isOverseas:row.nationality!=="Pakistan",
+  isOverseas:false,
   category:"Silver", basePrice:6e6, currentPrice:6e6,
   status:"upcoming", auctionRound:1,
 }));
@@ -27,6 +27,8 @@ export function worldCatalogue(psl:Player[],ipl:Player[]){
     const paid=p.lastPSLPrice;
     if(previous){
       if(!previous.photoUrl)previous.photoUrl=p.photoUrl;
+      if(fromIPL && p.nationality==="India" && !previous.capStatusEdited && p.isUncapped!==undefined)
+        previous.isUncapped=p.isUncapped;
       if(!previous.previousFranchiseId && p.previousFranchiseId)Object.assign(previous,{
         previousFranchiseId:p.previousFranchiseId,lastPSLTeam:p.lastPSLTeam,lastPSLPrice:paid
       });
@@ -35,7 +37,7 @@ export function worldCatalogue(psl:Player[],ipl:Player[]){
     let id=p.id;
     while(ids.has(id))id="world-"+id;
     ids.add(id);
-    unique.set(k,{...p,id,basePrice,currentPrice:basePrice,lastPSLPrice:paid,isOverseas:p.nationality!=="Pakistan"});
+    unique.set(k,{...p,id,basePrice,currentPrice:basePrice,lastPSLPrice:paid,isOverseas:false});
   }
   return Array.from(unique.values()).sort((a,b)=>a.name.localeCompare(b.name));
 }

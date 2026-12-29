@@ -88,7 +88,7 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
   const choices=useMemo(()=>world?worldOptions(psl??[],iplCatalogue??[]):catalogueOptions(ipl,catalogue),[world,ipl,catalogue,psl,iplCatalogue]);
   const [pool,setPool]=useState(world?"world":ipl?"ipl":defaults?.prefill?"large":"empty");
   const [rules,setRules]=useState(()=>tradeRules(room?.settings ?? {
-    allowTradesBeforeAuction:defaults?.before ?? true,allowTradesAfterAuction:defaults?.after ?? true,
+    allowTradesBeforeAuction:world?false:defaults?.before ?? true,allowTradesAfterAuction:defaults?.after ?? true,
   }));
   const last=room?.settings.scheduledStartTime;
   const local=last && Number.isFinite(Date.parse(last)) ? new Date(Date.parse(last)+5*3600000).toISOString() : "";
@@ -239,7 +239,7 @@ function Workspace({user}:{user:AdminUser}){
     if(selected) return save({settings:{...room.settings,name,scheduledStartTime,...windows,...(locked?{allowTradesBeforeAuction:room.settings.allowTradesBeforeAuction}:{})}});
     if(!platform && !platformIssue)return notice("Loading platform defaults. Please try again in a moment.");
     const seed=newDraft(shared.settings,name,scheduledStartTime,preset);
-    const settings={...seed.settings,...(preset===true?{}:ruleDefaults(defaults)),...(preset==="international"?{minOverseasSquad:0,maxOverseasSquad:defaults.maximum,minUncappedU23Squad:0,enableRTM:false,rtmCardsPerFranchise:0}:{}),...windows};
+    const settings={...seed.settings,...(preset===true?{}:ruleDefaults(defaults)),...(preset==="international"?{minOverseasSquad:0,maxOverseasSquad:defaults.maximum,minUncappedU23Squad:4,enableRTM:false,rtmCardsPerFranchise:0}:{}),...windows};
     if(preset==="international"){
       settings.allowRetentions=retain;
       settings.maxRetentions=retain?(defaults.retentions || 7):0;

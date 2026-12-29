@@ -36,6 +36,9 @@ begin
     if jsonb_array_length(xi)<>(select count(distinct p->>'id') from jsonb_array_elements(pool) p
         where p->>'soldToFranchiseId'=me and xi ? (p->>'id'))
       then raise exception 'Choose distinct players from your squad'; end if;
+    if jsonb_array_length(xi)=11 and not exists(select from jsonb_array_elements(pool) p
+      where xi ? (p->>'id') and p->>'primaryRole'='Wicketkeeper')
+      then raise exception 'Choose a wicketkeeper for your XI'; end if;
     if (command->>'captain' is not null and not xi ? (command->>'captain'))
       or (command->>'vice' is not null and not xi ? (command->>'vice'))
       or command->>'captain'=command->>'vice' then raise exception 'Choose distinct leaders from your lineup'; end if;
@@ -151,13 +154,21 @@ begin
         or direct>(cfg->>'maxDirectForeignSignings')::int-coalesce((cfg->>'maxAdditionalSignings')::int,0)
         or (not post and squad>coalesce((cfg->>'maxSignings')::int,(cfg->>'maxRetentions')::int+(cfg->>'maxDirectForeignSignings')::int))
         or (post and squad<least((cfg->>'minSquadSize')::int,(team->>'squadCount')::int))
-        or squad>(cfg->>'maxSquadSize')::int or overseas>coalesce((cfg->>'maxOverseasSquad')::int,7) then raise exception 'Signing or squad limit exceeded for %',tid; end if;
+        or squad>(cfg->>'maxSquadSize')::int or (cfg->>'season' is distinct from 'International' and overseas>coalesce((cfg->>'maxOverseasSquad')::int,7)) then raise exception 'Signing or squad limit exceeded for %',tid; end if;
       bonus:=coalesce((cfg->>'directSigningBonus')::bigint,greatest(0,(cfg->>'maxQualifyingPurse')::bigint-(cfg->>'totalPursePerTeam')::bigint));
       select coalesce(sum((p->>'soldPrice')::bigint),0),case when bool_or(p->>'status'='direct_signing' and not coalesce((p->>'additionalSigning')::boolean,false)) then bonus else 0 end
         into old_spent,old_bonus from jsonb_array_elements(room->'players') p where p->>'soldToFranchiseId'=tid;
       if direct=0 then bonus:=0; end if;
       purse:=(team->>'remainingPurse')::bigint+old_spent-spent+bonus-old_bonus+(case when tid=a then -cash else cash end);
-      if purse<greatest(0,(cfg->>'minSquadSize')::int-squad)*coalesce((cfg#>>'{basePrices,0,price}')::bigint,6000000) then raise exception 'Not enough budget for %',tid; end if;
+      if purse<greatest(0,(cfg->>'minSquadSize')::int-squad)*coalesce((select min((t->>'price')::bigint)
+        from jsonb_array_elements(cfg->'basePrices') t where (t->>'price')::bigint>0),6000000)
+        then raise exception 'Not enough budget for %',tid; end if;
+      if squad>=coalesce((cfg->>'minSquadSize')::int,16) and not exists(select from jsonb_array_elements(pool) p
+        where p->>'soldToFranchiseId'=tid and p->>'primaryRole'='Wicketkeeper')
+        then raise exception 'Squad needs a wicketkeeper for %',tid; end if;
+      if greatest(0,coalesce((cfg->>'minSquadSize')::int,16)-squad)+(select count(*) from jsonb_array_elements(pool) p
+        where p->>'soldToFranchiseId'=tid and p->>'isUncapped'='true')<coalesce((cfg->>'minUncappedU23Squad')::int,0)
+        then raise exception 'Reserve places for uncapped players for %',tid; end if;
       select coalesce(jsonb_agg(id order by ord),'[]') into xi from jsonb_array_elements_text(coalesce(team->'playingXI','[]')) with ordinality t(id,ord)
         where exists(select from jsonb_array_elements(pool) p where p->>'id'=id and p->>'soldToFranchiseId'=tid);
       if team ? 'xiSlots' then

@@ -1,4 +1,6 @@
 import { applyLocalCaps } from "@/data/localCaps";
+import { roomPool } from "@/lib/roomPool";
+import { squadRequirement } from "@/lib/rules";
 import { isIPL, isInternational, iplTeams, iplPlayers, iplTiers, iplHistory } from "@/data/ipl";
 import { createContext, useContext, type CSSProperties } from "react";
 import type { AuctionSetup } from "@/context/AuctionContext";
@@ -38,7 +40,8 @@ export const limits = (s: AuctionSettings) => ({
   total:s.maxSignings ?? s.maxRetentions+s.maxDirectForeignSignings,
   retained:s.allowRetentions === false ? 0 : s.maxRetentions, direct:s.maxDirectForeignSignings,
   extra:s.maxAdditionalSignings ?? 0, bonus:s.directSigningBonus ?? Math.max(0,s.maxQualifyingPurse-s.totalPursePerTeam),
-  min:s.minOverseasSquad ?? 5, max:s.maxOverseasSquad ?? 7, tiers:s.basePrices || prices,
+  min:isInternational(s)?0:s.minOverseasSquad ?? 5, max:isInternational(s)?s.maxSquadSize:s.maxOverseasSquad ?? 7,
+  tiers:s.basePrices?.length ? [...s.basePrices].sort((a,b)=>a.price-b.price) : prices,
 });
 
 export function newDraft(source: AuctionSettings, name: string, scheduledStartTime: string, ipl:boolean|"international"=false): AuctionSetup {
@@ -49,7 +52,8 @@ export function newDraft(source: AuctionSettings, name: string, scheduledStartTi
       ...draft,
       settings:{...draft.settings,season:"International",roomCode:"INT-"+draft.settings.id.slice(0,8).toUpperCase(),
         rulePreset:"Custom",allowRetentions:false,maxRetentions:0,enableRTM:false,rtmCardsPerFranchise:0,
-        minOverseasSquad:0,maxOverseasSquad:20,maxOverseasPlayingXI:11,minUncappedU23Squad:0,
+        minOverseasSquad:0,maxOverseasSquad:20,minOverseasPlayingXI:0,maxOverseasPlayingXI:11,minUncappedU23Squad:4,
+        allowTradesBeforeAuction:false,maxAdditionalSignings:1,maxDirectForeignSignings:2,
         playTeamAnthem:false,lastSeason:[]},
       franchises:worldTeams.map(t=>({...t,ownerName:"",isClaimed:false,initialPurse:45e7,remainingPurse:45e7,
         minSquadSize:16,maxSquadSize:20,minOverseas:0,maxOverseas:20,rtmCardsLeft:0,initialRtmCards:0})),
@@ -102,6 +106,12 @@ export function rebalance(room: AuctionSetup, next: AuctionSetup) {
       captainId:ids.has(t.captainId || "") ? t.captainId : undefined,
       viceCaptainId:ids.has(t.viceCaptainId || "") ? t.viceCaptainId : undefined };
   });
+  if(isInternational(next.settings)){
+    const settings={...next.settings,minOverseasSquad:0,maxOverseasSquad:next.settings.maxSquadSize,
+      minOverseasPlayingXI:0,maxOverseasPlayingXI:11};
+    const players=roomPool(next.players,settings);
+    return {...next,settings,players,franchises};
+  }
   return {...next,franchises};
 }
 
@@ -109,12 +119,14 @@ export function invalidSetup(room: AuctionSetup) {
   const { settings:s, franchises,players } = room;
   const l = limits(s);
   if (franchises.length < 2) return "Choose at least two teams.";
-  if (s.minSquadSize > s.maxSquadSize || l.min > l.max || l.max > s.maxSquadSize || s.minUncappedU23Squad > s.maxSquadSize)
+  if (s.minSquadSize > s.maxSquadSize || l.min > l.max || l.max > s.maxSquadSize || s.minUncappedU23Squad > s.minSquadSize)
     return "Check the minimum and maximum squad limits.";
   if (l.extra > l.direct || Math.max(l.retained,l.direct)>l.total || l.total>s.maxSquadSize)
     return "Signing limits must fit within the total and squad size.";
   for(const f of franchises) {
     const squad = roster(players,f);
+    const shortage = squadRequirement(squad,s);
+    if(shortage) return teamName(f)+" · "+shortage;
     const picks = squad.filter(signed);
     const direct = picks.filter(p=>p.status==="direct_signing");
     const extra = direct.filter(p=>p.additionalSigning).length;
@@ -169,7 +181,7 @@ export async function drafts(user:string, write?:AuctionSetup, remove?:string):P
     if(write) store.put(write,[user,write.settings.id]);
     if(remove) store.delete([user,remove]);
     const result = store.getAll(IDBKeyRange.bound([user,""],[user,"\uffff"]));
-    tx.oncomplete = ()=>{db.close();resolve(result.result.map((room:AuctionSetup)=>({...room,players:room.players.map(applyLocalCaps)})))};
+    tx.oncomplete = ()=>{db.close();resolve(result.result.map((room:AuctionSetup)=>({...room,players:roomPool(room.players.map(applyLocalCaps),room.settings)})))};
     tx.onabort = ()=>{db.close();reject(tx.error)};
   });
 }

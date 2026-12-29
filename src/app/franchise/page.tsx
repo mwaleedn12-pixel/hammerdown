@@ -33,8 +33,9 @@ export default function FranchiseDashboardPage() {
     players,
     eventLogs,
     themeMode,
-    savePlayingXI,
+    savePlayingXI, settings,
   } = useAuction();
+  const world=settings.season==="International";
 
   // Selected franchise to view (defaults to authenticated franchise or first team)
   const [selectedFranchiseId, setSelectedFranchiseId] = useState<string>(
@@ -47,8 +48,8 @@ export default function FranchiseDashboardPage() {
 
   // Squad metrics
   const squad = players.filter((p) => p.soldToFranchiseId === franchise.id);
-  const domesticPlayers = squad.filter((p) => !p.isOverseas);
-  const overseasPlayers = squad.filter((p) => p.isOverseas);
+  const domesticPlayers = squad.filter((p) => world ? !p.isUncapped : !p.isOverseas);
+  const overseasPlayers = squad.filter((p) => world ? p.isUncapped : p.isOverseas);
   const u23Players = squad.filter((p) => p.isUnder23 && p.isUncapped);
 
   // Composition metrics
@@ -236,18 +237,18 @@ export default function FranchiseDashboardPage() {
 
           <div className={`p-4 rounded-2xl border ${isDark ? "bg-slate-950/70 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
             <span className={`text-[11px] font-bold uppercase tracking-wider block ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-              RTM Cards & Overseas
+              {world?"RTM cards & uncapped":"RTM Cards & Overseas"}
             </span>
             <div className="flex items-center justify-between mt-1">
               <span className="text-xl font-black text-amber-500 flex items-center gap-1">
                 <Sparkles className="w-4 h-4" /> {franchise.rtmCardsLeft ?? 2} RTM
               </span>
               <span className="text-sm font-bold text-cyan-500">
-                {overseasPlayers.length}/{franchise.maxOverseas} Overseas
+                {overseasPlayers.length}{world?" uncapped":"/"+franchise.maxOverseas+" Overseas"}
               </span>
             </div>
             <span className={`text-[10px] mt-1 block ${isDark ? "text-slate-500" : "text-slate-600"}`}>
-              Domestic: {domesticPlayers.length} • U-23: {u23Players.length}/2
+              {world?"Squad: "+squad.length:"Domestic: "+domesticPlayers.length+" • U-23: "+u23Players.length+"/2"}
             </span>
           </div>
         </div>
@@ -300,7 +301,7 @@ export default function FranchiseDashboardPage() {
             </div>
 
             <div className={`p-3 rounded-2xl border ${isDark ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
-              <span className={`block text-[10px] font-bold uppercase ${isDark ? "text-slate-400" : "text-slate-500"}`}>🌍 Overseas</span>
+              <span className={`block text-[10px] font-bold uppercase ${isDark ? "text-slate-400" : "text-slate-500"}`}>{world?"Uncapped":"🌍 Overseas"}</span>
               <p className="text-2xl font-black mt-1 font-mono text-sky-400">{overseasPlayers.length}</p>
             </div>
           </div>
@@ -356,13 +357,13 @@ export default function FranchiseDashboardPage() {
 
             <div className={`p-3 rounded-2xl border ${isDark ? "bg-slate-950/60 border-slate-800" : "bg-slate-50 border-slate-200"}`}>
               <span className={`text-[10px] font-bold uppercase block ${isDark ? "text-slate-400" : "text-slate-500"}`}>
-                Domestic vs Overseas Spend
+                {world?"Player spend":"Domestic vs Overseas Spend"}
               </span>
               <p className="font-mono font-bold text-xs mt-0.5 text-emerald-400">
-                Dom: {formatPKR(domesticSpending)}
+                {world?"Other":"Dom"}: {formatPKR(domesticSpending)}
               </p>
               <p className="font-mono font-bold text-xs text-sky-400">
-                Ovs: {formatPKR(overseasSpending)}
+                {world?"Uncapped":"Ovs"}: {formatPKR(overseasSpending)}
               </p>
             </div>
           </div>
@@ -424,7 +425,7 @@ export default function FranchiseDashboardPage() {
                     </td>
                     <td className="p-3">{p.primaryRole}</td>
                     <td className="p-3">
-                      {p.isOverseas ? (
+                      {world ? p.nationality : p.isOverseas ? (
                         <span className="text-cyan-400 font-semibold">Overseas ({p.nationality})</span>
                       ) : (
                         <span className="text-emerald-400 font-semibold">Domestic</span>

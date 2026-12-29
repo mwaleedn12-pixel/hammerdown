@@ -40,7 +40,8 @@ import {
 } from "lucide-react";
 
 export default function AnalyticsAndReportsPage() {
-  const { franchises, players, eventLogs, themeMode } = useAuction();
+  const { franchises, players, eventLogs, themeMode, settings } = useAuction();
+  const world=settings.season==="International";
 
   const [logFilter, setLogFilter] = useState<string>("all");
   const [logSearch, setLogSearch] = useState<string>("");
@@ -80,7 +81,7 @@ export default function AnalyticsAndReportsPage() {
     .filter((p) => p.status === "sold" || p.status === "retained" || p.status === "direct_signing")
     .forEach((p) => {
       const price = p.soldPrice || p.basePrice;
-      if (p.isOverseas) {
+      if (world ? p.isUncapped : p.isOverseas) {
         overseasSpending += price;
       } else {
         localSpending += price;
@@ -224,13 +225,13 @@ export default function AnalyticsAndReportsPage() {
         </div>
 
         <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Domestic Spending</span>
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">{world?"Other spending":"Domestic Spending"}</span>
           <p className="text-2xl font-black text-emerald-400 mt-1 font-mono">{formatPKR(localSpending)}</p>
           <span className="text-xs text-slate-500 mt-1 block">Local Pakistani talent</span>
         </div>
 
         <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 shadow-sm">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Overseas Spending</span>
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">{world?"Uncapped spending":"Overseas Spending"}</span>
           <p className="text-2xl font-black text-cyan-400 mt-1 font-mono">{formatPKR(overseasSpending)}</p>
           <span className="text-xs text-slate-500 mt-1 block">International stars</span>
         </div>

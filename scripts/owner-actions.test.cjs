@@ -36,6 +36,7 @@ create table psl_private_team_state(id int);create table psl_auction_owner_messa
     players: ["p1", "p2"].map((id) => ({
       id,
       previousFranchiseId: id === "p1" ? "t1" : "t2",
+      primaryRole: "Wicketkeeper",
       lastPSLPrice: 100,
       status: "upcoming",
       basePrice: 100,
@@ -78,6 +79,18 @@ create table psl_private_team_state(id int);create table psl_auction_owner_messa
   const historic = room.players.map((p,i)=>({...p,lastPSLPrice:i?4250000:19000000}));
   historic.push({...historic[0],id:"p3",lastPSLPrice:1500000});
   const setPool = players=>db.query("update psl_auction_rooms set state=jsonb_set(state,'{players}',$1::jsonb)",[JSON.stringify(players)]);
+  await setPool(room.players.map(p=>({...p,primaryRole:"Batter"})));
+  await assert.rejects(run(sign),/Squad needs a wicketkeeper/);
+  const eleven=Array.from({length:11},(_,i)=>({id:"xi"+i,soldToFranchiseId:"t1",primaryRole:"Batter"}));
+  await setPool(eleven);
+  const fullXI={op:"lineup",slots:eleven.map(p=>p.id)};
+  await assert.rejects(run(fullXI),/Choose a wicketkeeper/);
+  eleven[10].primaryRole="Wicketkeeper";
+  await db.exec("begin");
+  await setPool(eleven);
+  assert.equal((await run(fullXI)).franchises[0].playingXI.length,11);
+  await db.exec("rollback");
+  console.log("PASS mandatory keeper for last signing and completed XI");
   await setPool(historic);
   const swap = {op:"offer",team:"t2",giveIds:["p1","p3"],takeIds:["p2"]};
   const formats = value=>db.query("update psl_auction_rooms set state=jsonb_set(state,'{settings,tradeFormats}',$1::jsonb)",[JSON.stringify(value)]);

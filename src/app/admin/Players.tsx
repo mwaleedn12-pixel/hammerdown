@@ -1,3 +1,4 @@
+import { CountryFilter, playerCountry } from "@/components/CountryFilter";
 import { worldOptions,worldCatalogue } from "@/lib/worldCatalogue";
 import { useMemo, useState } from "react";
 import {
@@ -133,6 +134,7 @@ function Browser({catalogue}: {catalogue:Player[]}) {
     const ids = new Set(players.map(p => p.id));
     return catalogue.filter((p) => !ids.has(p.id) && !existing.has(identity(p)));
   },[players,catalogue]);
+  const [country,setCountry]=useState("");
   const [query, search] = useState("");
   const [role, filter] = useState<PlayerRole | "All">("All");
   const counts = useMemo(() => {
@@ -146,9 +148,9 @@ function Browser({catalogue}: {catalogue:Player[]}) {
   );
   const filtered = useMemo(()=>{
     const needle=query.toLowerCase().trim();
-    return pool.filter(p => (role==="All" || p.primaryRole===role) &&
+    return pool.filter(p => (role==="All" || p.primaryRole===role) && (!country || playerCountry(p)===country) &&
       (!needle || (p.name+" "+p.nationality).toLowerCase().includes(needle)));
-  },[pool,role,query]);
+  },[pool,role,query,country]);
   const select = (items: Player[], yes: boolean) => {
     const next = new Set(marked);
     items.forEach((p) => (yes ? next.add(p.id) : next.delete(p.id)));
@@ -198,6 +200,7 @@ function Browser({catalogue}: {catalogue:Player[]}) {
         </button>
       </div>
       <div className="ad-wrap ad-filters">
+        {isInternational(settings) && <CountryFilter players={pool} value={country} onChange={setCountry}/>}
         {(["All", ...roleList] as const).map((r) => (
           <button key={r} aria-pressed={role === r} onClick={() => filter(r)}>
             {r === "All"
@@ -396,7 +399,7 @@ function PlayerForm({ player }: { player?: Player }) {
       nationality: country.trim(),
       isUncapped: uncapped,
       capStatusEdited: true,
-      isOverseas: !(isIPL(settings)?/^ind(ia)?$/i:/^pak(istan)?$/i).test(country.trim()),
+      isOverseas: !isInternational(settings) && !(isIPL(settings)?/^ind(ia)?$/i:/^pak(istan)?$/i).test(country.trim()),
       basePrice: price,
       currentPrice: price,
       battingStyle: hand,
@@ -451,7 +454,7 @@ function PlayerForm({ player }: { player?: Player }) {
         <label className="ad-field">
           Country
           <input value={country} onChange={(e) => setCountry(e.target.value)} />
-          <small>{isIPL(settings)?"India":"Pakistan"} is local. Any other country is overseas.</small>
+          {!isInternational(settings) && <small>{isIPL(settings)?"India":"Pakistan"} is local. Any other country is overseas.</small>}
         </label>
         <div className="ad-field">
           🌟 Uncapped player
@@ -668,7 +671,7 @@ function Import({ photos = false }: { photos?: boolean }) {
             nationality: p.nationality,
             category: p.category,
             primaryRole: p.role,
-            isOverseas: p.isOverseas,
+            isOverseas: !isInternational(settings) && p.isOverseas,
             isUncapped: p.isUncapped,
             age: p.age,
             battingStyle: p.battingStyle,

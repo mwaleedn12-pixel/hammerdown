@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Franchise, Player } from "@/types/auction";
 import { formatPKR, validatePlayingXI } from "@/lib/rules";
+import { useAuction } from "@/context/AuctionContext";
 import { FranchiseLogo } from "@/components/FranchiseLogo";
 import { Shield, Check, X, AlertCircle, Award, Sparkles, UserCheck } from "lucide-react";
 
@@ -21,6 +22,8 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
   onClose,
   onSave,
 }) => {
+  const {settings}=useAuction();
+  const world=settings.season==="International";
   const squad = allPlayers.filter((p) => p.soldToFranchiseId === franchise.id);
 
   const [selectedIds, setSelectedIds] = useState<string[]>(franchise.playingXI || []);
@@ -66,7 +69,7 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
     .filter((group) => group.players.length > 0);
 
   const handleSave = () => {
-    const validation = validatePlayingXI(selectedPlayers);
+    const validation = validatePlayingXI(selectedPlayers,settings);
     if (!validation.valid) {
       setValidationErrors(validation.errors);
       return;
@@ -85,7 +88,7 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
             <div>
               <h3 className="text-xl font-black text-white">{franchise.name} - Playing XI Builder</h3>
               <p className="text-xs text-slate-400">
-                PSL Rules Enforced: 3-4 Overseas, at least 1 Uncapped Under-23 player, Captain & VC.
+                {world ? "Select 11 players from any country." : "PSL Rules Enforced: 3-4 Overseas, at least 1 Uncapped Under-23 player, Captain & VC."}
               </p>
             </div>
           </div>
@@ -106,7 +109,10 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
             </span>
           </div>
 
-          <div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+          {world ? <div className="col-span-3 bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+            <span className="text-[11px] text-slate-400 block">Uncapped in XI</span>
+            <span className="text-lg font-black">{selectedPlayers.filter(p=>p.isUncapped).length}</span>
+          </div> : <><div className="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
             <span className="text-[11px] text-slate-400 block">Overseas (3 to 4)</span>
             <span
               className={`text-lg font-black ${
@@ -129,7 +135,7 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
             <span className={`text-lg font-black ${squadU23UncappedTotal >= 2 ? "text-emerald-400" : "text-amber-400"}`}>
               {squadU23UncappedTotal} / 2 min
             </span>
-          </div>
+          </div></>}
         </div>
 
         {/* Errors list */}
@@ -168,8 +174,8 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
                 {player.isOverseas && (
                   <span className="text-[10px] text-blue-400 font-bold">✈ OS</span>
                 )}
-                {player.isUnder23 && player.isUncapped && (
-                  <span className="text-[9px] font-black bg-emerald-500/30 text-emerald-300 px-1 rounded">U23</span>
+                {(world || player.isUnder23) && player.isUncapped && (
+                  <span className="text-[9px] font-black bg-emerald-500/30 text-emerald-300 px-1 rounded">{world?"Uncapped":"U23"}</span>
                 )}
               </div>
             ))}
@@ -222,9 +228,9 @@ export const PlayingXIModal: React.FC<PlayingXIModalProps> = ({
                             ✈ Overseas
                           </span>
                         )}
-                        {player.isUnder23 && player.isUncapped && (
+                        {(world || player.isUnder23) && player.isUncapped && (
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold">
-                            ★ Uncapped U-23
+                            ★ Uncapped {world?"":"U-23"}
                           </span>
                         )}
                       </div>

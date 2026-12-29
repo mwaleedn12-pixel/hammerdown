@@ -1,3 +1,4 @@
+import { isInternational } from "@/data/ipl";
 import { dealMode, formats, tradeRules } from "@/lib/tradeRules";
 import { TradeWindows } from "./TradeWindows";
 import {
@@ -291,7 +292,7 @@ function Squads() {
     [spend(pool.filter(signed)), "Signed before"],
     [pool.length + "/" + s.maxSquadSize, "Squad"],
     [fill, "Still to fill"],
-    [pool.filter((p) => p.isOverseas).length + "/" + l.max, "Overseas"],
+    isInternational(s) ? [pool.filter(p=>p.isUncapped).length, "Uncapped"] : [pool.filter((p) => p.isOverseas).length + "/" + l.max, "Overseas"],
     [
       money(
         pool.length === s.maxSquadSize
@@ -368,7 +369,7 @@ function Squads() {
                 {p.name}
                 <small>
                   {roles[p.primaryRole]} {p.primaryRole} · {p.nationality}
-                  {p.isUncapped && !p.isOverseas && <span className="hp-uncapped">✦ Uncapped</span>}
+                  {p.isUncapped && (isInternational(s) || !p.isOverseas) && <span className="hp-uncapped">✦ Uncapped</span>}
                 </small>
               </div>
               <Badge>{acquired(p)}</Badge>
@@ -1041,7 +1042,7 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                   [
                     "Retained",
                     "Purse-paid direct signing",
-                    "Additional direct signing",
+                    isInternational(settings) ? "Out-of-purse signing" : "Additional direct signing",
                     "Traded",
                   ][i]
                 }
