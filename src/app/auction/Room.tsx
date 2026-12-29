@@ -1,3 +1,4 @@
+import { CatalogueRows } from "@/components/CatalogueRows";
 import {
   Heart,
   Eye,
@@ -553,7 +554,7 @@ export function PlayerList({
           )}
           <strong>{matches.length} players</strong>
           <div className="ad-list">
-            {matches.map((p, index) => (
+            <CatalogueRows className="hd-list-batch" items={matches} render={(p, index) => (
               <div
                 className="ad-row ad-wrap hd-sweep hd-player-card"
                 style={playerColors(p)}
@@ -640,7 +641,7 @@ export function PlayerList({
                   </>
                 )}
               </div>
-            ))}
+            )}/>
           </div>
           {editing && (
             <div className="ad-actions">

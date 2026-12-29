@@ -1,15 +1,18 @@
-import {useId, useState} from "react";
+import {createContext, useContext, useEffect, useId, useState} from "react";
+import {cachedThumbnail,portraitGroup,requestThumbnail} from "@/lib/portraitPacks";
 import type {Player} from "@/types/auction";
 import {playerColors} from "./PlayerIdentity";
+import { FULL_CATALOGUE } from "@/data/initialPlayers";
 
 // Older rooms can contain a player from before their portrait was added.
 type Portrait = Pick<Player,"id"|"name"|"nationality"|"photoUrl">;
+export const PortraitList=createContext(false);
 const legacy:Portrait[]=process.env.NEXT_PUBLIC_LEGACY_PORTRAITS
   ? JSON.parse(process.env.NEXT_PUBLIC_LEGACY_PORTRAITS).map(([id,name,nationality,url]:string[])=>({
     id,name,nationality,photoUrl:url||"/psl-additions/"+id+".webp",
   }))
   : require("../data/pslAdditions.json");
-const portraits = new Map(legacy.filter(p => p.photoUrl).map(p => [p.id, p]));
+const portraits = new Map([...FULL_CATALOGUE,...legacy].filter(p => p.photoUrl).map(p => [p.id, p]));
 
 export function portraitUrl(player: Player) {
   if (player.photoUrl) return player.photoUrl;
@@ -24,12 +27,26 @@ export function PlayerPortrait({player:p,className="",alt="",small=false}:{playe
   const [failed,fail]=useState("");
   const uid="kit"+useId().replace(/:/g,"");
   const original=portraitUrl(p);
+  const list=useContext(PortraitList);
   const thumb=small && /^\/(psl12|psl-additions|ipl\/retained)\/[\w.-]+\.(png|webp)$/i.test(original)
     ? "/thumbnails"+original+".webp" : "";
+  const group=list && thumb ? portraitGroup(p.name) : undefined;
+  const [result,setResult]=useState<{url:string;src:string}>();
+  const packed=group ? (result?.url===original ? result.src : cachedThumbnail(group,original)) : "";
+  useEffect(()=>{
+    if(group && original && packed===undefined){
+      return requestThumbnail(group,original,src=>setResult({url:original,src}));
+    }
+  },[group,original,packed]);
   const src=thumb && failed!==thumb && failed!==original ? thumb : original;
-  if(src && failed!==src) return <img className={className} src={src} alt={alt}
-    loading={small?"lazy":"eager"} decoding="async" onError={()=>fail(src)}/>;
   const initials=p.name.replace(/\s*\(.+\)$/,"").trim().split(/\s+/).filter((_,i,a)=>!i||i===a.length-1).map(n=>n[0]).join("").toUpperCase();
+  if(src && failed!==src) return <>
+    {small && <span aria-hidden className="hd-photo-pending">{initials}</span>}
+    {packed!==undefined && <img className={className} src={src===thumb && packed ? packed : src} alt={alt}
+      loading={small && !list?"lazy":"eager"} decoding="async"
+      onLoad={e=>{e.currentTarget.dataset.ready="true"}}
+      onError={()=>fail(src)}/>}
+  </>;
   const paint=(id:string)=>"url(#"+uid+id+")";
   return <svg className={"hp-portrait "+className} role="img" aria-label={p.name+" · illustrated cricket kit"}
     style={playerColors(p)} viewBox="0 0 120 140" preserveAspectRatio="xMidYMid slice">

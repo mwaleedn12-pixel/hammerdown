@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { buildPortraitPacks } from "./scripts/portrait-packs.mjs";
 const readPlayers=name=>JSON.parse(readFileSync(new URL("./src/data/"+name+".json", import.meta.url),"utf8"));
 const added=readPlayers("pslAdditions");
 const awaitingPortrait=[...readPlayers("psl12"),...added].filter(p=>!p.photoUrl).map(p=>p.id);
@@ -22,7 +23,7 @@ const nextConfig = {
     return ["thumbnails","psl12","psl-additions","international","ipl","flags","team-logos","anthems","hammerdown"].map(dir=>({
       source: "/"+dir+"/:file*",
       headers: [{key:"Cache-Control",value:"public, max-age=86400, stale-while-revalidate=604800"}],
-    }));
+    })).concat({source:"/portrait-packs/:file*",headers:[{key:"Cache-Control",value:"public, max-age=31536000, immutable"}]});
   },
   images: {
     remotePatterns: [
@@ -34,5 +35,10 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default function config(phase) {
+  if(phase==="phase-production-build" || phase==="phase-development-server"){
+    nextConfig.env.NEXT_PUBLIC_PORTRAIT_GROUPS=JSON.stringify(buildPortraitPacks());
+  }
+  return nextConfig;
+}
 

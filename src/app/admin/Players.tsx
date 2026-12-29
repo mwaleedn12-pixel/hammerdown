@@ -1,3 +1,4 @@
+import { CatalogueRows } from "@/components/CatalogueRows";
 import { CountryFilter, playerCountry } from "@/components/CountryFilter";
 import { worldOptions,worldCatalogue } from "@/lib/worldCatalogue";
 import { useMemo, useState } from "react";
@@ -230,7 +231,7 @@ function Browser({catalogue}: {catalogue:Player[]}) {
               : "No matching players."}
           </p>
         )}
-        {filtered.map((p) => (
+        <CatalogueRows className="hd-list-batch" items={filtered} render={p => (
           <label className="ad-line ad-row hd-sweep hd-player-card" style={playerColors(p)} key={p.id}>
             <input
               type="checkbox"
@@ -239,7 +240,7 @@ function Browser({catalogue}: {catalogue:Player[]}) {
             />
             {entry(p,leagueMoney(settings))}
           </label>
-        ))}
+        )}/>
       </div>
       <Actions
         label={"Import " + marked.size + " players"}

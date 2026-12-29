@@ -1,3 +1,4 @@
+import { CatalogueRows } from "@/components/CatalogueRows";
 import { useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import type {
@@ -203,7 +204,7 @@ export function TradeSide({
             {teamName(from)} · {matches.length} players
           </small>
           <div className="hd-player-choices">
-            {matches.map(({ p, reason }) => (
+            <CatalogueRows className="hd-list-batch" items={matches} render={({ p, reason }) => (
               <button
                 key={p.id}
                 disabled={!!reason}
@@ -220,7 +221,7 @@ export function TradeSide({
                   {!reason && <Plus />}
                 </DealCard>
               </button>
-            ))}
+            )}/>
             {!matches.length && <small>No matching players.</small>}
           </div>
         </>

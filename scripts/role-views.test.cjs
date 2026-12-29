@@ -75,6 +75,11 @@ const pslPool=platformCatalogue(baseline),iplPool=platformCatalogue(baseline,tru
 const world=worldCatalogue(pslPool,iplPool);
 const extra=world.filter(p=>p.id.startsWith("world-"));
 assert.deepEqual([pslPool.length,iplPool.length,world.length,extra.length],[784,511,1463,231]);
+const worldById=new Map(world.map(p=>[p.id,p]));
+for(const player of pslPool){
+  assert.equal(worldById.get(player.id)?.photoUrl,player.photoUrl,player.name);
+  assert.ok(fs.existsSync(path.join("public/thumbnails",player.photoUrl+".webp")),player.name);
+}
 assert.ok([...pslPool,...iplPool].every(p=>!p.id.startsWith("world-")));
 assert.ok(extra.every(p=>p.status==="upcoming" && p.currentPrice===6e6 &&
   ["Batter","Bowler","All-Rounder","Wicketkeeper"].includes(p.primaryRole)));
@@ -621,10 +626,11 @@ console.log("PASS 8 previous-team RTM themes, owner-only decisions, audio-only s
   assert.equal(applyLocalCaps({...old,capStatusEdited:true}).isUncapped,false);
   assert.equal(applyLocalCaps({...old,isOverseas:true}).isUncapped,false);
   assert.equal(applyLocalCaps({...old,name:"Custom name"}).isUncapped,false);
-  assert.match(render(Photo,{p:{...old,photoUrl:""}}),/illustrated cricket kit/);
+  assert.ok(render(Photo,{p:{...old,photoUrl:""}}).includes(old.photoUrl));
+  assert.match(render(Photo,{p:{...old,photoUrl:"",name:"Custom name"}}),/illustrated cricket kit/);
   assert.match(render(Photo,{p:old}),/<img/);
   assert.doesNotMatch(render(Photo,{p:old}),/illustrated cricket kit/);
-  const imported=catalogue.filter(p=>p.id.startsWith("psl-list-") && p.photoUrl);
+  const imported=catalogue.filter(p=>p.photoUrl);
   assert.ok(imported.length);
   for(const player of imported){
     const saved={...player,photoUrl:""};

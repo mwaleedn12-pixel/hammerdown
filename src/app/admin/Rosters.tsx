@@ -1,3 +1,4 @@
+import { CatalogueRows } from "@/components/CatalogueRows";
 import { isInternational } from "@/data/ipl";
 import { dealMode, formats, tradeRules } from "@/lib/tradeRules";
 import { TradeWindows } from "./TradeWindows";
@@ -1075,13 +1076,11 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                 <small>WITH {teamName(team).toUpperCase()} LAST SEASON</small>
               )}
               <div className="hd-player-choices">
-                {choices
-                  .sort(
+                <CatalogueRows className="hd-list-batch" items={choices.slice().sort(
                     (a, b) =>
                       Number(b.id === id) - Number(a.id === id) ||
                       a.name.localeCompare(b.name),
-                  )
-                  .map((p) => (
+                  )} render={p => (
                     <button
                       key={p.id}
                       disabled={held.has(p.id) || (kind===0 && !p.lastPSLPrice)}
@@ -1105,7 +1104,7 @@ function SignForm({ team, player }: { team: Franchise; player?: Player }) {
                         {p.id === id && <span>✓</span>}
                       </DealCard>
                     </button>
-                  ))}
+                  )}/>
                 {!choices.length && <small>No eligible players found.</small>}
               </div>
             </>

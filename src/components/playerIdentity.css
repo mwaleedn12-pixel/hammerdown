@@ -1,3 +1,10 @@
+.hd-photo-pending {
+  position:absolute;inset:0;display:grid;place-items:center;
+  background:linear-gradient(135deg,#17203588,#071629aa);
+  color:white;font-size:13px;letter-spacing:.04em;font-weight:800;
+}
+.hd-photo-pending:has(+ img[data-ready]) {display:none}
+.ad-face .hd-photo-pending+img:not([data-ready]) {background:transparent!important}
 .country-flag {
   display:inline-block;
   vertical-align:middle;

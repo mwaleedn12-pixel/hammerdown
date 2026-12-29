@@ -12,6 +12,7 @@
 
 # production
 /build
+/public/portrait-packs/
 /supabase/.temp/
 
 # Include numbered sale clips only, keeping original recordings out of Git.

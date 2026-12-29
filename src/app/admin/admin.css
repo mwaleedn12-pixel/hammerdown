@@ -1,6 +1,10 @@
 /* Hammerdown auctioneer dashboard */
 .hd-trade-rules {display:grid;gap:14px;min-width:0}
-.ad .ad-list>.hd-player-card,.ad .hp-players>article,.ad .hd-player-choices>button {content-visibility:auto;contain-intrinsic-size:auto 84px}
+.ad .ad-list .hd-player-card,.ad .hp-players>article,.ad .hd-player-choices button {content-visibility:auto;contain-intrinsic-size:auto 84px}
+.hd-list-batch {display:grid;grid-template-columns:minmax(0,1fr);flex:none;min-width:0}
+.hd-player-choices .hd-list-batch {gap:5px}
+.hd-player-choices .hd-list-batch>button {min-width:0}
+.hd-catalogue-grid+.hd-catalogue-grid {margin-top:12px}
 .hd.ad .hd-trade-rules fieldset {min-width:0;margin:0;padding:6px 12px 12px;display:grid;gap:6px}
 .hd-trade-rules legend {display:flex;align-items:center;gap:8px;font-weight:700;padding:0 6px;color:var(--title)}
 .hd-trade-rules legend small {color:var(--tone);font-variant-numeric:tabular-nums}
