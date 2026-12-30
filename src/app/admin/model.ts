@@ -50,7 +50,7 @@ export const limits = (s: AuctionSettings) => ({
 
 export function newDraft(source: AuctionSettings, name: string, scheduledStartTime: string, ipl:boolean|"international"=false): AuctionSetup {
   source={...source,inactiveClubs:undefined,playTeamAnthem:!ipl,maxOverseasPlayingXI:4,
-    draft:undefined,tournament:undefined,aiOwners:undefined,manualFranchiseId:undefined};
+    draft:undefined,tournament:undefined,aiCover:undefined,aiStyles:undefined,aiOwners:undefined,manualFranchiseId:undefined};
   if (ipl==="international") {
     const draft=newDraft(source,name,scheduledStartTime);
     return {

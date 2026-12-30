@@ -48,6 +48,7 @@ export interface Player {
   soldToFranchiseId?: string;
   soldPrice?: number;
   stats?: PlayerStats;
+  ratings?: import("@/lib/ratings").Ratings;
   auctionRound?: number;
   isDirectSigning?: boolean;
   additionalSigning?: boolean;
@@ -160,7 +161,11 @@ export interface AuctionSettings {
     picks?: {team:string; player:string; auto:boolean}[];
     deadline?: number;
     left?: number;
+    offers?: {from:string;to:string;give:number;take:number}[];
+    skipped?:number;
   };
+  aiCover?:boolean;
+  aiStyles?: Record<string,import("@/lib/ratings").Personality>;
   aiOwners?: Record<string, "Easy" | "Medium" | "Hard">;
   tournament?: import("@/lib/tournament").Tournament;
   botBiddingEnabled?: boolean;
@@ -223,6 +228,7 @@ export interface WatchlistItem {
   maxIntendedBid?: number;
   notes?: string;
   priority: 'High' | 'Medium' | 'Low';
+  rank?:number;
   addedAt: number;
 }
 

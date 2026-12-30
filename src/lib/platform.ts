@@ -1,3 +1,4 @@
+import { ratingKeys,type Ratings } from "./ratings";
 import type { Player, AuctionSettings } from "@/types/auction";
 import { iplPlayers, iplTiers } from "@/data/ipl";
 import { catalogue } from "@/data/expandedPlayers";
@@ -23,7 +24,7 @@ export const baseline = {
   players:[] as Player[], hidden:[] as string[],
 };
 type CatalogueChanges = Pick<typeof baseline, "players" | "hidden">;
-export type Defaults = typeof baseline & { ipl?: CatalogueChanges };
+export type Defaults = typeof baseline & { ratings?:Record<string,Ratings>; ipl?: CatalogueChanges };
 const noChanges: CatalogueChanges = {players:[], hidden:[]};
 export function catalogueChanges(v:Defaults, ipl:boolean):CatalogueChanges {
   return ipl ? v.ipl ?? noChanges : v;
@@ -60,7 +61,11 @@ export function catalogueGroups(defaults:Defaults, ipl=false) {
     ? [...sorted.filter(p=>!overrides.has(p.id)),...v.players].sort(compare)
     : sorted.slice();
   const visible:Player[]=[], hidden:Player[]=[];
-  for(const player of all){
+  for(let index=0;index<all.length;index++){
+    const original=all[index];
+    const ratings=defaults.ratings?.[(ipl?"ipl/":"psl/")+original.id];
+    const player=ratings ? {...original,ratings}:original;
+    all[index]=player;
     const held=excluded.has(player.id) || (!ipl && awaitingPortrait.has(player.id) && !player.photoUrl);
     (held?hidden:visible).push(player);
   }
@@ -80,6 +85,10 @@ export function validateDefaults(v:Defaults) {
   for(const k of Object.keys(options) as (keyof typeof options)[]) if(typeof v[k]!=="boolean")return "Invalid switch.";
   if(v.maximum<Math.max(v.minimum,v.overseas,v.retentions) || v.purse*1e7 < v.minimum*6e6)
     return "Check squad limits and reserve enough budget for the minimum squad.";
+  if(v.ratings!==undefined && (!v.ratings || typeof v.ratings!=="object" || Array.isArray(v.ratings) ||
+    Object.entries(v.ratings).some(([key,row])=>!/^((ipl|psl)\/).+/.test(key) || !row ||
+      Object.keys(row).length!==ratingKeys.length || ratingKeys.some(k=>!Number.isInteger(row[k]) || row[k]<1 || row[k]>99))))
+    return "Simulation ratings must be whole numbers from 1 to 99.";
   return validateCatalogue(v,false) || (v.ipl === undefined ? "" : validateCatalogue(v,true));
 }
 

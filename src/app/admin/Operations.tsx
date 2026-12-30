@@ -109,6 +109,11 @@ export function Operations(){
       <section className="ad-inset"><h3>Recent performance reports</h3>
         <p>Latest 30 reports from room members over seven days. Slow live requests exceed 800 ms.</p>
         {health && <p>{health.overdue} overdue timers · {health.failed_jobs} failed jobs</p>}
+        {!!snapshot.issues.length && <div className="ad-wrap">
+          <Badge>{snapshot.issues.filter(x=>x.category==="slow_bid").length} slow bids</Badge>
+          <Badge>{snapshot.issues.filter(x=>x.category==="slow_read").length} slow reads</Badge>
+          <Badge>Longest reported wait {Math.max(...snapshot.issues.map(x=>x.elapsed||0))} ms</Badge>
+        </div>}
         {!snapshot.issues.length && <p>No reports received.</p>}
         {snapshot.issues.map((item,i)=><div key={i} className="ad-row ad-wrap">
           <strong className="ad-grow">{item.name}</strong><Badge>{categories[item.category]}</Badge>

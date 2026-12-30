@@ -6,6 +6,9 @@ import { aiLevel, draftTier, eligibleDraft } from "@/lib/franchiseAI";
 import { CatalogueRows } from "@/components/CatalogueRows";
 import { Crest, Photo } from "../admin/ui";
 import { AiOwners } from "./AiOwners";
+import {colors} from "../admin/model";
+import {recommendations, ratingsFor} from "@/lib/ratings";
+import {Lottery, Grades, Shortlist, Exchanges, Rating} from "./DraftExtras";
 import "./future.css";
 
 async function send(id:string,revision:number,op:string,choice?:string){
@@ -18,9 +21,9 @@ async function send(id:string,revision:number,op:string,choice?:string){
 // Remain mounted while the owner is checking the wishlist or another room tab.
 // The server locks the turn, so concurrent timeouts cannot pick twice.
 export function DraftClock(){
-  const {role,settings,auctionStatus,franchises,refreshAuction,serverNow=Date.now}=useAuction();
+  const {role,settings,auctionStatus,franchises,refreshAuction,draftMove,standIns=[],serverNow=Date.now}=useAuction();
   const d=settings.draft, team=franchises.find(f=>f.id===d?.order?.[d?.picks?.length??0]);
-  const ai=team && aiLevel(settings,team);
+  const ai=team && (aiLevel(settings,team)||standIns.includes(team.id));
   const refresh=useRef(refreshAuction);
   refresh.current=refreshAuction;
   useEffect(()=>{
@@ -28,25 +31,31 @@ export function DraftClock(){
     let stopped=false;
     let handle:ReturnType<typeof setTimeout>;
     const tick=async()=>{
-      try{await send(settings.id,d.revision,"tick")}catch{/* Another seat may have advanced first. */}
-      if(stopped)return;
-      await refresh.current().catch(()=>{});
+      try{
+        if(draftMove)await draftMove(d.revision,"tick");
+        else{await send(settings.id,d.revision,"tick");await refresh.current()}
+      }catch{if(!stopped)await refresh.current().catch(()=>{})}
       if(!stopped)handle=setTimeout(tick,4000);
     };
     const wait=ai && role==="admin"?2200:Math.max(0,d.deadline-serverNow())+(role==="admin"?150:1100+Math.random()*1400);
     handle=setTimeout(tick,wait);
     return ()=>{stopped=true;clearTimeout(handle)};
-  },[d?.revision,d?.deadline,ai,settings.id,role,auctionStatus,serverNow]);
+  },[d?.revision,d?.deadline,ai,draftMove,settings.id,role,auctionStatus,serverNow]);
   return null;
 }
 function Timer({deadline,now}:{deadline:number;now:()=>number}){
   const [time,set]=useState(now);
   useEffect(()=>{const id=setInterval(()=>set(now()),400);return ()=>clearInterval(id)},[now]);
-  return <b><Clock size={17}/> {Math.max(0,Math.ceil((deadline-time)/1000))}s</b>;
+  const seconds=Math.max(0,Math.ceil((deadline-time)/1000));
+  return <b data-urgent={seconds<=5}><Clock size={17}/> {seconds}s</b>;
 }
 
 export default function DraftRoom(){
-  const {settings,role,franchises,players,auctionStatus:status,activeFranchise,watchlists,serverNow=Date.now,refreshAuction}=useAuction();
+  return <DraftView app={useAuction()}/>;
+}
+export type DraftApp=Pick<ReturnType<typeof useAuction>,"settings"|"role"|"franchises"|"players"|"auctionStatus"|"activeFranchise"|"watchlists"|"serverNow"|"refreshAuction"|"saveWishlist"|"wishlistBusy"|"wishlistIssue"|"toggleWatchlist"|"standIns"|"draftMove">;
+export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string)=>void}){
+  const {settings,role,franchises,players,auctionStatus:status,activeFranchise,watchlists,serverNow=Date.now,refreshAuction,standIns=[]}=app;
   const d=settings.draft!, picks=d.picks??[], turns=d.order??[], k=picks.length, n=franchises.length;
   const round=Math.floor(k/n)+1, team=franchises.find(t=>t.id===turns[k]);
   const host=role==="admin", live=status==="Live", paused=status==="Paused", done=status==="Completed";
@@ -55,13 +64,32 @@ export default function DraftRoom(){
   const byId=useMemo(()=>new Map(players.map(p=>[p.id,p])),[players]);
   const wanted=useMemo(()=>new Set(watchlists.filter(w=>w.franchiseId===activeFranchise?.id).map(w=>w.playerId)),[watchlists,activeFranchise?.id]);
   const pool=useMemo(()=>eligibleDraft(players,team?.id??"",round),[players,team?.id,round]);
-  const rows=pool.players.filter(p=>(!wish || wanted.has(p.id)) &&
-    (p.name+" "+p.primaryRole+" "+p.nationality).toLowerCase().includes(query.toLowerCase().trim()));
-  useEffect(()=>{search("");filter(false);setSwap(null);warn("")},[d.revision]);
+  const [focus,select]=useState("");
+  const picker=useRef<HTMLInputElement>(null);
+  const tips=useMemo(()=>team?recommendations(pool.players,players,team.id).slice(0,3):[],[team?.id,pool,players]);
+  // Warm only the next tier's first few small images during idle time.
+  const nextTier=round<18?draftTier(round+1):"";
+  const tier=draftTier(round);
+  useEffect(()=>{
+    if(typeof window==="undefined" || !live || !nextTier || tier===nextTier ||
+        (navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData)return;
+    const handle=window.setTimeout(()=>{
+      for(const player of players.filter(p=>p.category===nextTier && p.status==="upcoming").slice(0,4)){
+        if(!/^\/(psl12|psl-additions)\/[\w.-]+\.webp$/.test(player.photoUrl))continue;
+        const img=new Image();img.fetchPriority="low";img.src="/thumbnails"+player.photoUrl+".webp";
+      }
+    },600);
+    return ()=>clearTimeout(handle);
+  },[nextTier,tier,live,settings.id]);
+  const rows=useMemo(()=>pool.players.filter(p=>(!wish || wanted.has(p.id)) &&
+    (p.name+" "+p.primaryRole+" "+p.nationality).toLowerCase().includes(query.toLowerCase().trim())),[query,wish,wanted,pool]);
+  useEffect(()=>{search("");filter(false);select("");setSwap(null);warn("")},[k,team?.id]);
   const command=async(op:string,choice?:string)=>{
     if(busy)return;
     setBusy(true);warn("");
     try{
+      if(local){local(op,choice);return}
+      if(app.draftMove){await app.draftMove(d.revision,op,choice);return}
       await send(settings.id,d.revision,op,choice);
       await refreshAuction();
     }catch(e){warn(e instanceof Error?e.message:"Could not save pick");await refreshAuction().catch(()=>{})}
@@ -70,18 +98,29 @@ export default function DraftRoom(){
   const canPick=live && (host ? !team?.isClaimed && !team?.claimedByUserId : role==="team_owner" && activeFranchise?.id===team?.id);
   const last=picks[k-1], latest=last && byId.get(last.player);
   const club=(id:string)=>franchises.find(t=>t.id===id);
+  const board=useMemo(()=>turns.map((id,i)=>({id,team:club(id)!,pick:picks[i],pos:i})),[turns,picks,franchises]);
+  // Typing, shortlisting and highlighting a player do not rebuild 144 cells.
+  const boardTable=useMemo(()=>(!!turns.length && <section className="future-box"><h2>Draft board</h2>
+      {host && paused && <p>{swap===null?"Select two unused slots in the same round to exchange picks.":"Choose the second slot, or select the first one again to cancel."}</p>}
+      <div className="future-table"><table><tbody>{Array.from({length:18},(_,r)=><tr key={r}>
+        <th>{r+1} · {draftTier(r+1)}</th>{board.slice(r*n,r*n+n).map(({team:t,pos,pick:p})=>{
+          return <td key={pos}><button className="future-slot" style={colors(t)} data-selected={pos===swap||pos===k} disabled={busy||!host||!!p||!paused||(swap!==null&&Math.floor(swap/n)!==r)}
+            onClick={()=>{if(swap===null)setSwap(pos);else if(swap===pos)setSwap(null);else void command("swap",swap+","+pos)}}>
+            <b>{t.shortName}</b>{p?byId.get(p.player)?.name:"Pick "+(pos+1)}</button></td>
+        })}</tr>)}</tbody></table></div></section>),[board,n,host,paused,swap,busy,k,byId,d.revision]);
+  const focused=rows.find(p=>p.id===focus)??rows[0];
   const exportBoard=()=>{
     const lines=[["Round","Slot","Team","Player","Method"],...picks.map((p,i)=>[String(Math.floor(i/n)+1),draftTier(Math.floor(i/n)+1),club(p.team)?.name??"",byId.get(p.player)?.name??"",p.auto?"Auto":"Manual"])];
     const csv=lines.map(line=>line.map(x=>'"'+x.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(",")).join("\r\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="PSL-draft.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   };
-  return <div className="future">
+  return <div className="future draft-stadium">
     <header className="future-hero">
       <div><small>HBL PSL · {d.snake?"SNAKE":"FIXED ORDER"} · {d.seconds}S PER PICK</small>
         <h1>{done?"Draft complete":team ? draftTier(round)+" · Round "+round:settings.name}</h1>
         <p>{k} of {n*18} selected · 18 per squad · 3–6 overseas · 2 local uncapped · 1 keeper minimum</p>
       </div>
-      {team && <div className="future-turn"><Crest team={team}/><div><small>{paused?"PAUSED":aiLevel(settings,team)?"AI PICK":team.id===activeFranchise?.id?"YOUR PICK":"ON THE CLOCK"}</small><h2>{team.name}</h2></div>
+      {team && <div className="future-turn" style={colors(team)}><Crest team={team}/><div><small>{paused?"PAUSED":aiLevel(settings,team)||standIns.includes(team.id)?"AI PICK":team.id===activeFranchise?.id?"YOUR PICK":"ON THE CLOCK"}</small><h2>{team.name}</h2></div>
         {live && <Timer key={d.revision} deadline={d.deadline!} now={serverNow}/>}</div>}
     </header>
     <div className="ad-wrap">
@@ -89,14 +128,24 @@ export default function DraftRoom(){
         {!d.order ? <button className="ad-btn ad-go" disabled={busy} onClick={()=>command("start")}><Shuffle/> Draw order & start</button>:
           <><button className="ad-btn" disabled={busy} onClick={()=>command(paused?"resume":"pause")}>{paused?"Resume":"Pause"}</button>
           <button className="ad-btn" disabled={busy||!live||!!team?.isClaimed} onClick={()=>command("auto")}>Auto-pick now</button>
+          <button className="ad-btn" title="Move this turn to the end of its round" disabled={busy||!live||k%n===n-1||d.skipped===round-1} onClick={()=>command("skip")}>Skip to round end</button>
           <button className="ad-btn" disabled={busy||!k} onClick={()=>command("undo")}><Undo2/> Undo last pick</button></>}
       </>}
       {!!k && <button className="ad-btn" onClick={exportBoard}>Download picks</button>}
-      {done && <a href="#tournament" className="ad-btn ad-go">Play tournament →</a>}
-      <button className="ad-btn" onClick={()=>refreshAuction().catch(e=>warn(e.message))}>Refresh</button>
+      {done && !local && <a href="#tournament" className="ad-btn ad-go">Play tournament →</a>}
+      {!local && <button className="ad-btn" onClick={()=>refreshAuction().catch(e=>warn(e.message))}>Refresh</button>}
     </div>
     {error && <p role="alert" className="ad-note">{error}</p>}
-    {latest && <div key={k} className="future-last" role="status"><Photo p={latest}/><b>{latest.name}</b> joins {club(last.team)?.name} {last.auto?"· Auto-pick":""}</div>}
+    {turns.length>0 && !k && <Lottery teams={turns.slice(0,n).map(id=>club(id)!)}/>}
+    {latest && <div key={k} className="future-last pick-reveal" role="status" style={colors(club(last.team)!)}>
+      <Photo p={latest} full/><div className="ad-grow"><small>#{k} · {latest.primaryRole} · {ratingsFor(latest).overall} OVR (est.)</small>
+        <h2>{latest.name}</h2>{club(last.team)?.name} {last.auto?"· Auto-pick":""}</div><Crest team={club(last.team)!}/></div>}
+    {done && <Grades teams={franchises} players={players}/>}
+    {team && activeFranchise && <>
+      <Shortlist items={watchlists.filter(w=>w.franchiseId===activeFranchise.id)} save={app.saveWishlist} busy={app.wishlistBusy} find={byId}/>
+      {app.wishlistIssue&&<p role="alert">{app.wishlistIssue}</p>}
+      {!local && <Exchanges d={d} teams={franchises} mine={activeFranchise.id} command={command} busy={busy}/>}
+    </>}
     {!d.order && <div className="future-box"><h2>Draft night</h2><p>The opening order is drawn at random. Three rounds each of Platinum, Diamond and Gold precede five Silver, two Emerging and two Supplementary rounds. If a tier runs out, the turn opens to all eligible players.</p>
       <p>Use Players to set your wishlist. On timeout the best available wishlist priority comes first, followed by team needs.</p>
       <div className="ad-wrap">{franchises.map(t=><div className="future-seat" key={t.id}><Crest team={t}/>{t.shortName} · {aiLevel(settings,t)?"AI "+aiLevel(settings,t):t.ownerName||"Manual"}</div>)}</div></div>}
@@ -104,27 +153,30 @@ export default function DraftRoom(){
       <section className="future-box">
         <div className="ad-wrap"><h2>{pool.open?"Open choice":draftTier(round)} · {rows.length}</h2>
           {activeFranchise && <button className="ad-btn" aria-pressed={wish} onClick={()=>filter(!wish)}><Heart/> Wishlist</button>}</div>
-        <input type="search" value={query} placeholder="Name, role or country" aria-label="Find draft players" onChange={e=>search(e.target.value)}/>
-        <div className="future-pool" key={d.revision+"-"+wish}>
+        <input ref={picker} type="search" value={query} placeholder="Name, role or country" aria-label="Find draft players" onChange={e=>search(e.target.value)}/>
+        {canPick && focused && <div className="future-row draft-confirm"><b>{focused.name}</b>
+          <button disabled={busy} className="ad-btn ad-go" onClick={()=>command("pick",focused.id)}>Pick now</button></div>}
+        <div className="future-pool" key={k+"-"+wish}>
           {!rows.length && <p>No matches. Try another filter.</p>}
           <CatalogueRows items={rows} className="hd-list-batch" render={p=>
-            <div key={p.id} className="future-row"><Photo p={p}/><div className="ad-grow"><b>{p.name} {wanted.has(p.id)?"♥":""}</b><small>{p.primaryRole} · {p.nationality}</small></div>
-              {canPick && <button disabled={busy} className="ad-btn ad-go" onClick={()=>command("pick",p.id)}>Pick</button>}</div>}/>
+            <div key={p.id} className="future-row draft-option" data-active={focus===p.id}><Photo p={p}/><div className="ad-grow">
+              <b>{p.name}</b><small>{p.primaryRole} · {p.nationality}</small><Rating p={p}/></div>
+              {activeFranchise && <button className="ad-btn" aria-label={"Shortlist "+p.name} disabled={app.wishlistBusy} aria-pressed={wanted.has(p.id)}
+                onClick={()=>app.toggleWatchlist(activeFranchise.id,p.id)}><Heart size={16} fill={wanted.has(p.id)?"currentColor":"none"}/></button>}
+              {canPick && <button className="ad-btn draft-focus" onClick={()=>select(p.id)}>Select</button>}
+              {canPick && <button disabled={busy} className="ad-btn ad-go draft-direct" onClick={()=>command("pick",p.id)}>Pick</button>}</div>}/>
         </div>
       </section>
-      <aside className="future-box"><h2>Next up</h2>{turns.slice(k+1,k+5).map((id,i)=><div className="future-row" key={i}>
+      <aside className="future-box">
+        <h2>Suggested for {team.shortName}</h2>
+        {tips.map(({p,reason})=><button key={p.id} className="future-row future-line" onClick={()=>{filter(false);search(p.name);select(p.id);picker.current?.scrollIntoView({block:"center"})}}>
+          <Photo p={p}/><span className="ad-grow"><b>{p.name}</b><small>{reason}</small></span>↗</button>)}
+        <h2>Next up</h2>{turns.slice(k+1,k+5).map((id,i)=><div className="future-row" key={i}>
         <Crest team={club(id)!}/><b>{club(id)?.name}</b><small>#{k+i+2}</small></div>)}
         <h2>{team.shortName} · {team.squadCount}/18</h2>
+        <small>{["Platinum","Diamond","Gold","Silver","Emerging","Supplementary"].map(t=>t+" "+turns.filter((id,i)=>i>=k&&id===team.id&&draftTier(Math.floor(i/n)+1)===t).length).join(" · ")} left</small>
         <p>{players.filter(p=>p.soldToFranchiseId===team.id).map(p=>p.name).join(" · ")||"First selection coming up"}</p></aside>
     </div>}
-    {!!turns.length && <section className="future-box"><h2>Draft board</h2>
-      {host && paused && <p>{swap===null?"Select two unused slots in the same round to exchange picks.":"Choose the second slot, or select the first one again to cancel."}</p>}
-      <div className="future-table"><table><tbody>{Array.from({length:18},(_,r)=><tr key={r}>
-        <th>{r+1} · {draftTier(r+1)}</th>{turns.slice(r*n,r*n+n).map((id,j)=>{
-          const pos=r*n+j,p=picks[pos];
-          return <td key={pos}><button className="future-slot" data-selected={pos===swap||pos===k} disabled={busy||!host||!!p||!paused||(swap!==null&&Math.floor(swap/n)!==r)}
-            onClick={()=>{if(swap===null)setSwap(pos);else if(swap===pos)setSwap(null);else void command("swap",swap+","+pos)}}>
-            <b>{club(id)?.shortName}</b>{p?byId.get(p.player)?.name:"Pick "+(pos+1)}</button></td>
-        })}</tr>)}</tbody></table></div></section>}
+    {boardTable}
   </div>;
 }

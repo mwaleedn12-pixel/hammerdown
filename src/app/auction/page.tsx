@@ -308,6 +308,7 @@ export default function Auction() {
               <span className="hd-indicator" data-lit={app.isCloudConnected && !app.roomIssue}>
                 {app.roomIssue ? "Local only" : app.isCloudConnected ? "Connected" : "Connecting…"}
               </span>
+              {settings.draft && app.latencyMs!=null && app.isCloudConnected && <small>{app.latencyMs} ms</small>}
               {role === "team_owner" && mine && !dashboard && (
                 <a href="#dashboard" className="ad-btn"><LayoutGrid/> Dashboard</a>
               )}
@@ -357,6 +358,12 @@ export default function Auction() {
               </a>
             </section>
           )}
+          {mine && settings.aiCover && auctionStatus!=="Completed" && <div className="ad-wrap">
+            <button className="ad-btn" aria-pressed={app.coverEnabled} onClick={async()=>{
+              notice(await app.toggleCover()?"":"Could not change AI cover. Please reconnect and retry.");
+            }}>AI cover after 35s offline · {app.coverEnabled?"On":"Off"}</button>
+            {compact && feedback.startsWith("Could not change AI") && <small role="alert">{feedback}</small>}
+          </div>}
           {settings.draft && <DraftClock/>}
           {!compact && liveRoom && !settings.draft && <RoomSummary />}
           {!compact && liveRoom && <RtmStatus/>}

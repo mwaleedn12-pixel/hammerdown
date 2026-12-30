@@ -11,7 +11,8 @@ import {Overview} from "./Overview";
 import {Operations} from "./Operations";
 import {playerColors} from "@/components/PlayerIdentity";
 import {catalogueOptions, PoolDialog} from "./Players";
-import {Badge, PanelTitle, Photo} from "./ui";
+import {ratingsFor,ratingKeys} from "@/lib/ratings";
+import {ModalBox,Badge, PanelTitle, Photo} from "./ui";
 
 const pslIds=new Set(catalogue.map(p=>p.id));
 const iplIds=new Set(iplPlayers.map(p=>p.id));
@@ -20,6 +21,7 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
   const desk=useDesk();
   const [view,selectView]=useState("Overview");
   const [draft,set]=useState(data.config);
+  const [rating,rate]=useState<{name:string;key:string;values:ReturnType<typeof ratingsFor>}>();
   const [popup,show]=useState<Popup|null>(null);
   const [message,notify]=useState("");
   const [query,search]=useState("");
@@ -33,8 +35,8 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
   const money=leagueMoney(seed.settings);
   const original=ipl ? iplIds : pslIds;
   const edits=catalogueChanges(draft,ipl);
-  const psl=useMemo(()=>catalogueGroups(draft),[draft.players,draft.hidden]);
-  const indian=useMemo(()=>catalogueGroups(draft,true),[draft.ipl]);
+  const psl=useMemo(()=>catalogueGroups(draft),[draft.players,draft.hidden,draft.ratings]);
+  const indian=useMemo(()=>catalogueGroups(draft,true),[draft.ipl,draft.ratings]);
   const {all,visible,hidden:held}=ipl ? indian : psl;
   const hiddenIds=useMemo(()=>new Set(edits.hidden),[edits.hidden]);
   const choices=useMemo(()=>catalogueOptions(ipl,visible),[visible,ipl]);
@@ -107,7 +109,7 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
     </div>}
     <fieldset disabled={busy}>
     {view==="Auction defaults" && <>
-    <PanelTitle title="PSL auction defaults">{refresh}<button className="ad-btn" onClick={()=>change({...baseline,players:draft.players,hidden:draft.hidden})}><RotateCcw/>Reset rules</button></PanelTitle>
+    <PanelTitle title="PSL auction defaults">{refresh}<button className="ad-btn" onClick={()=>change({...baseline,ratings:draft.ratings,players:draft.players,hidden:draft.hidden})}><RotateCcw/>Reset rules</button></PanelTitle>
     <div className="hp-fields">
       {(Object.keys(fields) as (keyof typeof fields)[]).map(k=>{
         const [label,min,max]=fields[k];
@@ -153,6 +155,7 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
             <small>{p.primaryRole}{p.isUncapped && !p.isOverseas && <span className="hp-uncapped">✦ Uncapped</span>}</small>
             {p.lastPSLTeam && <small>{p.lastPSLTeam}{p.lastPSLPrice ? " · "+money(p.lastPSLPrice) : ""}</small>}
             {hiddenView && <small>{hidden?"Hidden by admin":"Awaiting photo"} · {p.id}</small>}</div>
+          <button className="ad-btn" onClick={()=>rate({name:p.name,key:(ipl?"ipl/":"psl/")+p.id,values:ratingsFor(p)})}>OVR {ratingsFor(p).overall}</button>
           {(ipl || !original.has(p.id) || p.id.startsWith("psl-list-")) && <button className="ad-btn" onClick={()=>show({kind:"player",player:p})}>Edit</button>}
           {(!hiddenView||hidden) && <button className="ad-btn" onClick={()=>changePlayers({players:edits.players,hidden:hidden?edits.hidden.filter(id=>id!==p.id):[...edits.hidden,p.id]})}>{hidden?"Restore":"Hide"}</button>}
         </article>
@@ -160,6 +163,14 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
     {filtered.length===0 && <p>No matching players</p>}
     </>}
     </fieldset>
+    {rating && <ModalBox title={rating.name} onClose={()=>rate(undefined)}>
+      <small>Simulation estimates · applied to new rooms after publishing</small>
+      {ratingKeys.map(k=><label key={k} className="ad-line"><b className="ad-grow">{k==="power"?"Power hitting":k}</b>
+        <input type="range" min="1" max="99" value={rating.values[k]} onChange={e=>rate({...rating,values:{...rating.values,[k]:Number(e.target.value)}})}/>
+        <strong>{rating.values[k]}</strong></label>)}
+      <div className="ad-wrap"><button className="ad-btn" onClick={()=>{const ratings={...draft.ratings};delete ratings[rating.key];change({ratings});rate(undefined)}}>Reset estimate</button>
+      <button className="ad-btn ad-go" onClick={()=>{change({ratings:{...draft.ratings,[rating.key]:rating.values}});rate(undefined)}}>Apply ratings</button></div>
+    </ModalBox>}
     {popup && <DeskContext.Provider value={{...desk,canFillPhoto:missing,active:false,locked:false,room:{...seed,players:all},
       close:()=>{show(null);notify("")},feedback:message,notice:notify,save:({players},keep)=>{
         if(!players)return;
@@ -172,7 +183,7 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
         if(id && !players.some(p=>p.id===id)){
           if(original.has(id)) hidden.add(id); else hidden.delete(id);
         }
-        changePlayers({players:added,hidden:Array.from(hidden)});
+        changePlayers({players:added.map(({ratings,...profile})=>profile),hidden:Array.from(hidden)});
         if(popup.kind==="player" && !id)openCatalogue(ipl);
         if(!keep)show(null);
       }}}>

@@ -178,7 +178,7 @@ function Workspace({user}:{user:AdminUser}){
   },[user.id,attempt]);
   const defaults: Defaults=platform?.config || baseline;
   const catalogue=useMemo(()=>platformCatalogue(defaults),[defaults]);
-  const iplCatalogue=useMemo(()=>platformCatalogue(defaults,true),[defaults.ipl]);
+  const iplCatalogue=useMemo(()=>platformCatalogue(defaults,true),[defaults.ipl,defaults.ratings]);
   const [preset,setPreset]=useState<Preset>(false);
   const [saved,setSaved]=useState<AuctionSetup[]>([]);
   const [hosted,setHosted]=useState<CardSummary[]>([]);
@@ -368,7 +368,7 @@ function Workspace({user}:{user:AdminUser}){
             all.map(r=>r.franchises.filter(t=>t.claimedByUserId===user.id).map(t=><button className="ad-auction ad-green" key={r.settings.id+t.id} onClick={()=>navigate(r.settings.id)}>{t.name} · {r.settings.name}</button>)) :
             <div className="ad-empty ad-line"><Shield/>No teams yet. When a league invites you to own a team, it appears here.</div>}
         </> : <>
-          <PanelTitle title="Auctions" count={all.length+hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).length}><TabRefresh label="My auctions" reload={refreshDesk} disabled={busy}/><button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create auction</button></PanelTitle>
+          <PanelTitle title="Auctions" count={all.length+hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).length}><a className="ad-btn" href="/practice">Solo practice</a><TabRefresh label="My auctions" reload={refreshDesk} disabled={busy}/><button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create auction</button></PanelTitle>
           {!all.length && !hosted.length && <p className="ad-empty">No auctions yet. Create your first PSL or IPL auction above.</p>}
           {scoped && <a className="ad-btn ad-back" href="/admin?legacy=1">Open original auction dashboard <ArrowRight/></a>}
           {hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).map(h=>

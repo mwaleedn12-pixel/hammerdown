@@ -38,6 +38,24 @@ async function main(){
    assert.equal(request.name,"hd_psl_draft");
    assert.equal(request.args.choice,eligibleDraft(players,order[0],1).players[0].id);
    console.log("PASS host, spectator, off-turn and on-turn draft controls");
+   const avail=eligibleDraft(players,order[0],1).players.slice(0,2);
+   const watchlists=avail.map((p,i)=>({franchiseId:teams[0].id,playerId:p.id,priority:i?"Medium":"High"}));
+   let saved;
+   app.watchlists=watchlists;
+   app.saveWishlist=async next=>{saved=next;return true};
+   app.settings={...app.settings,draft:{...draft,offers:[{give:3,take:2,from:order[3],to:order[2]}]}};
+   render(Draft);
+   await act(async()=>view.root.findAllByType("button").find(b=>b.props["aria-label"]===avail[1].name+" up").props.onClick());
+   assert.equal(saved[1].rank,1);
+   assert.equal(saved[1].priority,"High");
+   assert.equal(saved[0].rank,2);
+   await act(async()=>{await buttons("Accept")[0].props.onClick()});
+   assert.equal(request.args.op,"accept");
+   assert.equal(request.args.choice,"3,2");
+   app.role="spectator";app.activeFranchise=undefined;render(Draft);
+   assert(!buttons("Accept").length&&!text(view.root).includes("Private shortlist"));
+   app.role="team_owner";app.activeFranchise=teams[0];
+   console.log("PASS ranked private shortlist, trade consent and spectator privacy");
    for(const [i,id] of order.entries()){
      const p=eligibleDraft(players,id,Math.floor(i/2)+1).players[0];
      assert(p);

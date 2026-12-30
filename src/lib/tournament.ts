@@ -1,3 +1,4 @@
+import {ratingsFor} from "./ratings";
 import type {Franchise,Player} from "@/types/auction";
 
 export type Side={id:string;xi:string[];captain:string;vice:string;attack:string[]};
@@ -12,7 +13,7 @@ function rng(seed:number){
   let state=seed>>>0;
   return ()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
 }
-const quality=(p:Player)=>Math.min(1,Math.max(0,Math.log2(1+(p.lastPSLPrice||p.basePrice||0)/6000000)/4));
+const quality=(p:Player)=>p.ratings?p.ratings.overall/100:Math.min(1,Math.max(0,Math.log2(1+(p.lastPSLPrice||p.basePrice||0)/6000000)/4));
 export function makeSide(team:Franchise, players:Player[], limit=4,minimum=0):Side|null{
   const squad=players.filter(p=>p.soldToFranchiseId===team.id);
   const rank=(a:Player,b:Player)=>quality(b)-quality(a)||a.id.localeCompare(b.id);
@@ -71,7 +72,9 @@ export function playMatch(game:Fixture,sides:Side[],pool:Map<string,Player>,seed
       const strength=(a.primaryRole==="Bowler"?-.07:.02)+quality(a)*.055+(a.id===bat.captain ? .01 : 0);
       const skill=(b.primaryRole==="Bowler" ? .025 : b.primaryRole==="All-Rounder"?0:-.025)+quality(b)*.05;
       const attack=superOver || i>=96 || (target<Infinity && (target-runs)/(120-i)>1.7);
-      const edge=strength-skill;
+      const ar=ratingsFor(a),br=ratingsFor(b);
+      const edge=strength-skill+(ar.batting-br.bowling)*.00055+(ar.consistency-br.fielding)*.0003+
+        (attack?(ar.power-65)*.00065:0);
       const out=rand()<.048-edge*.15+(attack ? .023 : 0);
       const roll=rand()+edge+(attack ? .07 : i<36 ? .025 : 0);
       const value=out?0:roll<.32?0:roll<.69?1:roll<.805?2:roll<.815?3:roll<.945?4:6;

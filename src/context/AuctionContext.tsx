@@ -98,12 +98,17 @@ interface AuctionContextType {
   serverNow?: ()=>number;
   connectionQuality?: "slow"|"good"|"offline";
   latencyMs?: number;
+  draftMove?:(expected:number,op:string,choice?:string)=>Promise<void>;
+  standIns:string[];
+  coverEnabled:boolean;
+  toggleCover:()=>Promise<boolean>;
   timerExpiresAt: number | null;
   isTimerRunning: boolean;
   settings: AuctionSettings;
   watchlists: WatchlistItem[];
   wishlistBusy:boolean;
   wishlistIssue:string;
+  saveWishlist:(items:WatchlistItem[])=>Promise<boolean>;
   editTarget:(item:WatchlistItem)=>Promise<boolean>;
   tradeOffers: TradeOffer[];
   eventLogs: AuctionEventLog[];
@@ -418,6 +423,20 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     applySyncedState(shared);
   }, [applySyncedState]);
 
+  const draftMove=useCallback(async(expected:number,op:string,choice?:string)=>{
+    const client=getSupabase(), prior=remoteRoom.current;
+    if(!client || !prior || !scoped)throw Error("Connect to the draft room first.");
+    if(saveInFlight.current || supabaseSaveTimeoutRef.current)throw Error("Saving settings. Try again in a moment.");
+    const started=Date.now();
+    const {data,error}=await client.rpc("hd_draft_move",{r:DEFAULT_ROOM_ID,expected,op,choice:choice??null,known:prior.revision});
+    const elapsed=measure(started);
+    if(elapsed>800)reportRoomIssue("slow_read",elapsed);
+    if(error)throw Error(error.code==="PGRST202"?"Install the latest future-draft.sql to use draft moves.":error.message);
+    clock.sample(data?.serverMs,started);
+    const next=mergeDraft(prior,data);
+    if(next && next!==prior)receiveRoom(next);
+    else await reloadShared.current();
+  },[clock,measure,receiveRoom]);
   const acceptUpdate = useCallback((message:LiveUpdate)=>{
     const previous=remoteRoom.current;
     const next=mergeLiveUpdate(previous,message,DEFAULT_ROOM_ID);
@@ -920,6 +939,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
               const {data,error}=await client.rpc("hd_draft_read",{r:DEFAULT_ROOM_ID,known:prior.revision});
               if(!error && data){
                 clock.sample(data.serverMs,started);
+                const elapsed=measure(started);
+                if(elapsed>800)reportRoomIssue("slow_read",elapsed);
                 state=mergeDraft(prior,data);
               }
             }
@@ -981,6 +1002,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
           const reconcile=async()=>{
             if(disposed || document.hidden || (typeof navigator!=="undefined" && navigator.onLine===false))return;
+            if((remoteRoom.current?.settings as AuctionSettings)?.draft){
+              if(await refreshRoom())setQuality("good");
+              return;
+            }
             if(compact.current){
               const msg=await streamRead();
               if(msg){applyEvent(msg);return}
@@ -2377,18 +2402,63 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  // A seat claimed by a person immediately stops participating in automation.
+  const [standIns,setStandIns]=useState<string[]>([]);
+  const [coverEnabled,setCoverEnabled]=useState(false);
+  const coverVersion=useRef(0);
+  const coverAvailable=scoped && settings.aiCover && settings.id===DEFAULT_ROOM_ID && auctionStatus!=="Completed";
+  const toggleCover=async()=>{
+    if(!coverAvailable || role!=="team_owner")return false;
+    const version=++coverVersion.current;
+    const res=await getSupabase()?.rpc("hd_cover",{r:settings.id,consent:!coverEnabled});
+    if(!res || res.error || coverVersion.current!==version)return false;
+    setCoverEnabled(res.data===true);
+    return true;
+  };
   useEffect(()=>{
-    if(role!=="admin" || !settings.botBiddingEnabled || settings.draft || auctionStatus!=="Live" ||
+    setStandIns([]);setCoverEnabled(false);
+    if(!coverAvailable || role==="spectator" || location.pathname!=="/auction")return;
+    coverVersion.current++;
+    let timer:ReturnType<typeof setTimeout>;
+    let stopped=false;
+    let polling=false;
+    const beat=async()=>{
+      if(polling)return;
+      polling=true;
+      const current=coverVersion.current;
+      const res=await getSupabase()?.rpc("hd_cover",{r:settings.id});
+      polling=false;
+      if(stopped)return;
+      if(res && !res.error && current===coverVersion.current){
+        if(role==="admin" && Array.isArray(res.data)){
+          const next=res.data as string[];
+          setStandIns(prev=>prev.length===next.length && prev.every(id=>next.includes(id))?prev:next);
+        }else if(role==="team_owner")setCoverEnabled(res.data===true);
+      }
+      timer=setTimeout(beat,10000);
+    };
+    const reconnect=()=>{clearTimeout(timer);void beat()};
+    void beat();
+    window.addEventListener("online",reconnect);
+    return ()=>{stopped=true;coverVersion.current++;clearTimeout(timer);window.removeEventListener("online",reconnect)};
+  },[role,coverAvailable,settings.id,authenticatedFranchiseId]);
+
+  // Only seats opted in by their owner can be covered. The RPC rechecks expiry.
+
+  useEffect(()=>{
+    if(role!=="admin" || (!settings.botBiddingEnabled && !standIns.length) || settings.draft || auctionStatus!=="Live" ||
       !isTimerRunning || rtmState || currentPlayer?.status!=="upcoming" || !timerExpiresAt)return;
     const remaining=timerExpiresAt-clock.now();
     if(remaining<=900)return;
     const id=setTimeout(async()=>{
       if(timerExpiresAt-clock.now()<500 || saveInFlight.current || supabaseSaveTimeoutRef.current)return;
-      const team=pickBidder(settings,players,franchises,currentPlayer,highestBid?.franchiseId,
+      const cover=standIns.length && settings.aiCover;
+      const aiSettings=cover?{...settings,botBiddingEnabled:true,aiOwners:{...settings.aiOwners,
+        ...Object.fromEntries(standIns.map(id=>[id,"Medium" as const]))}}:settings;
+      const seats=cover?franchises.map(t=>standIns.includes(t.id)?{...t,isClaimed:false,claimedByUserId:undefined}:t):franchises;
+      const team=pickBidder(aiSettings,players,seats,currentPlayer,highestBid?.franchiseId,
         highestBid?.amount,franchiseStatuses);
       if(!team)return;
-      if(!scoped || !settings.aiOwners){await placeBid(team.id);return}
+      if(!scoped || !aiSettings.aiOwners){await placeBid(team.id);return}
       const snapshot=remoteRoom.current,client=getSupabase();
       if(!snapshot || !client || snapshot.timerExpiresAt!==timerExpiresAt)return;
       const {data,error}=await client.rpc("hd_ai_bid",{r:settings.id,expected:snapshot.revision,f:team.id,pid:currentPlayer.id});
@@ -2397,7 +2467,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     },Math.min(remaining-600,1500+Math.random()*1800));
     return ()=>clearTimeout(id);
   },[role,settings,auctionStatus,isTimerRunning,rtmState,currentPlayer,timerExpiresAt,franchises,
-    players,highestBid,franchiseStatuses,clock,acceptUpdate]);
+    players,highestBid,franchiseStatuses,clock,acceptUpdate,standIns]);
 
   // Schedule once per decision, even if other room events cause a re-render.
   const resolveCurrent=useRef(resolveRtm);
@@ -3235,6 +3305,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         timer,
         countdown,
         serverNow:clock.now,
+        draftMove,standIns,coverEnabled,toggleCover,
         latencyMs,
         connectionQuality,
         timerExpiresAt,
@@ -3269,6 +3340,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
         directSignPlayer,
         applyOfficialPsl11Retentions,
         retainPsl11SquadPlayer,
+        saveWishlist,
         toggleWatchlist,
         wishlistBusy,wishlistIssue,editTarget,
         savePlayingXI,

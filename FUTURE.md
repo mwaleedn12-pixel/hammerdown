@@ -2,9 +2,13 @@
 
 ## Preview setup
 
-Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. The script installs three functions and does not convert existing rooms. It can be run again.
+Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for Part 1 even if an earlier draft preview was installed. It adds the move and cover procedures and a private opt-in table. It does not convert existing rooms. It can be run again.
 
 Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's values in .env.local or the Vercel Preview environment. Set NEXT_PUBLIC_ISOLATED_ROOMS=true for a separate project. Restart the development server after changing these values. Run npm ci, then npm run dev. Open http://localhost:3000.
+
+## Solo practice
+
+Open /practice or choose Solo practice in My auctions. Pick one of eight PSL franchises and a difficulty. The other seven use different strategies. The practice session runs in memory with the bundled PSL catalogue. Refreshing or leaving discards it. Passing in a practice auction settles the remaining AI bids at once. Fast mode speeds up AI turns.
 
 ## Running a room
 
@@ -13,6 +17,15 @@ Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's
 3. Owners can pick on their turn or use the Players wishlist to prioritise timeout picks. The host can pick for unclaimed teams. Pause for a host-approved exchange of two unused slots in the same round. Undo returns the last live pick to the pool and pauses the draft. Results are final after completion.
 4. In a regular auction, use AI owners in the lobby or while paused. Leave one vacant seat on Manual to bid for it yourself. AI runs in the host session. Human claims override automated control. The host should keep the room open for automatic play. If all participant tabs close, an expired draft turn is processed when a participant returns.
 5. After completion, open Tournament. Owners can save a batting order, captain and vice-captain in Playing XI. The host chooses participating teams and bowling rotations. At least two eligible squads are required. The simulator fills gaps before freezing the XI. It uses a seeded T20 model based on roles and catalogue prices. The results are fictional. All clients use the same seed and fixtures. Use the same frontend version throughout a competition. The host can advance one match at a time or finish the season. Replays run locally. A win scores two points. Four or more teams play semi-finals before the final.
+
+## Part 1 controls
+
+- The host can defer one pick per round to the end of that round. A deferred pick still counts toward the 18 slots.
+- Owners can offer a future pick to another owner in the same round. Each slot can appear in only one pending offer. Accept, decline and cancel preserve the current deadline. An exchange expires when a slot comes on the clock. AI teams can also offer a future slot. Host swaps, deferral and undo clear outstanding offers.
+- In the draft, use hearts and the private shortlist arrows to set timeout order. Only currently eligible players can be picked. The host can see the resulting pick, never the list.
+- Enable AI cover under AI owners. Each owner must opt in separately. The host drives automation and must keep the room open. The server checks the last heartbeat before allowing AI actions. After 35 seconds without a heartbeat the next host check can activate cover. Returning to the room restores manual play on heartbeat. A sleeping browser or background tab may also miss heartbeats.
+- In Super Admin → Player catalogue, select OVR. Adjust each attribute and publish for new rooms. These numbers are simulation estimates. The practice catalogue stays local. Draft grades use average player strength and role balance.
+- Install matching frontend and SQL versions in development. Live auction bid confirmation uses the existing compact path. Draft commands return a compact acknowledgement and fall back to a fresh read if a room revision was missed.
 
 ## Offline verification
 

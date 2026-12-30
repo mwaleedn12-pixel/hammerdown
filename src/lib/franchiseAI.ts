@@ -1,4 +1,5 @@
 import type {Player, Franchise, AuctionSettings} from "@/types/auction";
+import {ratingsFor} from "./ratings";
 import {getNextMinimumIncrement, validateBid} from "./rules";
 
 type Level = NonNullable<AuctionSettings["aiOwners"]>[string];
@@ -33,10 +34,17 @@ export function pickBidder(settings:AuctionSettings, players:Player[], teams:Fra
       player.primaryRole==="Batter" : player.isUncapped;
     const value=level==="Easy" ? 1.2 : level==="Medium" ? 1.25+fit*.65 :
       1+fit+.35*Math.min(2,(player.lastPSLPrice??0)/player.basePrice);
-    const target=Math.min(player.basePrice*(value+(preference ? .3 : 0)),
+    const style=settings.aiStyles?.[team.id]??"Balanced";
+    const rating=ratingsFor(player);
+    const contested=leader && (squads.get(leader)??[]).filter(p=>p.primaryRole===player.primaryRole).length<need;
+    const weight=style==="Aggressive" ? (rating.overall>=80?1.55:1.05):
+      style==="Defensive" ? .72+rating.bowling/135:
+      style==="Tactical" ? (contested && fit>.25?1.3:.95):
+      style==="Youth Focused" ? (player.isUncapped?1.65:.85):1;
+    const target=Math.min(player.basePrice*(value+(preference ? .3 : 0))*weight,
       Math.max(player.basePrice,team.remainingPurse/required*(level==="Hard"?1.6+fit:2.5)));
     if(next>target)continue;
-    const score=random()+(level==="Hard" ? .28*fit : level==="Medium" ? .12 : 0)
+    const score=random()+(weight-1)*.42+(level==="Hard" ? .28*fit : level==="Medium" ? .12 : 0)
       +(preference ? .12 : 0)-.25*(next-player.basePrice)/target;
     if(score>best){chosen=team;best=score}
   }
