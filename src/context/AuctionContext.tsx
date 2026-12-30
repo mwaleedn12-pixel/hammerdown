@@ -1308,7 +1308,9 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const claimTeam = async (client:NonNullable<ReturnType<typeof getSupabase>>, name:string, inviteCode:string, expectedFranchiseId:string) => {
-    const { data: franchiseId, error: claimError } = scoped ? await client.rpc("hd_private",{r:DEFAULT_ROOM_ID,op:"claim",
+    const { data: franchiseId, error: claimError } = scoped && inviteCode==="public-seat"
+      ? await client.rpc("hd_open_seat",{r:DEFAULT_ROOM_ID,club:expectedFranchiseId,owner_name:name.trim()})
+      : scoped ? await client.rpc("hd_private",{r:DEFAULT_ROOM_ID,op:"claim",
       payload:{team:expectedFranchiseId,code:inviteCode.trim(),name:name.trim()}}) : await client.rpc("psl_claim_franchise", {
       p_code: inviteCode.trim().toUpperCase(),
       p_display_name: name.trim(),

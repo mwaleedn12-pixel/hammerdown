@@ -64,6 +64,7 @@ function Guide(){
     </div>
   </section>;
 }
+const RoomVisibility=dynamic(()=>import("./RoomVisibility"));
 const DraftPanel=dynamic(()=>import("../auction/DraftPanels"));
 export function AuctionDesk({tab}:{tab:Tab}){
   const {room,active,show,changeTab,activate}=useDesk();
@@ -88,6 +89,7 @@ export function AuctionDesk({tab}:{tab:Tab}){
         <small><LockKeyhole/>{s.draft?"Category picks · No purse":"Currency locked · amounts are set"}</small>
       </div>
     </section>
+    {active&&scoped&&["Ready","Live","Paused"].includes(auctionStatus)&&<RoomVisibility key={s.id} id={s.id}/>}
     <Guide/>
     <nav className="ad-tabs" id="ad-tabs" aria-label="Auction setup">
       {tabs.map((t,i)=>{if(hidden(t)||(t==="Playing XIs"&&!xiReady))return null;const Icon=icons[i];return <button key={t} aria-pressed={tab===t} onClick={()=>changeTab(t)}><Icon/>{s.draft&&t==="Teams"?"Team links":t}{counts[i]!==undefined && <b>{counts[i]}</b>}</button>})}

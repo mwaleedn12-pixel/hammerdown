@@ -153,12 +153,14 @@ export interface AuctionSettings {
   enableRTM: boolean;
   rtmCardsPerFranchise: number;
   scheduledStartTime?: string;
+  careerNumber?:number;
   draft?: {
+    retained?:Record<string,string>;
     seconds: number;
     snake: boolean;
     revision: number;
     order?: string[];
-    picks?: {team:string; player:string; auto:boolean}[];
+    picks?: {team:string; player:string; auto:boolean; retained?:boolean}[];
     deadline?: number;
     left?: number;
     offers?: {from:string;to:string;give:number;take:number}[];

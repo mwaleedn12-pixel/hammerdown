@@ -365,7 +365,7 @@ function Workspace({user}:{user:AdminUser}){
     screen==="create" ? <CreateOptions select={v=>{setDirectDraft(false);setPreset(v);show("create")}}/> : selected ? <PanelRecovery key={screen}><AuctionDesk tab={tab}/></PanelRecovery> :
       <>
         <h1>Welcome, <span>{user.name}</span></h1>
-        <p className="ad-sub">{user.email}</p>
+        <div className="ad-wrap"><p className="ad-sub ad-grow">{user.email}</p><a className="ad-btn" href="/career#history"><Crown/>Career & public rooms</a></div>
         <nav className="ad-switch host-rooms">
           <button aria-pressed={screen!=="teams"&&!draftTab} onClick={()=>navigate()}><Gavel/>My auctions</button>
           <button aria-pressed={draftTab} onClick={()=>navigate("drafts")}><Shield/>My drafts <Badge>{listing.filter(r=>r.draft).length}</Badge></button>

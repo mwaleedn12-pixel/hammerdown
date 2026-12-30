@@ -6,6 +6,7 @@ import {seasonXI} from "@/lib/matchStats";
 import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
 import {colors} from "../admin/model";
+import {SeasonFinish,type PracticeCareer} from "./SeasonFinish";
 import {MatchCentre} from "./MatchCentre";
 import "./future.css";
 import "./match.css";
@@ -71,7 +72,7 @@ function downloadCard(title:string,subtitle:string,lines:string[]){
 export default function Tournament(){
   return <TournamentView app={useAuction()}/>;
 }
-export function TournamentView({app}:{app:Props}){
+export function TournamentView({app,practice}:{app:Props;practice?:PracticeCareer}){
   const {settings,franchises,players,role,activeFranchise,updateSettings,serverNow=Date.now}=app;
   const t=settings.tournament,admin=role==="admin";
   const [view,navigate]=useState("Match centre");
@@ -157,6 +158,7 @@ export function TournamentView({app}:{app:Props}){
     </header>
     <nav className="ad-wrap mc-nav" aria-label="Tournament">{tabs.map(([label,Icon])=>
       <button key={label} className="ad-btn" aria-pressed={view===label} onClick={()=>{navigate(label);if(label==="Match centre")select(null)}}><Icon/>{label}</button>)}</nav>
+    {top&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}
     {active&&t.live&&<div style={{display:view!=="Match centre"||index!==null?"none":undefined}}>
       <MatchCentre key={"live"+t.played} game={active} names={names} clubs={clubs} live={{
         clock:t.live,sides:t.sides,plan:planForMatch,now:serverNow,

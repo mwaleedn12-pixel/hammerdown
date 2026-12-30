@@ -8,6 +8,7 @@ export type HammerdownAuthMode = "login" | "signup" | "forgot";
 
 type HammerdownAuthPageProps = {
   invitedTeam?:string;
+  publicSeat?:boolean;
   invitedAccount?:string;
   switchAccount?:()=>void;
   onBack?:()=>void;
@@ -82,13 +83,13 @@ export function HammerdownAuthPage(props: HammerdownAuthPageProps) {
         <div key={mode} className="hd-card">
           <button className="hp-access-back" type="button" disabled={loading}
             onClick={()=>login || props.invitedTeam && signup ? props.onBack?.() : setMode("login")}>
-            ← Back to {props.invitedTeam && (signup||login)?"invitation":login?"home":"sign in"}
+            ← Back to {props.invitedTeam && (signup||login)?props.publicSeat?"public rooms":"invitation":login?"home":"sign in"}
           </button>
           <div className="hd-pass"><span><Zap size={19} strokeWidth={1.8} /></span>
-            {props.invitedTeam && (login || signup) ? "TEAM INVITATION" : signup ? "CREATE ACCOUNT" : login ? "ACCOUNT ACCESS" : "ACCOUNT RECOVERY"}
+            {props.invitedTeam && (login || signup) ? props.publicSeat?"OPEN TEAM":"TEAM INVITATION" : signup ? "CREATE ACCOUNT" : login ? "ACCOUNT ACCESS" : "ACCOUNT RECOVERY"}
           </div>
           <h1 id="hd-title">{props.invitedTeam && mode !== "forgot" ? "Own "+props.invitedTeam : signup ? "Sign up" : login ? "Welcome back" : "Reset password"}<span>.</span></h1>
-          <p className="hd-description">{props.invitedTeam && mode !== "forgot" ? (joining ? "Confirm your account to join this team." : login ? "Sign in with your existing Hammerdown account to join this team." : "Create an account to accept your invitation."):signup ? "Create a league, join a team by invitation or follow live bids."
+          <p className="hd-description">{props.invitedTeam && mode !== "forgot" ? (joining ? "Confirm your account to join this team." : login ? "Sign in with your existing Hammerdown account to join this team." : props.publicSeat?"Create an account to claim this team.":"Create an account to accept your invitation."):signup ? "Create a league, join a team by invitation or follow live bids."
             : login ? "Sign in to manage your squad or host an auction."
             : "Enter your email address and we’ll send you a one-time code."}</p>
           {props.invitedTeam && !joining && (login || signup) && (

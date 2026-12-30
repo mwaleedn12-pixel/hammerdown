@@ -2,7 +2,7 @@
 
 ## Preview setup
 
-Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for Part 1 even if an earlier draft preview was installed. It adds the move and cover procedures and a private opt-in table. It does not convert existing rooms. It can be run again.
+Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for Part 3 even if a previous draft preview was installed. It adds the draft, room directory, archive and owner ranking procedures and their private tables. It does not convert existing rooms. It can be run again.
 
 Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's values in .env.local or the Vercel Preview environment. Set NEXT_PUBLIC_ISOLATED_ROOMS=true for a separate project. Restart the development server after changing these values. Run npm ci, then npm run dev. Open http://localhost:3000.
 
@@ -36,6 +36,16 @@ For a shared room, open Tournament once the draft or auction finishes. The host 
 The host can change speed, take a timeout or finish the match instantly. During a timeout only unused batting places and legal swaps of future overs can change. The host should keep Tournament open to publish the result. If away, return to the tab to catch up. Participants use the saved seed, plan and timestamp to follow play without a database request per delivery. Match controls use the existing host-only settings save. All clients need the same frontend version.
 
 The match centre shows the score, active pair, bowling figures, partnership and chase equation. Select a completed fixture for local replays. Boundaries and wickets are in Highlights. Awards include Player of the Match and a role-balanced tournament XI, ranked by runs plus 25 points per wicket. The simulation uses estimated abilities and a stylised field. It models legal deliveries and displays tied-match super overs as a result summary. Downloads are PNG cards.
+
+## Part 3 · Careers and public rooms
+
+Open /career from the landing page, My auctions or the owner dashboard. Rooms start unlisted. The host can open Room directory in setup to allow public viewing or open teams, then select Save visibility. The directory shows up to 100 recent listings. Anyone with a viewer link can still watch an unlisted room. Claiming a team requires a signed-in account in an open room before play starts. Active private invitations reserve those teams.
+
+After a tournament final, the host can use Archive season in Match centre. Each participating owner gets a private record of the result, standings and player awards. Champion marks a title, Best Squad rewards the top squad rating with league wins and team ID breaking ties, and Auction Master marks a title earned through an auction. The leaderboard displays only owners who publish a nickname, ranked by titles, league wins and Best Squad awards. Owners can hide their scores again. The server validates room membership, completion and report consistency, but the simulation runs on the host device. Treat the standings as host-confirmed results for friendly competitions.
+
+Use Continue to season to make one new unlisted room with the same owners, rules and teams. Tournament XI players gain 1–3 estimated overall points based on simulated impact, up to 99. In a PSL draft the host can keep one returning player per team instead of the first round. Auction rooms carry previous squads and prices into the existing retention settings. The new room has no previous trades, shortlists, chat or invitations. The original tournament remains accessible from Season history.
+
+In solo practice, choose Tournament preview, start the tournament, finish the fixtures, and archive the result. Practice history stores the last 100 reports in this browser and is separate from public scores. Continue before leaving practice to start the next season. Refreshing the page discards the active game.
 
 ## Offline verification
 

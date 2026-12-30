@@ -192,9 +192,9 @@
 }
 .hd-copy p { max-width: 500px; color: var(--muted); margin-bottom: 28px; font-size: clamp(15px,1.25vw,18px); line-height: 1.6; }
 .hd-promises { display: flex; flex-wrap: wrap; gap: 8px 18px; color: var(--muted); margin-top: 22px; font-size: 13px; font-weight: 600; }
-.hd-promises li, .hd-promises button { display: inline-flex; align-items: center; gap: 7px; }
+.hd-promises li, .hd-promises .hd-rooms-link, .hd-promises button { display: inline-flex; align-items: center; gap: 7px; }
 .hd-promises svg { color: var(--success); }
-.hd-promises button:hover { color: var(--link); }
+.hd-promises .hd-rooms-link:hover, .hd-promises button:hover { color: var(--link); }
 .hd-hero-art { width: 100%; max-width: 660px; height: clamp(300px,34vw,540px); margin-left: auto; }
 .hd-content h2, .hd-dialog h2 { letter-spacing: -1.2px; margin-bottom: 22px; font-size: clamp(24px,2.4vw,34px); font-weight: 600; line-height: 1.15; }
 .hd-league { grid-template-columns: minmax(0,.8fr) minmax(0,1.2fr); padding: 56px 0 8px; }

@@ -94,6 +94,18 @@ begin
    select jsonb_agg(t->>'id' order by random()) into draw from jsonb_array_elements(s->'franchises') t;
    select jsonb_agg(draw->>(case when d->>'snake'='true' and rr%2=1 then n-1-ss else ss end) order by rr,ss)
      into turns from generate_series(0,17) rr cross join generate_series(0,n-1) ss;
+   if d ? 'retained' then
+     if k<>0 then raise exception 'Use a new season'; end if;
+     for f in select jsonb_array_elements_text(draw) loop
+       pid:=d#>>array['retained',f];
+       select ord-1 into strict i from jsonb_array_elements(s->'players') with ordinality x(p,ord)
+         where p->>'id'=pid and p->>'previousFranchiseId'=f and p->>'status'='upcoming';
+       select ord-1 into strict j from jsonb_array_elements(s->'franchises') with ordinality x(t,ord) where t->>'id'=f;
+       s:=jsonb_set(s,array['players',i::text],s->'players'->i||jsonb_build_object('status','sold','soldPrice',0,'soldToFranchiseId',f));
+       s:=jsonb_set(s,array['franchises',j::text,'squadCount'],'1');
+       picks:=picks||jsonb_build_array(jsonb_build_object('team',f,'player',pid,'auto',false,'retained',true));
+     end loop;
+   end if;
    d:=d||jsonb_build_object('order',turns,'picks',picks);
    s:=s||'{"currentPlayerIndex":-1,"currentBids":[],"isTimerRunning":false,"timerExpiresAt":null,"franchiseStatuses":{}}';
    status:='Live';
@@ -137,7 +149,7 @@ begin
      then raise exception 'Select two future picks in the same round'; end if;
    turns:=jsonb_set(jsonb_set(turns,array[i::text],turns->j),array[j::text],turns->i);
    d:=jsonb_set(d,'{order}',turns);
- elsif op='undo' and status in ('Live','Paused') and k>0 then
+ elsif op='undo' and status in ('Live','Paused') and k>(case when d ? 'retained' then n else 0 end) then
    offers:='[]';
    f:=picks->-1->>'team'; pid:=picks->-1->>'player';
    select ord-1,p into strict i,person from jsonb_array_elements(s->'players') with ordinality x(p,ord)
@@ -223,7 +235,7 @@ begin
     floor(extract(epoch from clock_timestamp())*1000)::bigint+left_ms else 0 end);
  -- Mark exactly which row changed. A missed revision always triggers a full read.
  update public.hd_rooms set state=jsonb_set(s,'{settings,draft}',d||jsonb_build_object(
-    'stream',revision+1,'index',case when op in ('undo','pick','auto','tick') then i end))
+    'stream',case when op='start' and d ? 'retained' then 0 else revision+1 end,'index',case when op in ('undo','pick','auto','tick') then i end))
     ||jsonb_build_object('auctionStatus',status) where room_id=r;
 end $$;
 revoke all on function public.hd_psl_draft(text,int,text,text) from public,anon;
@@ -287,4 +299,176 @@ begin
 end $$;
 revoke all on function public.hd_ai_bid(text,bigint,text,text) from public,anon;
 grant execute on function public.hd_ai_bid(text,bigint,text,text) to authenticated;
+-- Part 3. Directory entries are opt-in and separate from private invitations.
+create table if not exists public.hd_directory(
+ room_id text primary key references public.hd_rooms on delete cascade,
+ open_teams boolean not null default false, published timestamptz not null default now()
+);
+create table if not exists public.hd_seasons(
+ room_id text primary key references public.hd_rooms on delete cascade,
+ report jsonb not null, archived timestamptz not null default now(),
+ successor text unique references public.hd_rooms on delete set null
+);
+create table if not exists public.hd_medals(
+ room_id text references public.hd_seasons on delete cascade,user_id uuid,
+ team text, wins int not null, title boolean not null, best boolean not null, master boolean not null,
+ primary key(room_id,user_id)
+);
+create index if not exists hd_owner_medals on public.hd_medals(user_id);
+create table if not exists public.hd_aliases(user_id uuid primary key, nickname text not null);
+create unique index if not exists hd_alias_unique on public.hd_aliases(lower(nickname));
+alter table public.hd_directory enable row level security;
+alter table public.hd_seasons enable row level security;
+alter table public.hd_medals enable row level security;
+alter table public.hd_aliases enable row level security;
+revoke all on public.hd_directory,public.hd_seasons,public.hd_medals,public.hd_aliases from public,anon,authenticated;
+
+create or replace function public.hd_visibility(r text,visibility text default 'read')
+returns text language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s jsonb;
+begin
+ select state into s from public.hd_rooms where room_id=r and host_id=auth.uid() for update;
+ if s is null then raise exception 'Host required'; end if;
+ if visibility='private' then delete from public.hd_directory where room_id=r;
+ elsif visibility in ('watch','open') then
+   if s#>>'{settings,deleted}'='true' or s->>'auctionStatus' not in ('Ready','Live','Paused') then raise exception 'Room unavailable'; end if;
+   insert into public.hd_directory(room_id,open_teams) values(r,visibility='open')
+     on conflict(room_id) do update set open_teams=excluded.open_teams,published=now();
+ end if;
+ return coalesce((select case when open_teams then 'open' else 'watch' end from public.hd_directory where room_id=r),'private');
+end $$;
+
+create or replace function public.hd_browse()
+returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
+ select coalesce(jsonb_agg(item order by published desc),'[]') from (
+ select d.published,jsonb_build_object('id',d.room_id,'name',s#>>'{settings,name}','league',s#>>'{settings,season}',
+ 'draft',coalesce(jsonb_typeof(s#>'{settings,draft}')='object',false),'status',s->>'auctionStatus','start',s#>>'{settings,scheduledStartTime}',
+ 'teams',jsonb_array_length(s->'franchises'),'available',case when d.open_teams and s->>'auctionStatus'='Ready' then
+ (select coalesce(jsonb_agg(jsonb_build_object('id',t->>'id','name',t->>'name')),'[]')
+  from jsonb_array_elements(s->'franchises') t where (t->>'isClaimed') is distinct from 'true'
+   and not exists(select from public.hd_invites i where i.room_id=d.room_id and i.team=t->>'id' and expires>now())
+   and not exists(select from public.hd_seats m where m.room_id=d.room_id and m.franchise_id=t->>'id'))
+ else '[]'::jsonb end) item
+ from public.hd_directory d join public.hd_rooms h using(room_id) cross join lateral (select h.state s) a
+ where s->>'auctionStatus' in ('Ready','Live','Paused') and s#>>'{settings,deleted}' is distinct from 'true'
+ order by d.published desc limit 100) q
+$$;
+
+create or replace function public.hd_open_seat(r text,club text,owner_name text)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s jsonb; ticket uuid;
+begin
+ select state into s from public.hd_rooms where room_id=r for update;
+ if auth.uid() is null or s is null or s->>'auctionStatus' is distinct from 'Ready' or s#>>'{settings,deleted}'='true'
+   or not exists(select from public.hd_directory where room_id=r and open_teams)
+   or not exists(select from jsonb_array_elements(s->'franchises') t where t->>'id'=club and t->>'isClaimed' is distinct from 'true')
+   or exists(select from public.hd_seats where room_id=r and (user_id=auth.uid() or franchise_id=club))
+   or exists(select from public.hd_invites where room_id=r and team=club and expires>now())
+   then raise exception 'This seat is no longer available. Check public rooms.'; end if;
+ delete from public.hd_invites where room_id=r and team=club and expires<=now();
+ insert into public.hd_invites(room_id,team) values(r,club) returning token into ticket;
+ return public.hd_private(r,'claim',jsonb_build_object('team',club,'code',ticket,'name',coalesce(owner_name,'')));
+end $$;
+
+-- One host-confirmed outcome per completed tournament. Freeze the membership for awards.
+create or replace function public.hd_archive(r text, summary jsonb)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s jsonb; t jsonb; n int; past jsonb; tab jsonb; champ text; best_id text; result jsonb;
+begin
+ select state into s from public.hd_rooms where room_id=r and host_id=auth.uid() for update;
+ if s is null or s#>>'{settings,deleted}'='true' then raise exception 'Host required'; end if;
+ select report into past from public.hd_seasons where room_id=r;
+ if found then return past; end if;
+ t:=s#>'{settings,tournament}'; n:=jsonb_array_length(t->'sides'); tab:=summary->'table'; champ:=summary->>'champion';
+ if s->>'auctionStatus' is distinct from 'Completed' or n is null or n<2 or t->>'seed' is distinct from summary->>'seed'
+   or (t->>'played')::int is distinct from (n*(n-1)/2 + case when n>=4 then 3 else 1 end)
+   or jsonb_typeof(tab) is distinct from 'array' or jsonb_array_length(tab)<>n or octet_length(summary::text)>100000
+   or jsonb_typeof(summary->'awards') is distinct from 'array' or jsonb_array_length(summary->'awards')<>3
+   or exists(select from jsonb_array_elements(summary->'awards') a
+     where jsonb_typeof(a->'label') is distinct from 'string' or jsonb_typeof(a->'player') is distinct from 'string'
+       or jsonb_typeof(a->'stat') is distinct from 'string')
+   or (select count(distinct x->>'team') from jsonb_array_elements(tab) x)<>n
+   or not exists(select from jsonb_array_elements(tab) x where x->>'team'=champ)
+   or exists(select from jsonb_array_elements(tab) x where not exists(select from jsonb_array_elements(t->'sides') v where v->>'id'=x->>'team')
+      or jsonb_typeof(x->'name') is distinct from 'string' or jsonb_typeof(x->'team') is distinct from 'string'
+      or jsonb_typeof(x->'nrr') is distinct from 'number' or jsonb_typeof(x->'score') is distinct from 'number'
+      or jsonb_typeof(x->'won') is distinct from 'number'
+      or coalesce((x->>'won')::int,-1) not between 0 and n-1 or coalesce((x->>'score')::int,-1) not between 0 and 100)
+   or (select sum((x->>'won')::int) from jsonb_array_elements(tab) x)<>n*(n-1)/2
+   then raise exception 'Wait for the final result to sync, then retry.'; end if;
+ select x->>'team' into best_id from jsonb_array_elements(tab) x order by (x->>'score')::int desc,(x->>'won')::int desc,x->>'team' limit 1;
+ result:=summary||jsonb_build_object('name',s#>>'{settings,name}','league',s#>>'{settings,season}',
+   'number',coalesce((s#>>'{settings,careerNumber}')::int,1),'best',best_id,
+   'draft',coalesce(jsonb_typeof(s#>'{settings,draft}')='object',false));
+ insert into public.hd_seasons(room_id,report) values(r,result);
+ insert into public.hd_medals(room_id,user_id,team,wins,title,best,master)
+ select r,m.user_id,m.franchise_id,coalesce((x->>'won')::int,0),coalesce(m.franchise_id=champ,false),
+   coalesce(m.franchise_id=best_id,false),
+   coalesce(not (result->>'draft')::boolean and m.franchise_id=champ,false)
+ from public.hd_seats m left join jsonb_array_elements(tab) x on x->>'team'=m.franchise_id
+ where m.room_id=r and (m.role='admin' or x is not null);
+ return result;
+end $$;
+
+create or replace function public.hd_successor(r text,fresh jsonb)
+returns text language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s jsonb; child text; new_id text; seq int; kept jsonb;
+begin
+ select state into s from public.hd_rooms where room_id=r and host_id=auth.uid() for update;
+ if s is null or s#>>'{settings,deleted}'='true' then raise exception 'Host required'; end if;
+ select successor,(report->>'number')::int+1 into child,seq from public.hd_seasons where room_id=r for update;
+ if not found then raise exception 'Archive the season first'; end if;
+ if child is not null then return child; end if;
+ kept:=fresh#>'{settings,draft,retained}';
+ if fresh#>'{settings,tournament}' is not null or fresh#>>'{settings,season}' is distinct from s#>>'{settings,season}'
+   or fresh#>>'{settings,scheduledStartTime}' is null or jsonb_typeof(fresh#>'{settings,draft}') is distinct from jsonb_typeof(s#>'{settings,draft}')
+   or (select jsonb_agg(t->>'id' order by t->>'id') from jsonb_array_elements(s->'franchises') t) is distinct from
+      (select jsonb_agg(t->>'id' order by t->>'id') from jsonb_array_elements(fresh->'franchises') t)
+   or exists(select from jsonb_array_elements(fresh->'players') p where p->>'status' is distinct from 'upcoming' or p->>'soldToFranchiseId' is not null)
+   or (kept is not null and exists(select from jsonb_array_elements(s->'franchises') t where not exists(
+      select from jsonb_array_elements(s->'players') p where p->>'soldToFranchiseId'=t->>'id' and p->>'id'=kept->>(t->>'id'))))
+   then raise exception 'Check the new season and retained players'; end if;
+ -- Never copy a stale owner label from a host tab. Derive the seats under the same room lock.
+ fresh:=jsonb_set(fresh,'{franchises}',(
+   select jsonb_agg((v-'claimedByUserId')||jsonb_build_object('isClaimed',m.user_id is not null,'ownerName',coalesce(m.display_name,'')) order by ord)
+   from jsonb_array_elements(fresh->'franchises') with ordinality f(v,ord)
+   left join public.hd_seats m on m.room_id=r and m.franchise_id=v->>'id' and m.role='team_owner'));
+ new_id:=public.hd_create(jsonb_set(fresh,'{settings,careerNumber}',to_jsonb(seq)));
+ insert into public.hd_seats(room_id,user_id,franchise_id,display_name,role)
+   select new_id,user_id,franchise_id,display_name,role from public.hd_seats where room_id=r and role='team_owner';
+ update public.hd_seasons set successor=new_id where room_id=r;
+ return new_id;
+end $$;
+
+create or replace function public.hd_alias(nick text)
+returns void language plpgsql security definer set search_path=pg_catalog,public as $$
+begin
+ if auth.uid() is null then raise exception 'Sign in first'; end if;
+ if coalesce(trim(nick),'')='' then delete from public.hd_aliases where user_id=auth.uid(); return; end if;
+ if trim(nick) !~ '^[a-zA-Z0-9_ -]{3,24}$' then raise exception 'Use 3–24 letters, digits, spaces, hyphens or underscores.'; end if;
+ insert into public.hd_aliases values(auth.uid(),trim(nick)) on conflict(user_id) do update set nickname=excluded.nickname;
+exception when unique_violation then raise exception 'Choose a different public name';
+end $$;
+
+create or replace function public.hd_career()
+returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
+ select jsonb_build_object('signed',auth.uid() is not null,
+ 'nickname',(select nickname from public.hd_aliases where user_id=auth.uid()),
+ 'history',coalesce((select jsonb_agg(jsonb_build_object('id',m.room_id,'team',m.team,'date',h.archived,
+  'report',h.report,'next',h.successor,'title',m.title,'best',m.best,'master',m.master) order by h.archived desc)
+  from public.hd_medals m join public.hd_seasons h using(room_id) where m.user_id=auth.uid()),'[]'),
+ 'leaders',coalesce((select jsonb_agg(to_jsonb(q) order by titles desc,wins desc,best desc,nickname) from (
+  select a.nickname,count(*) seasons,sum(m.wins) wins,count(*) filter(where m.title) titles,
+    count(*) filter(where m.best) best,count(*) filter(where m.master) masters
+  from public.hd_medals m join public.hd_aliases a using(user_id) where m.team is not null
+  group by a.nickname order by titles desc,wins desc,best desc,nickname limit 100
+ ) q),'[]'))
+$$;
+
+revoke all on function public.hd_visibility(text,text),public.hd_browse(),public.hd_open_seat(text,text,text),
+ public.hd_archive(text,jsonb),public.hd_successor(text,jsonb),public.hd_alias(text),public.hd_career() from public,anon,authenticated;
+grant execute on function public.hd_visibility(text,text),public.hd_open_seat(text,text,text),public.hd_archive(text,jsonb),
+ public.hd_successor(text,jsonb),public.hd_alias(text) to authenticated;
+grant execute on function public.hd_browse(),public.hd_career() to anon,authenticated;
+
 commit;

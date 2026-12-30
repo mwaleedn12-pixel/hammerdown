@@ -33,7 +33,7 @@ export function visitRoom(id:string,owner=false){
 export async function originalProfile(client:SupabaseClient,userId:string){
   const profile=await client.from("psl_user_roles").select("role,franchise_id,display_name").eq("user_id",userId).maybeSingle();
   if(!multiRoomEnabled || profile.error || profile.data || typeof location==="undefined" ||
-      location.pathname==="/join" || new URLSearchParams(location.search).get("role")==="spectator")return profile;
+      location.pathname==="/join" || location.pathname==="/career" || new URLSearchParams(location.search).get("role")==="spectator")return profile;
   const seat=await client.from("hd_seats").select("room_id").eq("user_id",userId)
     .eq("role","team_owner").order("joined",{ascending:false}).limit(1).maybeSingle();
   if(seat.error)return {data:null,error:seat.error};
@@ -54,7 +54,7 @@ export async function scopedProfile(client:SupabaseClient,userId:string) {
     }
     return result;
   }
-  if(data.length && location.pathname!=="/join"){
+  if(data.length && location.pathname!=="/join" && location.pathname!=="/career"){
     visitRoom(data[0].room_id,data[0].role==="team_owner");
   }
   return {data:null,error:result.error};

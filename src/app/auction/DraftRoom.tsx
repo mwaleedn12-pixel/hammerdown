@@ -111,7 +111,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
         })}</tr>)}</tbody></table></div></section>),[board,n,host,paused,swap,busy,k,byId,d.revision]);
   const focused=rows.find(p=>p.id===focus)??rows[0];
   const exportBoard=()=>{
-    const lines=[["Round","Slot","Team","Player","Method"],...picks.map((p,i)=>[String(Math.floor(i/n)+1),draftTier(Math.floor(i/n)+1),club(p.team)?.name??"",byId.get(p.player)?.name??"",p.auto?"Auto":"Manual"])];
+    const lines=[["Round","Slot","Team","Player","Method"],...picks.map((p,i)=>[String(Math.floor(i/n)+1),draftTier(Math.floor(i/n)+1),club(p.team)?.name??"",byId.get(p.player)?.name??"",p.retained?"Retained":p.auto?"Auto":"Manual"])];
     const csv=lines.map(line=>line.map(x=>'"'+x.replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(",")).join("\r\n");
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="PSL-draft.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   };
@@ -130,7 +130,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
           <><button className="ad-btn" disabled={busy} onClick={()=>command(paused?"resume":"pause")}>{paused?"Resume":"Pause"}</button>
           <button className="ad-btn" disabled={busy||!live||!!team?.isClaimed} onClick={()=>command("auto")}>Auto-pick now</button>
           <button className="ad-btn" title="Move this turn to the end of its round" disabled={busy||!live||k%n===n-1||d.skipped===round-1} onClick={()=>command("skip")}>Skip to round end</button>
-          <button className="ad-btn" disabled={busy||!k} onClick={()=>command("undo")}><Undo2/> Undo last pick</button></>}
+          <button className="ad-btn" disabled={busy||k<=(d.retained?n:0)} onClick={()=>command("undo")}><Undo2/> Undo last pick</button></>}
       </>}
       {!!k && <button className="ad-btn" onClick={exportBoard}>Download picks</button>}
       {done && !local && <a href="#tournament" className="ad-btn ad-go">Play tournament →</a>}
@@ -140,13 +140,15 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
     {turns.length>0 && !k && <Lottery teams={turns.slice(0,n).map(id=>club(id)!)}/>}
     {latest && <div key={k} className="future-last pick-reveal" role="status" style={colors(club(last.team)!)}>
       <Photo p={latest} full/><div className="ad-grow"><small>#{k} · {latest.primaryRole} · {ratingsFor(latest).overall} OVR (est.)</small>
-        <h2>{latest.name}</h2>{club(last.team)?.name} {last.auto?"· Auto-pick":""}</div><Crest team={club(last.team)!}/></div>}
+        <h2>{latest.name}</h2>{club(last.team)?.name} {last.retained?"· Retained":last.auto?"· Auto-pick":""}</div><Crest team={club(last.team)!}/></div>}
     {done && <Grades teams={franchises} players={players}/>}
     {team && activeFranchise && <>
       <Shortlist items={watchlists.filter(w=>w.franchiseId===activeFranchise.id)} save={app.saveWishlist} busy={app.wishlistBusy} find={byId}/>
       {app.wishlistIssue&&<p role="alert">{app.wishlistIssue}</p>}
       {!local && <Exchanges d={d} teams={franchises} mine={activeFranchise.id} command={command} busy={busy}/>}
     </>}
+    {d.retained&&<details className="future-box"><summary>Season retentions · First round reserved</summary>
+      {franchises.map(t=><div className="future-row" key={t.id}><Crest team={t}/><b className="ad-grow">{t.name}</b>{byId.get(d.retained![t.id])?.name}</div>)}</details>}
     {!d.order && <div className="future-box"><h2>Draft night</h2><p>The opening order is drawn at random. Three rounds each of Platinum, Diamond and Gold precede five Silver, two Emerging and two Supplementary rounds. If a tier runs out, the turn opens to all eligible players.</p>
       <p>Owners can rank players in the Player pool. Automatic picks prioritise eligible shortlisted players, then squad needs.</p>
       <div className="ad-wrap">{franchises.map(t=><div className="future-seat" key={t.id}><Crest team={t}/>{t.shortName} · {aiLevel(settings,t)?"AI "+aiLevel(settings,t):t.ownerName||"Manual"}</div>)}</div></div>}

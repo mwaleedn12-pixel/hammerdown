@@ -9,7 +9,7 @@ require.extensions[".css"]=()=>{};
 const stub=(id,exports)=>require.cache[require.resolve(id)]={exports};
 let app,request;
 stub("@/context/AuctionContext",{useAuction:()=>app});
-stub("@/lib/supabase",{getSupabase:()=>({rpc:(name,args)=>{request={name,args};return Promise.resolve({error:null})}})});
+stub("@/lib/supabase",{scoped:false,getSupabase:()=>({rpc:(name,args)=>{request={name,args};return Promise.resolve({error:null})}})});
 const {platformCatalogue,baseline}=require("@/lib/platform");
 const {INITIAL_FRANCHISES}=require("@/data/initialFranchises");
 const {eligibleDraft}=require("@/lib/franchiseAI");

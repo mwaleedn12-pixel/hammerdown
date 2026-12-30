@@ -62,6 +62,7 @@ export default function DraftPanels({tab}:{tab:string}){
   const next=mine?d.order?.indexOf(mine.id,picks.length)??-1:-1;
   const rules=<section className="future-box"><h2>Round guide</h2>
     <p>{d.snake?"The order reverses each round.":"The draw order repeats each round."} Each team has {d.seconds}s per pick. An expired turn triggers an automatic pick.</p>
+    {d.retained&&<p>Round one is reserved for returning players. Live picks begin in round two.</p>}
     {draftTiers.map(t=><div key={t} className="future-row"><b>{t}</b><span>Rounds {Array.from({length:18},(_,i)=>i+1).filter(r=>draftTier(r)===t).join(", ")}</span></div>)}
     <p>Pick 18 players including 3–6 overseas, at least two local uncapped players and one wicketkeeper. Emerging rounds are for local uncapped players. Supplementary rounds are open.</p>
     <p>If no eligible player remains in the current category, the pool opens to other eligible players. Teams can exchange future picks within the same round.</p>
@@ -70,10 +71,10 @@ export default function DraftPanels({tab}:{tab:string}){
   if(tab==="players")return <DraftPool/>;
   const history=(limit:number)=><section className="future-box"><h2>{limit?"Recent selections":"Pick results"} <Badge>{picks.length}</Badge></h2>
     {!picks.length&&<p>The first selection will appear here.</p>}
-    {picks.slice(-limit).reverse().map(({player,team,auto},i)=>{
+    {picks.slice(-limit).reverse().map(({player,team,auto,retained},i)=>{
       const p=byId.get(player), club=franchises.find(t=>t.id===team), num=picks.length-i;
       return p&&club&&<div className="future-row" key={player}><b>#{num}</b><Photo p={p}/>
-        <div className="ad-grow"><b>{p.name}</b><small>{club.name} · {draftTier(Math.ceil(num/n))}{auto?" · Auto":""}</small></div><Crest team={club}/></div>;
+        <div className="ad-grow"><b>{p.name}</b><small>{club.name} · {retained?'Retained':draftTier(Math.ceil(num/n))}{auto?" · Auto":""}</small></div><Crest team={club}/></div>;
     })}
   </section>;
   if(tab==="results")return <div className="future">{done&&<Grades teams={franchises} players={players}/>}{history(0)}</div>;
@@ -91,7 +92,7 @@ export default function DraftPanels({tab}:{tab:string}){
           <Badge>{squad.filter(({p})=>p.isUncapped&&!p.isOverseas).length} emerging</Badge>
           <Badge>{squad.filter(({p})=>p.primaryRole==="Wicketkeeper").length} keepers</Badge></div>
         {!compact&&squad.map(({p,i})=><div className="future-row" key={p.id}><Photo p={p}/><div className="ad-grow"><b>{p.name}</b>
-          <small>#{i+1} · {draftTier(Math.floor(i/n)+1)} · {p.primaryRole}</small></div><Rating p={p}/></div>)}
+          <small>#{i+1} · {picks[i].retained?'Retained':draftTier(Math.floor(i/n)+1)} · {p.primaryRole}</small></div><Rating p={p}/></div>)}
       </section>;
     })}
   </div>;

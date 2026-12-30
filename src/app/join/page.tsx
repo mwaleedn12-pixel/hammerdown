@@ -65,9 +65,10 @@ function Invitation({ team, code }: { team: string; code: string }) {
       onSignUp={() => setMode("signup")}
     >
       <HammerdownAuthPage
-        onBack={()=>{sessionStorage.removeItem(inviteKey);location.replace("/join")}}
+        onBack={()=>{sessionStorage.removeItem(inviteKey);location.replace(code==="public-seat"?"/career":"/join")}}
         mode={mode}
         setMode={setMode}
+        publicSeat={code==="public-seat"}
         invitedTeam={app.franchises.find((f) => f.id === team)?.name}
         invitedAccount={account?.email}
         switchAccount={switchAccount}

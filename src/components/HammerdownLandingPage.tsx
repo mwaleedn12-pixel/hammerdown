@@ -74,7 +74,7 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
           <p>Bring in the players, hand each team to its owner, and run the room on the big screen while owners bid from their phones.</p>
           <button className="hd-cta" onClick={onSignUp}>Sign up free <ArrowRight size={17} /></button>
           <ul className="hd-promises">
-            <li><Check size={15} /> Free to use</li>
+            <li><a className="hd-rooms-link" href="/career"><Check size={15}/> Public rooms & rankings</a></li>
             <li><button onClick={onJoinTeam} title="Join as team owner"><Check size={15} /> Join a PSL or IPL team</button></li>
             <li><button onClick={onWatchLive} title="Watch live as spectator"><Check size={15} /> Any phone, live</button></li>
           </ul>

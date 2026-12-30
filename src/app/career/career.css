@@ -1,0 +1,20 @@
+.hd .career-page{max-width:1120px;padding-block:20px 64px;overflow-wrap:anywhere}
+.hd .career-page .future-hero>svg,.hd .career-page .career-medal>svg{color:var(--accent);filter:drop-shadow(0 0 15px #46f4bc66)}
+.hd .career-page .career-medal{background:radial-gradient(ellipse at top right,#04d9a62e,transparent 65%),linear-gradient(128deg,#2b89be27,#774ee61a);border-color:var(--accent)}
+.hd .career-page .career-status{color:var(--accent);padding:5px 10px;border:1px solid var(--line);border-radius:20px;font-size:13px}
+.hd .career-page form{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+.hd .career-page form label{display:grid;gap:6px;min-width:0}
+.hd .career-page summary{cursor:pointer;font-weight:700;color:var(--accent);padding:8px 0}
+.hd .career-page details>*+*{margin-top:12px}
+.hd .career-page table{font-variant-numeric:tabular-nums;width:100%;white-space:nowrap;text-align:left}
+.hd .career-page :is(th,td){padding:12px;border-bottom:1px solid var(--line)}
+.hd .career-page .career-me{color:var(--accent);background:#43e9cb14}
+.hd[data-motion=on] .career-page .future-box{animation:career-enter .24s ease-out}
+@keyframes career-enter{from{transform:translateY(5px);opacity:.4}to{transform:none;opacity:1}}
+@media(max-width:600px){
+ .hd .career-page nav .ad-btn{flex:1 1 120px}
+ .hd .career-page header .ad-btn{font-size:12px;padding:8px}
+ .hd .career-page header .ad-grow,.hd .career-page .future-hero>svg{display:none}
+ .hd .career-page header{gap:6px;justify-content:space-between}
+ .hd .career-page .future-pair,.hd .career-page .future-awards{grid-template-columns:minmax(0,1fr)}
+}

@@ -9,6 +9,7 @@ import {baseline,platformCatalogue} from "@/lib/platform";
 import {eligibleDraft,pickBidder} from "@/lib/franchiseAI";
 import {personalities,recommendations} from "@/lib/ratings";
 import {getNextMinimumIncrement,validateBid} from "@/lib/rules";
+import type {FreshSeason} from "@/lib/career";
 import type {AuctionSettings,Player,WatchlistItem} from "@/types/auction";
 import "../admin/admin.css";
 import "../auction/room.css";
@@ -52,6 +53,24 @@ function draftPick(g:Game,items:WatchlistItem[],id?:string):Game{
     picks:[...picks,{team,player:p.id,auto:!id}]}},
     players:g.players.map(x=>x===p?{...x,status:"sold",soldToFranchiseId:team,soldPrice:0}:x),
     franchises:g.franchises.map(t=>t.id===team?{...t,squadCount:t.squadCount+1}:t)};
+}
+function nextPractice(fresh:FreshSeason,mine:string):Game{
+  const {settings,franchises}=fresh;
+  const draft=settings.draft;
+  const players=shuffle(fresh.players);
+  if(draft){
+    const order=shuffle(franchises.map(t=>t.id));
+    draft.order=Array.from({length:18},(_,i)=>i%2&&draft.snake?order.slice().reverse():order).flat();
+    draft.picks=[];
+    draft.deadline=Date.now()+30000;
+    if(draft.retained)for(const team of order){
+      const p=players.find(p=>p.id===draft.retained![team])!;
+      Object.assign(p,{status:"sold",soldToFranchiseId:team,soldPrice:0});
+      franchises.find(t=>t.id===team)!.squadCount=1;
+      draft.picks.push({player:p.id,team,auto:false,retained:true});
+    }
+  }
+  return {settings,players,franchises:franchises.map(t=>({...t,isClaimed:t.id===mine})),lot:0,amount:0,leader:"",passed:false,result:"",mine,deadline:Date.now()+10000};
 }
 function closeLot(g:Game,p:Player):Game{
   const winner=g.franchises.find(t=>t.id===g.leader);
@@ -127,13 +146,14 @@ export default function Practice(){
   const bid=game&&me&&p&&!d&&!completed?validateBid(nextPrice(game),p,me,game.amount||null,game.players,
     game.settings.minSquadSize,game.settings.maxSquadSize,6e6,game.settings):null;
   return <div className="hd ad stadium" data-theme="dark" data-room="false" data-motion="on"><main className="ad-main">
-    <header className="ad-wrap"><a className="ad-btn" href="/admin">← Dashboard</a><strong className="ad-grow">SOLO PRACTICE · PSL</strong>
+    <header className="ad-wrap"><a className="ad-btn" href="/admin">← Dashboard</a><strong className="ad-grow">SOLO PRACTICE · PSL{game?.settings.careerNumber?" · S"+game.settings.careerNumber:""}</strong>
+      {!game&&<a className="ad-btn" href="/career#practice">Practice history</a>}
       {game&&<>{!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}
       {completed&&!cup&&<button className="ad-btn ad-go" onClick={()=>openCup(true)}>Open tournament</button>}
       <button className="ad-btn" onClick={()=>{play(undefined);list([]);openCup(false)}}>Leave practice</button></>}
     </header>
     {building>0?<section className="future"><div className="future-box"><h2>Drafting practice squads…</h2><progress max="144" value={building}/></div></section>
-    :game&&cup?<LocalCup app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
+    :game&&cup?<LocalCup practice={{team:mine,start:fresh=>{list([]);play(nextPractice(fresh,mine));openCup(false);window.scrollTo(0,0)}}} app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
       updateSettings:patch=>play(current=>current&&({...current,settings:{...current.settings,...patch}}))}}/>
     :!game||!me?<section className="future">
       <div className="future-hero"><div><small>TRAINING GROUND · 7 AI OWNERS</small><h1>Pick your franchise</h1>

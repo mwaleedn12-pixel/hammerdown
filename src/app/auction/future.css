@@ -97,3 +97,11 @@
  .hd .draft-stadium .future-table th{max-width:92px;white-space:normal}
  .hd .pick-reveal .ad-face,.hd .pick-reveal .ad-crest{width:40px;height:40px;flex-basis:40px}
 }
+.hd .season-finish summary{cursor:pointer;font-weight:700;color:var(--accent);padding:10px 0}
+.hd .season-finish details>*+*{margin-top:12px}
+.hd .season-finish .ad-field{min-width:0}
+.hd .season-finish .ad-line select{flex:1;width:0}
+@media(max-width:640px){
+  .hd .season-finish>.ad-wrap>.ad-grow,.hd .season-finish .ad-field{flex-basis:100%}
+  .hd .season-finish .future-pair{grid-template-columns:minmax(0,1fr)}
+}
