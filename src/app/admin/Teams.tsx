@@ -34,6 +34,11 @@ function Guide(){
     ["Viewers","People who watch the auction live without bidding.",<button className="ad-btn" onClick={()=>activate("viewer")}><Eye/>Invite a viewer</button>,false,true],
     ["Start time",stamp(s.scheduledStartTime),<button onClick={()=>show("edit")}><PencilLine/>Change</button>,!!s.scheduledStartTime],
   ];
+  if(s.draft){
+    steps.splice(5,2);
+    steps.splice(1,3,["PSL draft", "18 rounds · "+s.draft.seconds+"s per selection · "+(s.draft.snake?"Snake order":"Fixed order"),
+      <button onClick={()=>activate("room")}>Draft board</button>]);
+  }
   const required=steps.filter(r=>!r[4]);
   const done=required.filter(r=>r[3]!==false).length;
   const task=(row:typeof steps[number],i:number)=>{
@@ -62,9 +67,11 @@ export function AuctionDesk({tab}:{tab:Tab}){
   const xiReady=(active && auctionStatus==="Completed") || hasCompleteSquad(room);
   if(!xiReady && tab==="Playing XIs") tab="Squads";
   const {settings:s,franchises,players,tradeOffers}=room;
+  const hidden=(t:Tab)=>!!s.draft && ["Pre-auction signings","Trades","Rules"].includes(t);
+  if(hidden(tab))tab="Teams";
   const counts=[franchises.length,players.length,players.filter(signed).length,tradeOffers.length,"5/5",players.filter(p=>p.soldToFranchiseId).length];
   return <>
-    <div className="ad-eyebrow">AUCTION</div>
+    <div className="ad-eyebrow">{s.draft?"PSL DRAFT":"AUCTION"}</div>
     <section className={"ad-banner ad-line ad-green"+(isIPL(s)?" hd-ipl":isInternational(s)?" hd-world":"")}>
       <img className="ad-psl" src={leagueLogo(s)} alt={s.season}/>
       <div className="ad-grow"><small>{s.season}</small>
@@ -72,14 +79,14 @@ export function AuctionDesk({tab}:{tab:Tab}){
         <div className="ad-wrap"><Badge>{active?auctionStatus:"Draft"}</Badge>{s.createdAt && <span>Created {stamp(s.createdAt).split(",")[1]}</span>}<Badge>{currency(s)}</Badge></div>
       </div>
       <div className="ad-ops">
-        <button className="ad-btn ad-go" onClick={()=>activate("room")}><Gavel/> Open room</button>
+        <button className="ad-btn ad-go" onClick={()=>activate("room")}><Gavel/> {s.draft?"Open draft room":"Open room"}</button>
         <button className="ad-btn" onClick={()=>show("edit")}><PencilLine/>Edit auction</button>
-        <small><LockKeyhole/>Currency locked · amounts are set</small>
+        <small><LockKeyhole/>{s.draft?"Category picks · No purse":"Currency locked · amounts are set"}</small>
       </div>
     </section>
     <Guide/>
     <nav className="ad-tabs" id="ad-tabs" aria-label="Auction setup">
-      {tabs.map((t,i)=>{if(t==="Playing XIs"&&!xiReady)return null;const Icon=icons[i];return <button key={t} aria-pressed={tab===t} onClick={()=>changeTab(t)}><Icon/>{t}{counts[i]!==undefined && <b>{counts[i]}</b>}</button>})}
+      {tabs.map((t,i)=>{if(hidden(t)||(t==="Playing XIs"&&!xiReady))return null;const Icon=icons[i];return <button key={t} aria-pressed={tab===t} onClick={()=>changeTab(t)}><Icon/>{t}{counts[i]!==undefined && <b>{counts[i]}</b>}</button>})}
     </nav>
     <div key={tab} className="ad-panel">
       {tab==="Teams"?<Teams/>:tab==="Rules"?<Rules/>:tab==="Players"?<Pool/>:tab==="Trades"?<Trades/>:<Rosters tab={tab}/>}

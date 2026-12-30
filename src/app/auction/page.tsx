@@ -5,6 +5,7 @@ import { playerColors } from "@/components/PlayerIdentity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { visibleInAuction } from "@/lib/playerVisibility";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   Gavel,
   LayoutGrid,
@@ -61,7 +62,11 @@ import { DEFAULT_ROOM_ID, scoped } from "@/lib/supabase";
 import { matchesViewerLink } from "@/lib/viewer";
 import { hasCompleteSquad, leagueMoney, roleList } from "../admin/model";
 
+const DraftRoom=dynamic(()=>import("./DraftRoom"),{loading:()=> <DeskLoading label="Loading draft board…"/>});
+const DraftClock=dynamic(()=>import("./DraftRoom").then(m=>m.DraftClock),{ssr:false});
+const Tournament=dynamic(()=>import("./Tournament"),{loading:()=> <DeskLoading label="Loading tournament…"/>});
 const tabIcons: Record<string, typeof Shield> = {
+  tournament:Trophy,
   room: Gavel,
   squad: Shield,
   xi: Target,
@@ -82,6 +87,7 @@ const tabs = {
   trades: "Trades",
   teams: "Teams",
   results: "Results",
+  tournament:"Tournament",
 };
 export default function Auction() {
   const app = useAuction();
@@ -114,7 +120,9 @@ export default function Auction() {
   },[feedback]);
   const xiReady = auctionStatus==="Completed" || totals.complete;
   const dashboard = requestedTab === "dashboard" && role === "team_owner" && !!mine;
-  const tab = requestedTab === "dashboard" && !dashboard ? "room" :
+  const tab = requestedTab==="tournament" && auctionStatus!=="Completed" ? "room" :
+    settings.draft && ["signings","trades","rules"].includes(requestedTab) ? "room" :
+    requestedTab === "dashboard" && !dashboard ? "room" :
     requestedTab==="xi" && !xiReady ? "squad" : requestedTab;
   const [popup, setPopup] = useState<Popup | null>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -195,7 +203,7 @@ export default function Auction() {
       </main>
     );
   const admin = role === "admin";
-  const compact = tab === "room";
+  const compact = tab === "room" && !settings.draft;
   if(app.roomUnavailable || settings.deleted){
     return <main className="hd ad stadium" data-motion={moving?"on":"off"} data-theme={bright?"bright":"dark"}>
       <div className="ad-main">
@@ -227,6 +235,8 @@ export default function Auction() {
   const navigation = (
     <nav ref={navRef} className="ad-tabs" aria-label="Auction room tabs">
       {Object.entries(tabs)
+        .filter(([key])=>(key!=="tournament" || auctionStatus==="Completed") &&
+          (!settings.draft || !["signings","trades","rules"].includes(key)))
         .filter(([key]) => key !== "xi" || xiReady)
         .map(([key, label]) => {
           const Icon = tabIcons[key];
@@ -238,7 +248,7 @@ export default function Auction() {
               onClick={() => (location.hash = key)}
             >
               <Icon />{" "}
-              {key === "squad" && !mine
+              {key==="room" && settings.draft ? "Draft room" : key === "squad" && !mine
                 ? "Squads"
                 : key === "xi" && !mine
                   ? "Playing XIs"
@@ -347,7 +357,8 @@ export default function Auction() {
               </a>
             </section>
           )}
-          {!compact && liveRoom && <RoomSummary />}
+          {settings.draft && <DraftClock/>}
+          {!compact && liveRoom && !settings.draft && <RoomSummary />}
           {!compact && liveRoom && <RtmStatus/>}
           {!compact && mine && app.rtmState?.active && <RtmModal />}
           {!compact && !dashboard && navigation}
@@ -355,7 +366,8 @@ export default function Auction() {
           {!compact && <PanelRecovery><OwnerNotifications/></PanelRecovery>}
           <section key={tab} className="ad-panel">
             <PanelRecovery>
-            {dashboard && mine ? (
+            {tab==="room" && settings.draft ? <DraftRoom/> :
+             tab==="tournament" ? <Tournament/> : dashboard && mine ? (
               <OwnerDashboard team={mine}/>
             ) : tab === "results" ? (
               <Standings />

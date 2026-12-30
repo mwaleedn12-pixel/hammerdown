@@ -1,0 +1,62 @@
+// Render the branch screens without a browser session or network.
+const React=require("react"),renderer=require("react-test-renderer"),assert=require("assert/strict");
+const Module=require("module"),path=require("path"),fs=require("fs"),ts=require("typescript");
+const original=Module._resolveFilename;
+Module._resolveFilename=function(id,...args){return original.call(this,id.startsWith("@/")?path.resolve("src",id.slice(2)):id,...args)};
+require.extensions[".tsx"]=require.extensions[".ts"]=(m,file)=>m._compile(ts.transpileModule(fs.readFileSync(file,"utf8"),{fileName:file,compilerOptions:{
+ jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,file);
+require.extensions[".css"]=()=>{};
+const stub=(id,exports)=>require.cache[require.resolve(id)]={exports};
+let app,request;
+stub("@/context/AuctionContext",{useAuction:()=>app});
+stub("@/lib/supabase",{getSupabase:()=>({rpc:(name,args)=>{request={name,args};return Promise.resolve({error:null})}})});
+const {platformCatalogue,baseline}=require("@/lib/platform");
+const {INITIAL_FRANCHISES}=require("@/data/initialFranchises");
+const {eligibleDraft}=require("@/lib/franchiseAI");
+const Draft=require("@/app/auction/DraftRoom").default,Tournament=require("@/app/auction/Tournament").default;
+const {act}=renderer;
+const players=platformCatalogue(baseline).map(p=>({...p})),teams=INITIAL_FRANCHISES.slice(0,2).map(t=>({...t,isClaimed:true}));
+const order=Array.from({length:18},()=>teams.map(t=>t.id)).flat();
+const draft={order,seconds:30,revision:1,deadline:Date.now()+30000,picks:[]};
+app={players,franchises:teams,role:"admin",auctionStatus:"Live",settings:{draft,id:"mock",season:"HBL PSL 2027"},
+ watchlists:[],refreshAuction:async()=>{},updateSettings:patch=>{app.settings={...app.settings,...patch}}};
+const text=node=>node.children?node.children.map(text).join(""):node;
+let view;
+const render=C=>act(()=>{const el=React.createElement(C);if(view)view.update(el);else view=renderer.create(el)});
+const buttons=label=>view.root.findAllByType("button").filter(b=>text(b).trim().startsWith(label));
+async function main(){
+ try{
+   render(Draft);
+   assert(!buttons("Pick").length);
+   assert(buttons("Auto-pick now")[0].props.disabled);
+   for(const role of ["spectator","team_owner"]){
+     app.role=role;app.activeFranchise=role==="team_owner"?teams[1]:undefined;render(Draft);
+     assert(!buttons("Pick").length && !buttons("Undo").length);
+   }
+   app.activeFranchise=teams[0];render(Draft);
+   await act(async()=>{await buttons("Pick")[0].props.onClick()});
+   assert.equal(request.name,"hd_psl_draft");
+   assert.equal(request.args.choice,eligibleDraft(players,order[0],1).players[0].id);
+   console.log("PASS host, spectator, off-turn and on-turn draft controls");
+   for(const [i,id] of order.entries()){
+     const p=eligibleDraft(players,id,Math.floor(i/2)+1).players[0];
+     assert(p);
+     Object.assign(p,{status:"sold",soldToFranchiseId:id});
+   }
+   app.auctionStatus="Completed";render(Tournament);
+   assert(!buttons("Start tournament").length);
+   app.role="admin";app.activeFranchise=undefined;render(Tournament);
+   assert(!buttons("Start tournament")[0].props.disabled);
+   act(()=>buttons("Start tournament")[0].props.onClick());render(Tournament);
+   act(()=>buttons("Simulate next")[0].props.onClick());render(Tournament);
+   assert.equal(app.settings.tournament.played,1);
+   act(()=>buttons("Finish all")[0].props.onClick());render(Tournament);
+   assert(text(view.root).includes("win the title"));
+   act(()=>buttons("Replay")[0].props.onClick());
+   assert(buttons("Pause").length);
+   act(()=>buttons("Full score")[0].props.onClick());
+   assert(buttons("Replay").length);
+   console.log("PASS two-team tournament creation, host controls, simulation and replay");
+ } finally{if(view)act(()=>view.unmount())}
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

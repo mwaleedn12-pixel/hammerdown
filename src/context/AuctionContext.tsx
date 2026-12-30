@@ -17,12 +17,13 @@ import {
   AdminUser,
   AuctionMessage,
 } from "@/types/auction";
-import { makeClock, makeCountdown, makeRoomFingerprint, mergeLiveUpdate, type Countdown, type LiveUpdate } from "@/lib/liveUpdate";
+import { makeClock, makeCountdown, makeRoomFingerprint, mergeDraft, mergeLiveUpdate, type Countdown, type LiveUpdate } from "@/lib/liveUpdate";
 import { reconcilePlayers } from "@/lib/reconcilePlayers";
 import { INITIAL_FRANCHISES } from "@/data/initialFranchises";
 import { INITIAL_PLAYERS } from "@/data/initialPlayers";
 import { visibleInAuction } from "@/lib/playerVisibility";
 import { PSL_11_SQUADS, Psl11SquadPlayer } from "@/data/psl11Squads";
+import { aiLevel, pickBidder } from "@/lib/franchiseAI";
 import { afterUndo, ownerMove, type OwnerMove } from "@/lib/bidding";
 import { nextRoundPlayer } from "@/lib/lotRules";
 import { supportsAnthems, chooseSaleClip, hasClip, saleDuration } from "@/lib/anthem";
@@ -378,7 +379,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if(!isSupabaseConfigured()) throw Error("Shared room unavailable. Check your connection.");
     if(submitting.current || writingList.current || saveInFlight.current || supabaseSaveTimeoutRef.current)
       throw Error("A change is still saving. Retry in a moment.");
-    const [room,privateData]=await Promise.all([reloadShared.current(),includeWishlist || auctionStatus==="Live" ? reloadPrivate.current(includeWishlist) : true]);
+    const [room,privateData]=await Promise.all([reloadShared.current(),includeWishlist || (auctionStatus==="Live" && !settings.draft) ? reloadPrivate.current(includeWishlist) : true]);
     if(!room || !privateData)throw Error("Couldn't refresh all data. Please retry.");
   };
   const [bidPending,setBidPending]=useState(false);
@@ -386,6 +387,8 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const lastShared = useRef("");
   const lastReceived = useRef("");
   // Ignore countdown ticks and incoming realtime echoes. Only local changes are written.
+  const activeRole = useRef(role);
+  activeRole.current=role;
   const [fingerprint] = useState(makeRoomFingerprint);
   const receiveRoom = useCallback((state: Record<string, unknown>) => {
     if(scoped && ((state.settings as AuctionSettings)?.id!==DEFAULT_ROOM_ID ||
@@ -399,7 +402,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const prior=remoteRoom.current;
     remoteRoom.current=state;
     setRoomIssue("");
-    const key = fingerprint(state);
+    // Only the host publishes shared snapshots. Owners and viewers can use the
+    // monotonic server revision and avoid serializing the catalogue and history.
+    const key = scoped && state.revision!=null && activeRole.current!=="admin"
+      ? "rev-"+state.revision : fingerprint(state);
     lastReceived.current = key;
     if (key === lastShared.current) return;
     if(supabaseSaveTimeoutRef.current) clearTimeout(supabaseSaveTimeoutRef.current);
@@ -432,9 +438,6 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     submitting.current=true;
     setBidPending(true);
     try {
-      const update=move.type==="chat"
-        ? {...snapshot,messages:[...((snapshot.messages || []) as AuctionMessage[]),move.message]}
-        : ownerMove(snapshot,move,clock.now());
       if(scoped && compact.current && move.type!=="chat"){
         const start=Date.now();
         const {data,error}=await client.rpc("hd_live_move",{r:DEFAULT_ROOM_ID,expected:snapshot.revision,move});
@@ -471,6 +474,9 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           return fail("The room updated. Check the latest bid before bidding again.");
         return fail(error?.message || "Check the current price before trying again.");
       }
+      const update=move.type==="chat"
+        ? {...snapshot,messages:[...((snapshot.messages || []) as AuctionMessage[]),move.message]}
+        : ownerMove(snapshot,move,clock.now());
       const {revision,...body}=update as Record<string,unknown>;
       const {error}=await client.rpc(scoped?"hd_save":"psl_save_auction_state",{
         p_room_id:DEFAULT_ROOM_ID,p_state:body,...(scoped?{expected:revision}:{})});
@@ -540,6 +546,10 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Owners and viewers never publish snapshots. Avoid serializing the
       // entire catalogue twice per incoming bid on their devices.
       if (role !== "admin" || (scoped && (!DEFAULT_ROOM_ID || settings.id!==DEFAULT_ROOM_ID))) return;
+      if(scoped && lastShared.current.startsWith("rev-") && remoteRoom.current){
+        // Authentication can resolve after the initial public room snapshot.
+        lastShared.current=lastReceived.current=fingerprint(remoteRoom.current);
+      }
       const key = fingerprint(stateToSave);
       if (isSupabaseConfigured() && remoteReady.current && key!==lastShared.current) {
         lastShared.current=key;
@@ -904,7 +914,16 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             const before=lastShared.current;
             let failed=false;
             const started=Date.now();
-            let state=await fetchRemoteAuctionState(DEFAULT_ROOM_ID,()=>{failed=true});
+            const prior=remoteRoom.current;
+            let state:Record<string,unknown>|null=null;
+            if(scoped && prior?.revision && (prior.settings as AuctionSettings)?.draft){
+              const {data,error}=await client.rpc("hd_draft_read",{r:DEFAULT_ROOM_ID,known:prior.revision});
+              if(!error && data){
+                clock.sample(data.serverMs,started);
+                state=mergeDraft(prior,data);
+              }
+            }
+            state??=await fetchRemoteAuctionState(DEFAULT_ROOM_ID,()=>{failed=true});
             // An empty read can race session restoration or a newly created room.
             // Do not turn a read failure into a persisted deletion.
             if(scoped && !state?.settings && !disposed && !remoteRoom.current){
@@ -2358,109 +2377,27 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   };
 
-  // --- Automated Bot Bidding Engine (Only Islamabad United is manual, 7 other franchises automated) ---
-  const botBiddingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-  useEffect(() => {
-    if (
-      auctionStatus !== "Live" ||
-      !isTimerRunning ||
-      role!=="admin" || !settings.botBiddingEnabled ||
-      rtmState?.active ||
-      !currentPlayer ||
-      currentPlayer.status !== "upcoming"
-    ) {
-      if (botBiddingTimeoutRef.current) {
-        clearTimeout(botBiddingTimeoutRef.current);
-        botBiddingTimeoutRef.current = null;
-      }
-      return;
-    }
-
-    if (!timerExpiresAt || timerExpiresAt - clock.now() <= 3000) return;
-
-    // Pick a natural, human-like delay between 2200ms and 4800ms
-    const randomDelay = Math.floor(Math.random() * 2600) + 2200;
-
-    botBiddingTimeoutRef.current = setTimeout(() => {
-      if (
-        auctionStatus !== "Live" ||
-        !isTimerRunning ||
-        rtmState?.active ||
-        !currentPlayer ||
-        currentPlayer.status !== "upcoming"
-      ) {
-        return;
-      }
-
-      if (timerExpiresAt - clock.now() <= 3000) return;
-      const manualTeamId = settings.manualFranchiseId || "iu";
-      const currentLeadingFranchiseId = highestBid ? highestBid.franchiseId : null;
-
-      // Eligible bot franchises (all except IU and current leader)
-      const eligibleBots = franchises.filter((f) => {
-        if (f.id === manualTeamId || f.isClaimed) return false;
-        if (f.id === currentLeadingFranchiseId) return false;
-        if (franchiseStatuses[f.id] === "out") return false;
-
-        const minInc = highestBid ? getNextMinimumIncrement(highestBid.amount, settings.basePrices) : 0;
-        const proposed = highestBid ? highestBid.amount + minInc : currentPlayer.basePrice;
-        if (!validateBid(proposed,currentPlayer,f,highestBid?.amount??null,players,
-          settings.minSquadSize,settings.maxSquadSize,settings.basePrices?.[0]?.price,settings).valid) return false;
-
-        // Realistic valuation threshold
-        const maxValuationMultipliers: Record<string, number> = {
-          Platinum: 2.8,
-          Diamond: 2.2,
-          Gold: 1.8,
-          Silver: 1.5,
-          Emerging: 1.4,
-          Supplementary: 1.3,
-        };
-        const maxPrice = currentPlayer.basePrice * (maxValuationMultipliers[currentPlayer.category] || 1.8);
-        if (proposed > maxPrice) return false;
-
-        return true;
-      });
-
-      if (eligibleBots.length > 0) {
-        // Probability check so bots act realistically
-        const probMap: Record<string, number> = {
-          Platinum: 0.85,
-          Diamond: 0.75,
-          Gold: 0.65,
-          Silver: 0.50,
-          Emerging: 0.45,
-          Supplementary: 0.40,
-        };
-        const prob = probMap[currentPlayer.category] || 0.60;
-        if (Math.random() < prob) {
-          const chosenBot = eligibleBots[Math.floor(Math.random() * eligibleBots.length)];
-          placeBid(chosenBot.id);
-        }
-      }
-    }, randomDelay);
-
-    return () => {
-      if (botBiddingTimeoutRef.current) {
-        clearTimeout(botBiddingTimeoutRef.current);
-      }
-    };
-  }, [
-    auctionStatus,
-    isTimerRunning,
-    settings.botBiddingEnabled,
-    role,
-    settings.manualFranchiseId,
-    rtmState,
-    currentPlayer,
-    currentPlayerIndex,
-    highestBid,
-    franchises,
-    franchiseStatuses,
-    players,
-    timerExpiresAt,
-  ]);
+  // A seat claimed by a person immediately stops participating in automation.
+  useEffect(()=>{
+    if(role!=="admin" || !settings.botBiddingEnabled || settings.draft || auctionStatus!=="Live" ||
+      !isTimerRunning || rtmState || currentPlayer?.status!=="upcoming" || !timerExpiresAt)return;
+    const remaining=timerExpiresAt-clock.now();
+    if(remaining<=900)return;
+    const id=setTimeout(async()=>{
+      if(timerExpiresAt-clock.now()<500 || saveInFlight.current || supabaseSaveTimeoutRef.current)return;
+      const team=pickBidder(settings,players,franchises,currentPlayer,highestBid?.franchiseId,
+        highestBid?.amount,franchiseStatuses);
+      if(!team)return;
+      if(!scoped || !settings.aiOwners){await placeBid(team.id);return}
+      const snapshot=remoteRoom.current,client=getSupabase();
+      if(!snapshot || !client || snapshot.timerExpiresAt!==timerExpiresAt)return;
+      const {data,error}=await client.rpc("hd_ai_bid",{r:settings.id,expected:snapshot.revision,f:team.id,pid:currentPlayer.id});
+      if(error?.code==="PGRST202"){setRoomIssue("Install future-draft.sql before enabling AI owners.");return}
+      if(error || !data || !acceptUpdate(data))await reloadShared.current();
+    },Math.min(remaining-600,1500+Math.random()*1800));
+    return ()=>clearTimeout(id);
+  },[role,settings,auctionStatus,isTimerRunning,rtmState,currentPlayer,timerExpiresAt,franchises,
+    players,highestBid,franchiseStatuses,clock,acceptUpdate]);
 
   // Schedule once per decision, even if other room events cause a re-render.
   const resolveCurrent=useRef(resolveRtm);
@@ -2505,7 +2442,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(()=>{
     if(scoped || role!=="admin" || !rtmState?.active || rtmState.answer || auctionStatus!=="Live")return;
     const actor=rtmState.stage==="awaiting_raise"?rtmState.highestBidderFranchiseId:rtmState.originalFranchiseId;
-    if(franchises.some(f=>f.id===actor && f.isClaimed) || (rtmState.expiresAt??0)<=Date.now()+3500)return;
+    if(!franchises.some(f=>f.id===actor && aiLevel(settings,f)) || (rtmState.expiresAt??0)<=Date.now()+3500)return;
     // If the original franchise is a BOT (not Islamabad United), simulate bot decision within 3.5s
     const manualTeamId = settings.manualFranchiseId || "iu";
     let botRtmTimeout: NodeJS.Timeout | null = null;

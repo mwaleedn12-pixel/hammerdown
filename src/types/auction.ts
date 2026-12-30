@@ -152,7 +152,17 @@ export interface AuctionSettings {
   enableRTM: boolean;
   rtmCardsPerFranchise: number;
   scheduledStartTime?: string;
-  // Automated Bot Bidding (testing mode)
+  draft?: {
+    seconds: number;
+    snake: boolean;
+    revision: number;
+    order?: string[];
+    picks?: {team:string; player:string; auto:boolean}[];
+    deadline?: number;
+    left?: number;
+  };
+  aiOwners?: Record<string, "Easy" | "Medium" | "Hard">;
+  tournament?: import("@/lib/tournament").Tournament;
   botBiddingEnabled?: boolean;
   manualFranchiseId?: string; // defaults to 'iu' (Islamabad United)
   // Dynamic Admin Rules

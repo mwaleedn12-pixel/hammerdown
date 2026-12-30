@@ -2,6 +2,24 @@ import type { AuctionEventLog, AuctionMessage, Bid } from "@/types/auction";
 
 type Snapshot = Record<string, unknown>;
 
+export function mergeDraft(room:Snapshot, update:{revision:number;fields:Snapshot} | null){
+  if(!update || !Number.isSafeInteger(update.revision))return null;
+  if(update.revision===room.revision)return room;
+  const {draft,player,franchises,auctionStatus}=update.fields as {
+    draft:{index:number|null; revision:number};player:{id:string}|null;franchises:unknown[];auctionStatus:string};
+  const settings=room.settings as {draft:{revision:number}};
+  if(update.revision!==Number(room.revision)+1 || !draft || !settings.draft ||
+    draft.revision!==settings.draft.revision+1 || !Array.isArray(franchises))return null;
+  let players=room.players as {id:string}[];
+  if(draft.index!==null){
+    if(!player || players[draft.index]?.id!==player.id)return null;
+    players=players.slice();
+    players[draft.index]=player;
+  }
+  return {...room,revision:update.revision,settings:{...settings,draft},auctionStatus,franchises,players,
+    ...(room.auctionStatus==="Ready"?{currentPlayerIndex:-1,currentBids:[],franchiseStatuses:{},isTimerRunning:false,timerExpiresAt:null}:{})};
+}
+
 // React and mergeLiveUpdate replace changed collections. Cache each immutable
 // slice independently so a bid never copies the catalogue into a new string.
 // Compare content on refetch too, where even unchanged arrays have new identities.

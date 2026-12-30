@@ -28,7 +28,7 @@ export const stamp = (iso?: string | number) => iso ? new Date(iso).toLocaleStri
 }) : "Start time not set";
 export const signed = (p: Player) => p.status === "retained" || p.status === "direct_signing";
 export const cost = (p: Player) => p.additionalSigning ? 0 : (p.soldPrice ?? p.currentPrice);
-export const acquired = (p: Player) => p.tradedIn ? "Traded in" : p.additionalSigning ? "Additional DS" : p.status === "direct_signing" ? "DS" : p.status === "retained" ? "Retained" : "Bought";
+export const acquired = (p: Player) => p.tradedIn ? "Traded in" : p.additionalSigning ? "Additional DS" : p.status === "direct_signing" ? "DS" : p.status === "retained" ? "Retained" : p.status==="sold" && p.soldPrice===0 ? "Drafted" : "Bought";
 export function hasCompleteSquad({settings, players, franchises}: Pick<AuctionSetup,"settings"|"players"|"franchises">) {
   const counts=new Map<string,number>();
   for(const {soldToFranchiseId:id} of players){
@@ -49,7 +49,8 @@ export const limits = (s: AuctionSettings) => ({
 });
 
 export function newDraft(source: AuctionSettings, name: string, scheduledStartTime: string, ipl:boolean|"international"=false): AuctionSetup {
-  source={...source,inactiveClubs:undefined,playTeamAnthem:!ipl,maxOverseasPlayingXI:4};
+  source={...source,inactiveClubs:undefined,playTeamAnthem:!ipl,maxOverseasPlayingXI:4,
+    draft:undefined,tournament:undefined,aiOwners:undefined,manualFranchiseId:undefined};
   if (ipl==="international") {
     const draft=newDraft(source,name,scheduledStartTime);
     return {

@@ -1,4 +1,6 @@
+import { aiLevel } from "@/lib/franchiseAI";
 import { CatalogueRows } from "@/components/CatalogueRows";
+import { AiOwners } from "./AiOwners";
 import {
   Heart,
   Eye,
@@ -929,11 +931,11 @@ export function Room({
           <article
             className={"ad-themed hd-sweep" + (leader === f ? " leading" : "")}
             key={f.id}
-            data-online={present.has(f.id)}
+            data-online={present.has(f.id)||!!aiLevel(settings,f)}
             role="button"
             tabIndex={0}
-            aria-label={"View " + teamName(f) + " squad · Owner " + (present.has(f.id)?"in room":"away")}
-            title={present.has(f.id)?"Owner in room":"Owner away"}
+            aria-label={"View " + teamName(f) + " squad · " + (aiLevel(settings,f)?"AI owner":present.has(f.id)?"Owner in room":"Owner away")}
+            title={aiLevel(settings,f)?"AI owner":present.has(f.id)?"Owner in room":"Owner away"}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -951,7 +953,7 @@ export function Room({
               <div>
                 <strong><i className="hd-seat-light" aria-hidden="true"/>{teamName(f)}</strong>
                 {followed===f && <small>★ Following</small>}
-                {lobby && <small>{f.ownerName || "No owner"}</small>}
+                {aiLevel(settings,f)?<small>AI · {aiLevel(settings,f)}</small>:lobby && <small>{f.ownerName || "No owner"}</small>}
               </div>
             </div>
             <small className="ad-wrap">
@@ -981,7 +983,7 @@ export function Room({
     : undefined;
   const split = Math.ceil(franchises.length / 2);
   const needsSetup = !players.some(x=>x.status==="upcoming");
-  const passed=allPassed(franchises.filter(f=>present.has(f.id) && (f.squadCount??0)<settings.maxSquadSize).map(f=>f.id),
+  const passed=allPassed(franchises.filter(f=>(present.has(f.id)||!!aiLevel(settings,f)) && (f.squadCount??0)<settings.maxSquadSize).map(f=>f.id),
     leader?.id,app.franchiseStatuses);
   const closeEarly=admin && live && joined && opened && passed && app.isTimerRunning &&
     !app.rtmState && settings.autoSellOnAllOut!==false && settings.autoCloseBidding!==false;
@@ -1126,6 +1128,7 @@ export function Room({
         {mine && live && <PauseRequests/>}
         {admin && status !== "Completed" && (
           <div className="hd-room-actions">
+            {(lobby || paused) && <AiOwners/>}
             {(live || paused) && <small className="hd-keys">Shift + P pause · S sell · U unsold · N next</small>}
             {lobby && (
               <a className="hd-setup" href={setupUrl}>
@@ -1341,6 +1344,11 @@ export function Room({
               </div>}
               {admin && !app.rtmState?.active && (
                 <div className="ad-wrap">
+                  {live && app.isTimerRunning && settings.botBiddingEnabled && franchises
+                    .filter(t=>!t.isClaimed&&!t.claimedByUserId&&!aiLevel(settings,t))
+                    .map(t=><button key={t.id} className="ad-btn" disabled={leader===t || app.bidPending}
+                      onClick={async()=>{const result=await app.placeBid(t.id,next);notice(result.message)}}>
+                      Bid for {t.shortName} · {money(next)}</button>)}
                   {live && !app.isTimerRunning && !app.rtmState && (
                     <button className="ad-btn" onClick={app.reopenBidding}>
                       Reopen bidding
@@ -1711,7 +1719,7 @@ export function Room({
                 {franchises.map((t) => (
                   <Badge key={t.id}>
                     <Crest team={t} />
-                    {t.shortName} · {ready.has(t.id)?"Ready":present.has(t.id)?"Online":"Offline"}
+                    {t.shortName} · {aiLevel(settings,t)?"AI "+aiLevel(settings,t):ready.has(t.id)?"Ready":present.has(t.id)?"Online":"Offline"}
                   </Badge>
                 ))}
               </div>

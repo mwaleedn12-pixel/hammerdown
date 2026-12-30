@@ -80,7 +80,10 @@ function PresetStats({ipl=false}:{ipl?:boolean}){
   return <span className="ad-wrap ad-preset-stats">{(ipl?[...catalogueOptions(true,desk.iplCatalogue).map(o=>o.label+" "+o.players.length),"8 base prices","10 teams","INR 125 Cr","Squad 18–25"]:[...catalogueOptions(false,desk.catalogue).map(o=>o.label+" "+o.players.length),"4 base prices","0 signings","Budget PKR "+v.purse+" Cr","Squad "+v.minimum+"–"+v.maximum]).map(s=><Badge key={s}>{s}</Badge>)}</span>;
 }
 
-function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetup;save:(name:string,start:string,rules:TradeRules,pool:Player[],retain:boolean)=>void;remove?:()=>void}){
+function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetup;save:(name:string,start:string,rules:TradeRules,pool:Player[],retain:boolean,draft?:AuctionSetup["settings"]["draft"])=>void;remove?:()=>void}){
+  const [draft,format]=useState(false);
+  const [seconds,clock]=useState(30);
+  const [snake,reverse]=useState(true);
   const ipl=preset===true,world=preset==="international";
   const [retain,allow]=useState(false);
   const [name,setName]=useState(room?.settings.name || (world?"International Auction":ipl?"TATA IPL 2027 Auction":"HBL PSL 2027 Auction"));
@@ -96,7 +99,20 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
   const [date,setDate]=useState(local.slice(0,10));
   const [time,setTime]=useState(local.slice(11,16));
   const start=date && time ? date+"T"+time+":00+05:00" : "";
-  return <ModalBox title={room?"Edit auction":"Create auction"}>
+  return <ModalBox title={room?"Edit auction":draft?"Create PSL draft":"Create auction"}>
+    {!room && !preset && multiRoomEnabled && <>
+      <strong>Room format</strong>
+      <div className="ad-duo">{["Auction","PSL draft"].map((label,i)=><button key={label} aria-pressed={draft===!!i} className={"ad-btn "+(draft===!!i?"ad-go":"")} onClick={()=>{
+        format(!!i); if(i && pool==="empty")setPool("large");
+        if(["HBL PSL 2027 Auction","HBL PSL 2027 Draft"].includes(name))setName("HBL PSL 2027 "+(i?"Draft":"Auction"));
+      }}>{label}</button>)}</div>
+      {draft && <div className="ad-mini">
+        <strong>18 rounds · No bidding</strong>
+        <p>Three Platinum, three Diamond, three Gold, five Silver, two Emerging and two Supplementary picks per team. The draw sets the first round.</p>
+        <label className="ad-field">Pick timer<select value={seconds} onChange={e=>clock(Number(e.target.value))}>{[15,30,45,60,90].map(n=><option key={n} value={n}>{n} seconds</option>)}</select></label>
+        <label className="ad-line"><input type="checkbox" checked={snake} onChange={e=>reverse(e.target.checked)}/> Reverse order each round (snake)</label>
+      </div>}
+    </>}
     {!room && <>
       {world ? <div className="ad-green ad-mini hd-world"><div className="ad-line"><img className="ad-psl" src="/hammerdown/world.svg" alt=""/><div><h3>International</h3><small>18 teams · PKR {defaults?.purse ?? 45} Cr · Squad {defaults?.minimum ?? 16}–{defaults?.maximum ?? 20}</small></div></div>
         <p>Both leagues and extra international players share one pool. New international players start at PKR 60 L. IPL base prices use mock PKR tiers. Retentions keep the previous number of lakhs.</p>
@@ -106,11 +122,11 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
         <div className="ad-line"><img src="/hammerdown/psl.png" alt="" className="ad-psl"/><div><h3>HBL PSL 2027</h3><small>HBL PSL 2027 · PKR · 8 teams</small></div></div>
         <Stack items={teams}/>
       </div>}
-      {!world && <PresetStats ipl={ipl}/>}
+    {!world && !draft && <PresetStats ipl={ipl}/>}
       <label className="ad-field">Starting player catalogue
         <select value={pool} onChange={e=>setPool(e.target.value)}>
           {choices.map(c=><option key={c.id} value={c.id}>{c.label} ({c.players.length})</option>)}
-          <option value="empty">Start empty</option>
+          {!draft && <option value="empty">Start empty</option>}
         </select>
       </label>
     </>}
@@ -123,8 +139,8 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
       {(date||time) && <button className="ad-btn" onClick={()=>{setDate("");setTime("")}}>Clear</button>}
     </div>
     <small>{start?stamp(start):"You can change this later."} <Badge>Asia/Karachi</Badge></small>
-    <TradeOptions rules={rules} set={setRules} locked={!!room && locked}/>
-    <Actions label={room?"Save changes":"Create auction"} disabled={!validTradeRules(rules) || name.trim().length<3 || !start || !Number.isFinite(Date.parse(start))} onSave={()=>save(name.trim(),start,rules,choices.find(c=>c.id===pool)?.players ?? [],retain)}>
+    {!draft && !room?.settings.draft && <TradeOptions rules={rules} set={setRules} locked={!!room && locked}/>}
+    <Actions label={room?"Save changes":draft?"Create draft":"Create auction"} disabled={(!draft && !validTradeRules(rules)) || name.trim().length<3 || !start || !Number.isFinite(Date.parse(start))} onSave={()=>save(name.trim(),start,rules,choices.find(c=>c.id===pool)?.players ?? [],retain,draft?{seconds,snake,revision:0}:undefined)}>
       {remove && <button className="ad-btn ad-danger" onClick={remove}><Trash2/>Delete auction</button>}
     </Actions>
   </ModalBox>;
@@ -238,7 +254,7 @@ function Workspace({user}:{user:AdminUser}){
     if(!keepOpen) close();
     else notice("");
   };
-  const edit=async (name:string,scheduledStartTime:string,windows:TradeRules,pool:Player[],retain:boolean)=>{
+  const edit=async (name:string,scheduledStartTime:string,windows:TradeRules,pool:Player[],retain:boolean,format?:AuctionSetup["settings"]["draft"])=>{
     if(!scheduledStartTime || !Number.isFinite(Date.parse(scheduledStartTime)))return notice("Select the date and time.");
     if(all.some(r=>r.settings.id!==selected?.settings.id && r.settings.name.toLowerCase()===name.toLowerCase())) return notice("Choose a different auction name.");
     if(selected) return save({settings:{...room.settings,name,scheduledStartTime,...windows,...(locked?{allowTradesBeforeAuction:room.settings.allowTradesBeforeAuction}:{})}});
@@ -251,6 +267,10 @@ function Workspace({user}:{user:AdminUser}){
       settings.lastSeason=(pool.length?pool:worldOptions(catalogue,iplCatalogue)[0].players).flatMap(p=>
         p.previousFranchiseId && p.lastPSLPrice ? [{team:p.previousFranchiseId,playerId:p.id,name:p.name,price:p.lastPSLPrice}] : []);
     } else if(preset===true) settings.lastSeason=iplHistoryFor(iplCatalogue);
+    if(format && !preset)Object.assign(settings,{draft:format,enableRTM:false,rtmCardsPerFranchise:0,
+      allowRetentions:false,maxRetentions:0,maxSignings:0,maxAdditionalSignings:0,maxDirectForeignSignings:0,
+      signingsLocked:true,allowTradesBeforeAuction:false,allowTradesAfterAuction:false,
+      minSquadSize:18,maxSquadSize:18,minOverseasSquad:3,maxOverseasSquad:6,minUncappedU23Squad:2});
     const players=applyHistory(pool,settings);
     const draft=rebalance({...seed,franchises:[]},{...seed,settings,players});
     const error=invalidSetup(draft);
