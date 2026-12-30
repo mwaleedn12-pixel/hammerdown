@@ -27,6 +27,16 @@ Open /practice or choose Solo practice in My auctions. Pick one of eight PSL fra
 - In Super Admin → Player catalogue, select OVR. Adjust each attribute and publish for new rooms. These numbers are simulation estimates. The practice catalogue stays local. Draft grades use average player strength and role balance.
 - Install matching frontend and SQL versions in development. Live auction bid confirmation uses the existing compact path. Draft commands return a compact acknowledgement and fall back to a fresh read if a room revision was missed.
 
+## Part 2 · T20 match centre
+
+Open /practice and choose Tournament preview to auto-draft eight PSL squads on this device. A completed practice draft or auction also offers Open tournament. Practice is temporary and never writes tournament data to a hosted room.
+
+For a shared room, open Tournament once the draft or auction finishes. The host sets the initial XI and bowling rotation, chooses a pitch, flips the coin, and sets the toss decision. Without a manual toss decision the winning side bats. Start live match uses the shared room clock. Simulate next settles a single match immediately. Finish all matches runs the remaining fixtures with default plans.
+
+The host can change speed, take a timeout or finish the match instantly. During a timeout only unused batting places and legal swaps of future overs can change. The host should keep Tournament open to publish the result. If away, return to the tab to catch up. Participants use the saved seed, plan and timestamp to follow play without a database request per delivery. Match controls use the existing host-only settings save. All clients need the same frontend version.
+
+The match centre shows the score, active pair, bowling figures, partnership and chase equation. Select a completed fixture for local replays. Boundaries and wickets are in Highlights. Awards include Player of the Match and a role-balanced tournament XI, ranked by runs plus 25 points per wicket. The simulation uses estimated abilities and a stylised field. It models legal deliveries and displays tied-match super overs as a result summary. Downloads are PNG cards.
+
 ## Offline verification
 
 Run `node scripts/future.test.cjs` for the local PostgreSQL draft, AI, score and replay tests. Run `node scripts/future-ui.test.cjs` for UI controls, then `node scripts/auction-flow.test.cjs --compact` for shared bids. Repeat the last test with --ipl, --world and --rapid. Use `npm run build` to check the production bundle.

@@ -75,6 +75,34 @@ async function main(){
    act(()=>buttons("Full score")[0].props.onClick());
    assert(buttons("Replay").length);
    console.log("PASS two-team tournament creation, host controls, simulation and replay");
+   act(()=>buttons("Awards")[0].props.onClick());
+   assert(text(view.root).includes("Team of the Tournament"));
+   act(()=>buttons("Fixtures & points")[0].props.onClick());
+   assert(text(view.root).includes("Points table"));
+   act(()=>buttons("Match centre")[0].props.onClick());
+   let now=10000;
+   app.serverNow=()=>now;
+   app.settings.tournament={...app.settings.tournament,played:0};
+   render(Tournament);
+   act(()=>buttons("Flip coin")[0].props.onClick());
+   act(()=>buttons("Bowl first")[0].props.onClick());
+   act(()=>buttons("Start live match")[0].props.onClick());render(Tournament);
+   assert.equal(app.settings.tournament.plans[0].decision,"Bowl");
+   act(()=>buttons("5×")[0].props.onClick());render(Tournament);
+   now+=1200;
+   act(()=>buttons("Strategic timeout")[0].props.onClick());render(Tournament);
+   assert.equal(app.settings.tournament.live.position,5);
+   assert(text(view.root).includes("Bowler · over 2"));
+   app.role="spectator";render(Tournament);
+   assert(!buttons("Resume").length&&!buttons("Instant result").length);
+   assert(!buttons("Finish all").length);
+   app.role="admin";render(Tournament);
+   act(()=>buttons("Resume")[0].props.onClick());render(Tournament);
+   act(()=>buttons("Instant result")[0].props.onClick());render(Tournament);
+   assert(!app.settings.tournament.live);
+   assert.equal(app.settings.tournament.played,1);
+   assert(text(view.root).includes("PLAYER OF THE MATCH"));
+   console.log("PASS live match speed, timeout, viewer controls, result, standings and awards");
  } finally{if(view)act(()=>view.unmount())}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

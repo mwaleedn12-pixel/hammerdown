@@ -1,67 +1,96 @@
-import {useEffect,useMemo,useState} from "react";
-import {Trophy,Play,Pause} from "lucide-react";
+import {useMemo,useState} from "react";
+import {Trophy,Radio,CalendarDays,Medal,Download} from "lucide-react";
 import {useAuction} from "@/context/AuctionContext";
-import {makeSide,season,type Side,type Match} from "@/lib/tournament";
-import type {Player} from "@/types/auction";
+import {makeSide,season,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
+import {seasonXI} from "@/lib/matchStats";
+import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
+import {colors} from "../admin/model";
+import {MatchCentre} from "./MatchCentre";
 import "./future.css";
+import "./match.css";
 
-const overs=(n:number)=>Math.floor(n/6)+"."+n%6;
+const defaultPlan:Plan={};
+const surfaces:Pitch[]=["Balanced","Flat","Green","Spin-friendly"];
+type Props=Pick<ReturnType<typeof useAuction>,"settings"|"players"|"franchises"|"role"|"updateSettings"> &
+  Partial<Pick<ReturnType<typeof useAuction>,"activeFranchise"|"serverNow">>;
 
-function Scorecard({game,names,teams}:{game:Match;names:Map<string,Player>;teams:Map<string,string>}){
-  const balls=game.first.balls.concat(game.second.balls);
-  const [position,seek]=useState(balls.length),[playing,play]=useState(false);
-  useEffect(()=>{
-    if(!playing)return;
-    if(position>=balls.length){play(false);return}
-    const id=setTimeout(()=>seek(position+1),350);
-    return ()=>clearTimeout(id);
-  },[playing,position,balls.length]);
-  const complete=position===balls.length;
-  return <section className="future-box">
-    <div className="ad-wrap"><h2>{game.stage} · {teams.get(game.home)} vs {teams.get(game.away)}</h2>
-      <button className="ad-btn" onClick={()=>{if(complete)seek(0);play(!playing)}}>{playing?<Pause/>:<Play/>}{playing?"Pause":complete?"Replay":"Play"}</button>
-      <button className="ad-btn" onClick={()=>{seek(balls.length);play(false)}}>Full score</button>
-    </div>
-    <input aria-label="Ball by ball" type="range" value={position} min={0} max={balls.length} onChange={e=>seek(+e.target.value)}/>
-    <div className="future-pair">{[game.first,game.second].map((inning,i)=>{
-      const delivered=inning.balls.slice(0,Math.max(0,position-(i?game.first.balls.length:0)));
-      const last=delivered[delivered.length-1];
-      return <div key={inning.team}><small>{teams.get(inning.team)} · {overs(delivered.length)} overs</small>
-        <h2>{last?.score??0}/{last?.wickets??0}</h2>
-        <details><summary>Batting & bowling</summary>
-          {Array.from(new Set(delivered.map(b=>b.bat))).map(id=>{
-            const events=delivered.filter(b=>b.bat===id);
-            return <div className="future-line" key={id}>{names.get(id)?.name}<b>{events.reduce((s,x)=>s+x.runs,0)} ({events.length})</b></div>
-          })}
-          <hr/>{Array.from(new Set(delivered.map(b=>b.bowl))).map(id=>{
-            const events=delivered.filter(b=>b.bowl===id);
-            return <div className="future-line" key={id}>{names.get(id)?.name}<b>{events.filter(b=>b.out).length}/{events.reduce((s,x)=>s+x.runs,0)} · {overs(events.length)}</b></div>
-          })}
+function MatchSetup({t,fixture,names,clubs,begin}:{t:Competition;fixture:Fixture;names:Map<string,Player>;clubs:Map<string,Franchise>;begin:(plan:Plan,live:boolean)=>void}){
+  const [plan,change]=useState<Plan>({});
+  const [flipped,toss]=useState(false);
+  const winner=tossWinner(fixture,matchSeed(t.seed,t.played));
+  return <section className="future-box mc-pre">
+    <header className="ad-wrap"><h2 className="ad-grow">Match setup</h2>
+      <label>Pitch <select aria-label="Pitch" disabled={flipped} value={plan.pitch??"Balanced"} onChange={e=>change({...plan,pitch:e.target.value as Pitch})}>
+        {surfaces.map(p=><option key={p}>{p}</option>)}</select></label>
+    </header>
+    <p>{plan.pitch==="Green"?"Seamers get extra movement, especially in the powerplay.":plan.pitch==="Spin-friendly"?"Spin bowlers get extra grip.":plan.pitch==="Flat"?"A true bounce favours boundary hitting.":"Even conditions for batters and bowlers."}</p>
+    <div className="future-pair">{[fixture.home,fixture.away].map(id=>{
+      const side=t.sides.find(s=>s.id===id)!, club=clubs.get(id)!;
+      const order=battingOrder(side,plan);
+      return <div className="future-box draft-roster" key={id} style={colors(club)}>
+        <div className="ad-line"><Crest team={club}/><b>{club.name}</b></div>
+        <details><summary>Batting order · {names.get(order[0])?.name} opens</summary>
+          {order.map((player,i)=><label key={i} className="future-line">{i+1}
+            <select aria-label={club.name+" batting "+(i+1)} value={player} onChange={e=>change({...plan,batting:{...plan.batting,[id]:swapAt(order,i,order.indexOf(e.target.value))}})}>
+              {order.map(p=><option key={p} value={p}>{names.get(p)?.name}</option>)}</select></label>)}
         </details>
-      </div>
+      </div>;
     })}</div>
-    {complete && <h3>{teams.get(game.winner)} won {game.tieBreak?"· "+game.tieBreak:""}</h3>}
-    <details open><summary>Commentary</summary><div className="future-feed">
-      {balls.slice(0,position).reverse().map((b,i)=>{
-        const n=position-i;
-        return <p key={n}><b>{overs(n>game.first.balls.length?n-game.first.balls.length:n)}</b> · {names.get(b.bowl)?.name} to {names.get(b.bat)?.name} — {b.out?"Wicket!":b.runs===6?"Six!":b.runs===4?"Four!":b.runs?b.runs+" run"+(b.runs===1?"":"s"):"Dot ball"}</p>
-      })}
-    </div></details>
+    <div className="ad-wrap">{flipped?<div className="ad-wrap"><span className="mc-coin">{clubs.get(winner)?.shortName}</span>
+      <b>{clubs.get(winner)?.name} won the toss</b>
+      {(["Bat","Bowl"] as const).map(d=><button className="ad-btn" key={d} aria-pressed={(plan.decision??"Bat")===d} onClick={()=>change({...plan,decision:d})}>{d} first</button>)}
+    </div>:<button className="ad-btn" onClick={()=>toss(true)}>Flip coin</button>}
+      <span className="ad-grow"/>
+      <button className="ad-btn ad-go" onClick={()=>begin(plan,true)}><Radio/>Start live match</button>
+      <button className="ad-btn" onClick={()=>begin(plan,false)}>Simulate next</button>
+    </div>
+    {!flipped&&<small>Skip the toss animation to let the winning team bat first.</small>}
   </section>;
 }
 
+function downloadCard(title:string,subtitle:string,lines:string[]){
+  const canvas=document.createElement("canvas");
+  canvas.width=1080;canvas.height=370+lines.length*84;
+  const g=canvas.getContext("2d");
+  if(!g)return;
+  const gradient=g.createLinearGradient(0,0,1080,canvas.height);
+  gradient.addColorStop(0,"#10213c");gradient.addColorStop(1,"#045459");
+  g.fillStyle=gradient;g.fillRect(0,0,1080,canvas.height);
+  g.fillStyle="#66ffe3";g.fillRect(0,0,1080,12);
+  g.font="bold 30px sans-serif";g.fillText("HAMMERDOWN    /    T20 SIMULATION",64,88);
+  g.font="bold 66px sans-serif";g.fillStyle="white";g.fillText(title,64,184,950);
+  g.font="36px sans-serif";g.fillStyle="#ffbf86";g.fillText(subtitle,64,248,950);
+  lines.forEach((text,i)=>{
+    g.fillStyle="#ffffff0d";g.fillRect(60,298+i*84,960,76);
+    g.fillStyle="white";g.fillText(text,86,348+i*84,910);
+  });
+  const a=document.createElement("a");a.download="Hammerdown-"+title+".png";a.href=canvas.toDataURL();a.click();
+}
+
 export default function Tournament(){
-  const {settings,franchises,players,role,activeFranchise,updateSettings}=useAuction();
-  const t=settings.tournament, admin=role==="admin";
+  return <TournamentView app={useAuction()}/>;
+}
+export function TournamentView({app}:{app:Props}){
+  const {settings,franchises,players,role,activeFranchise,updateSettings,serverNow=Date.now}=app;
+  const t=settings.tournament,admin=role==="admin";
+  const [view,navigate]=useState("Match centre");
   const [index,select]=useState<number|null>(null);
   const [excluded,exclude]=useState<string[]>([]);
   const [plans,plan]=useState<Record<string,string[]>>({});
   const names=useMemo(()=>new Map(players.map(p=>[p.id,p])),[players]);
+  const clubs=useMemo(()=>new Map(franchises.map(f=>[f.id,f])),[franchises]);
   const teams=new Map(franchises.map(f=>[f.id,f.shortName]));
-  const competition=useMemo(()=>t?season(t,players):null,[t,players]);
-  const sides=useMemo(()=>franchises.map(f=>makeSide(f,players,settings.maxOverseasPlayingXI??4,
+  // Rebuild past results only after a match ends, never on ticks or tactical changes.
+  const competition=useMemo(()=>t?season(t,players):null,[t?.seed,t?.played,t?.sides,players]);
+
+  const sides=useMemo(()=>t?[]:franchises.map(f=>makeSide(f,players,settings.maxOverseasPlayingXI??4,
     settings.season==="International"?0:settings.minOverseasPlayingXI??0)),[franchises,players,settings]);
+  const next=competition?.games[t?.played??0];
+  const planForMatch=t?.plans?.[t.played]??defaultPlan;
+  const active=useMemo(()=>t?.live&&next?
+    playMatch(next,t.sides,names,matchSeed(t.seed,t.played),planForMatch):null,
+    [next,t?.seed,t?.played,t?.sides,!!t?.live,names,planForMatch]);
   if(!t||!competition){
     const participating=sides.filter((s,i)=>!excluded.includes(franchises[i].id));
     const ready=participating.length>=2 && participating.every(Boolean);
@@ -72,8 +101,8 @@ export default function Tournament(){
     };
     return <div className="future">
       <header className="future-hero"><div><small>20 OVERS · ROUND ROBIN · PLAYOFFS</small><h1>Tournament setup</h1>
-        <p>Check the batting order before starting. Empty spots are filled from each squad. The XI and five-bowler rotation are fixed at the start.</p>
-        <p>Simulated outcomes use player roles, past prices and a shared random draw.</p></div>
+        <p>Check the batting order before starting. Empty spots are filled from each squad. The XI is locked when you start. You can change the batting order and bowling rotation for each match.</p>
+        <p>Simulated results use estimated ratings, pitch conditions and a shared random draw.</p></div>
         {activeFranchise && <a className="ad-btn" href="#xi">Edit my XI</a>}
         {admin && <button className="ad-btn ad-go" disabled={!ready} onClick={start}>Start tournament · {participating.length} teams</button>}
       </header>
@@ -83,7 +112,7 @@ export default function Tournament(){
         return <section className="future-box" key={team.id}><div className="ad-line"><Crest team={team}/><h2>{team.name}</h2>
           {admin && <label className="ad-line"><input type="checkbox" style={{width:"auto"}} checked={!excluded.includes(team.id)}
             onChange={e=>exclude(e.target.checked?excluded.filter(id=>id!==team.id):[...excluded,team.id])}/> Play</label>}</div>
-          {side?<><ol>{side.xi.map(id=><li key={id}>{names.get(id)?.name} {side.captain===id?"· C":side.vice===id?"· VC":""}</li>)}</ol>
+          {side?<><details><summary>Playing XI · {names.get(side.captain)?.name} (C)</summary><ol>{side.xi.map(id=><li key={id}>{names.get(id)?.name} {side.captain===id?"· C":side.vice===id?"· VC":""}</li>)}</ol></details>
             <small>Bowling rotation · 4 overs each</small>
             {(plans[team.id]?.every(id=>side.xi.includes(id))?plans[team.id]:side.attack).map((id,j)=><label className="future-line" key={j}>{j+1}
               <select aria-label={team.name+" bowler "+(j+1)} value={id} disabled={!admin||excluded.includes(team.id)} onChange={e=>{
@@ -96,29 +125,71 @@ export default function Tournament(){
       })}</div>
     </div>
   }
-  const {results,table,games,total,champion,orange,purple,mvp}=competition;
-  const game=results[index??results.length-1];
-  const next=games[results.length];
-  const run=(played:number)=>{select(null);updateSettings({tournament:{...t,played}})};
-  return <div className="future">
-    <header className="future-hero"><div><small>T20 · {results.length} / {total} MATCHES</small>
-      {champion?<div className="future-win"><Trophy/><h1>{franchises.find(f=>f.id===champion)?.name} win the title</h1></div>:
-        <><h1>{teams.get(next.home)} vs {teams.get(next.away)}</h1><p>Up next · {next.stage}</p></>}
+  const {results,table,games,total,champion,orange,purple,mvp,stats}=competition;
+  const game=results[index??results.length-1]??results[results.length-1];
+  const publish=(patch:Partial<Competition>)=>{if(admin)updateSettings({tournament:{...t,...patch}})};
+  const run=(played:number,p?:Plan)=>{
+    if(!admin)return;
+    select(null);navigate("Match centre");
+    publish({played,live:undefined,plans:p?{...t.plans,[t.played]:p}:t.plans});
+  };
+  const begin=(plan:Plan,live:boolean)=>{
+    if(!live){run(t.played+1,plan);return}
+    select(null);
+    publish({plans:{...t.plans,[t.played]:plan},live:{at:serverNow(),position:0,paused:false,speed:1}});
+  };
+  const best=champion?seasonXI(stats,names):[];
+  const fullName=(id:string)=>clubs.get(id)?.name??id;
+  const top=champion&&clubs.get(champion);
+  const entered=t.sides.find(s=>s.id===activeFranchise?.id);
+  const tabs=[["Match centre",Radio],["Fixtures & points",CalendarDays],["Awards",Medal]] as const;
+  return <div className="future mc-tournament">
+    <header className="future-hero">
+      <div><small>T20 SIMULATION · {results.length} / {total} MATCHES</small>
+        {top?<div className="future-win" style={colors(top)}><Trophy/><Crest team={top}/><h1>{top.name} win the title</h1></div>:
+        next&&<><h1>{teams.get(next.home)} vs {teams.get(next.away)}</h1><p>{active?t.live?.paused?"Strategic timeout":"Live match":"Up next"} · {next.stage}</p></>}
       </div>
-      {admin && !champion && <div className="ad-wrap"><button className="ad-btn ad-go" onClick={()=>run(t.played+1)}>Simulate next</button>
-        <button className="ad-btn" onClick={()=>run(total)}>Finish all matches</button></div>}
+      {admin&&!champion&&!active&&<button className="ad-btn" onClick={()=>run(total)}>Finish all matches</button>}
+      {entered&&<button className="ad-btn" onClick={()=>downloadCard("My tournament XI",fullName(entered.id),entered.xi.map((id,i)=>
+        (i+1)+".  "+names.get(id)?.name+(id===entered.captain?" (C)":id===entered.vice?" (VC)":"")+" · "+names.get(id)?.primaryRole))}><Download/>My XI card</button>}
+      {top&&<button className="ad-btn" onClick={()=>downloadCard("Champions",top.name,["T20 · "+total+" matches","Final · "+teams.get(game.home)+" vs "+teams.get(game.away),
+        "MVP · "+names.get(mvp.id)?.name,mvp.runs+" runs · "+mvp.wickets+" wickets"])}><Download/>Champion card</button>}
     </header>
-    {!!results.length && <div className="future-awards">{[orange,purple,mvp].map((stat,i)=><div key={i} className="future-box">
-      <small>{["Orange cap","Purple cap","MVP"][i]}</small><div className="ad-line"><Photo p={names.get(stat.id)!}/><b>{names.get(stat.id)?.name}</b></div>
-      {stat.runs} runs · {stat.wickets} wickets</div>)}</div>}
-    <div className="future-layout">
+    <nav className="ad-wrap mc-nav" aria-label="Tournament">{tabs.map(([label,Icon])=>
+      <button key={label} className="ad-btn" aria-pressed={view===label} onClick={()=>{navigate(label);if(label==="Match centre")select(null)}}><Icon/>{label}</button>)}</nav>
+    {active&&t.live&&<div style={{display:view!=="Match centre"||index!==null?"none":undefined}}>
+      <MatchCentre key={"live"+t.played} game={active} names={names} clubs={clubs} live={{
+        clock:t.live,sides:t.sides,plan:planForMatch,now:serverNow,
+        change:admin?(clock,plan)=>publish({live:clock,plans:{...t.plans,[t.played]:plan}}):undefined,
+        finish:admin?()=>run(t.played+1):undefined
+      }}/>
+    </div>}
+    {view==="Match centre"&&<>
+      {active&&index!==null&&<button className="ad-btn ad-go" onClick={()=>select(null)}>Back to live match</button>}
+      {next&&!active&&index===null&&(admin?<MatchSetup key={t.played} t={t} fixture={next} names={names} clubs={clubs} begin={begin}/>:
+        <p className="future-box">Waiting for the host to start the next match.</p>)}
+      {index!==null&&!active&&<button className="ad-btn" onClick={()=>select(null)}>Back to latest match</button>}
+      {game&&(!active||index!==null)&&<MatchCentre key={game.stage+game.home+game.away} game={game} names={names} clubs={clubs}/>}
+    </>}
+    {view==="Fixtures & points"&&<div className="future-layout">
       <div className="future-box"><h2>Points table</h2><div className="future-table"><table>
         <thead><tr>{["Team","P","W","L","NRR","Pts"].map(h=><th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{table.map(l=><tr key={l.team}><th>{teams.get(l.team)}</th><td>{l.played}</td><td>{l.won}</td><td>{l.played-l.won}</td><td>{l.nrr.toFixed(3)}</td><td><b>{l.points}</b></td></tr>)}</tbody>
+        <tbody>{table.map((l,i)=><tr className="mc-rank" key={l.team+l.played} style={{animationDelay:i*22+"ms"}}><th>{i+1} · {teams.get(l.team)}</th><td>{l.played}</td><td>{l.won}</td><td>{l.played-l.won}</td><td>{l.nrr.toFixed(3)}</td><td><b>{l.points}</b></td></tr>)}</tbody>
       </table></div></div>
-      <div className="future-box"><h2>Fixtures</h2><div className="future-feed">{games.map((g,i)=><button className="future-line" key={i} disabled={!results[i]} aria-pressed={game===results[i]&&!!game} onClick={()=>select(i)}>
-        <span>{g.stage} · {teams.get(g.home)} v {teams.get(g.away)}</span><b>{results[i]?teams.get(results[i].winner)+" won":"—"}</b></button>)}</div></div>
-    </div>
-    {game&&<Scorecard key={game.stage+game.home+game.away} game={game} names={names} teams={teams}/>}
-  </div>
+      <div className="future-box"><h2>Fixtures</h2><div className="future-feed">{games.map((g,i)=><button className="future-line" key={i} disabled={!results[i]&&i!==t.played}
+        onClick={()=>{select(i===t.played?null:i);navigate("Match centre")}}>
+        <span>{g.stage} · {teams.get(g.home)} v {teams.get(g.away)}</span><b>{results[i]?teams.get(results[i].winner)+" won":i===t.played?active?"Live":"Next":"—"}</b></button>)}</div></div>
+    </div>}
+    {view==="Awards"&&<>
+      {!results.length?<p className="future-box">Awards appear after the first match.</p>:<div className="future-awards">{[orange,purple,mvp].map((stat,i)=><div key={i} className="future-box draft-roster" style={colors(clubs.get(stat.team)!)}>
+        <small>{["Orange cap","Purple cap","MVP"][i]} · {teams.get(stat.team)}</small><div className="ad-line"><Photo p={names.get(stat.id)!}/><b>{names.get(stat.id)?.name}</b></div>
+        {stat.runs} runs · {stat.wickets} wickets</div>)}</div>}
+      {champion?<div className="future-box"><div className="ad-wrap"><h2 className="ad-grow">Team of the Tournament</h2>
+        <button className="ad-btn" onClick={()=>downloadCard("Team of the Tournament",fullName(champion)+" · Champions",best.map((s,i)=>(i+1)+".  "+names.get(s.id)?.name+" · "+teams.get(s.team)+" · "+s.runs+" runs / "+s.wickets+" wkts"))}><Download/>Download XI</button></div>
+        <small>Simulation impact · 1 point per run and 25 per wicket, with spots reserved for each role.</small>
+        {best.map((s,i)=><div className="future-row" key={s.id}><b>{i+1}</b><Photo p={names.get(s.id)!}/><div className="ad-grow"><b>{names.get(s.id)?.name}</b><small>{names.get(s.id)?.primaryRole} · {teams.get(s.team)}</small></div>
+          <b>{s.runs} runs · {s.wickets} wkts</b></div>)}
+      </div>:<p>The tournament XI is announced after the final.</p>}
+    </>}
+  </div>;
 }

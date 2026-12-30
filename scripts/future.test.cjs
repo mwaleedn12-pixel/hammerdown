@@ -121,6 +121,58 @@ async function main(){
    for(const id of new Set(x.balls.map(b=>b.bowl)))assert(x.balls.filter(b=>b.bowl===id).length<=24);
  }
  assertOk(true,"2–18 team pairings, 31 matches, points, NRR, bowling limits, deterministic replay and playoffs");
+ {
+   const {playMatch,matchSeed,ballPosition,rotationOptions,legalRotation,swapAt,tossWinner}=require("@/lib/tournament");
+   const {readScore,matchStar,seasonXI,figures}=require("@/lib/matchStats");
+   const pool=new Map(final.players.map(p=>[p.id,p]));
+   const fixture=result.games[0],seed=matchSeed(t.seed,0);
+   const run=plan=>playMatch(fixture,sides,pool,seed,plan);
+   assert.deepEqual(run({}),result.results[0]);
+   const m=run({pitch:"Green",decision:"Bowl"});
+   assert.equal(m.second.team,tossWinner(fixture,seed));
+   assert.notDeepEqual(m.first.balls,run({pitch:"Flat",decision:"Bowl"}).first.balls);
+   const batting=sides.find(s=>s.id===m.first.team), bowling=sides.find(s=>s.id===m.second.team);
+   const choices=rotationOptions(bowling,{},3);
+   assert(choices.size>=2);
+   for(const lineup of choices.values())assert(legalRotation(lineup,bowling.attack));
+   const p={pitch:"Green",decision:"Bowl",batting:{[batting.id]:swapAt(batting.xi,9,10)},
+     bowling:{[bowling.id]:Array.from(choices.values())[1]}};
+   const changed=run(p);
+   assert.deepEqual(changed.first.balls.slice(0,18),m.first.balls.slice(0,18));
+   assert.deepEqual(season({...t,played:1,plans:{0:p}},final.players).results[0],changed);
+   const clock={at:1000,position:12,speed:5,paused:false};
+   assert.equal(ballPosition(clock,2200,140),17);
+   assert.equal(ballPosition({...clock,paused:true},4800,140),12);
+   assert.equal(ballPosition(clock,900000,140),140);
+   assert.equal(ballPosition(clock,900,140),12);
+   for(const match of result.results){
+     const end=match.first.balls.length+match.second.balls.length;
+     assert(readScore(match,end).complete);
+     assert.equal(readScore(match,match.first.balls.length).needed,match.first.runs+1);
+     for(let i=0;i<=end;i++){
+       const score=readScore(match,i);
+       assert(Number.isFinite(score.rate)&&Number.isFinite(score.required));
+       if(score.last?.out)assert.equal(score.stand,0);
+       if(!score.complete){
+         const next=score.innings.balls[score.count];
+         assert(pool.has(next.partner)&&next.partner!==next.bat);
+         if(score.last){
+           const previous=score.last;
+           const changeEnds=Boolean(previous.runs%2)!==(score.count%6===0);
+           assert.equal(changeEnds?next.bat:next.partner,previous.partner);
+         }
+       }
+     }
+     const stats=figures(match.first.balls);
+     assert.equal(Array.from(stats.batting.values()).reduce((a,b)=>a+b.runs,0),match.first.runs);
+     assert.equal(Array.from(stats.bowling.values()).reduce((a,b)=>a+b.wickets,0),match.first.wickets);
+     assert(pool.has(matchStar(match).id));
+   }
+   const best=seasonXI(result.stats,pool);
+   assert.equal(new Set(best.map(p=>p.id)).size,11);
+   assert(best.some(s=>pool.get(s.id).primaryRole==="Wicketkeeper"));
+   console.log("PASS pitch, toss, live speed, timeout, protected overs, deterministic tactics, scorecards and tournament XI");
+ }
  // Test pick negotiations and owner-only cover on an isolated room.
  const practice=uid();
  const step=(rev,op,choice=null)=>query("select hd_psl_draft($1,$2,$3,$4)",practice,rev,op,choice);

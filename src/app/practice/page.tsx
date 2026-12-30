@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import dynamic from "next/dynamic";
 import {useAuction} from "@/context/AuctionContext";
 import {newDraft,teams,colors,money} from "../admin/model";
 import {Crest,Photo} from "../admin/ui";
@@ -14,6 +15,7 @@ import "../auction/room.css";
 import "../admin/desk-refresh.css";
 import "../auction/future.css";
 
+const LocalCup=dynamic(()=>import("../auction/Tournament").then(m=>m.TournamentView),{loading:()=> <p>Opening match centre…</p>});
 function shuffle<T>(list:T[]){
   const a=list.slice();
   for(let i=a.length-1;i>0;i--){
@@ -85,13 +87,28 @@ export default function Practice(){
   const [game,play]=useState<Game>();
   const [items,list]=useState<WatchlistItem[]>([]);
   const [fast,speed]=useState(false);
+  const [cup,openCup]=useState(false);
+  const [building,progress]=useState(0);
+  async function preview(){
+    let g=start(settings,mine,level,true);
+    const total=g.settings.draft!.order!.length;
+    for(let i=0;i<total;i++){
+      if(i%12===0){
+        progress(i+1);
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      g=draftPick(g,[]);
+      if(g.result)break;
+    }
+    progress(0);play(g);openCup(!g.result);
+  }
   const d=game?.settings.draft;
   const turn=d?.order?.[d.picks!.length];
   const me=game?.franchises.find(t=>t.id===mine);
   const p=game?.players[game.lot];
   const completed=d?!turn:!p||game?.franchises.every(t=>t.squadCount>=game.settings.maxSquadSize);
   useEffect(()=>{
-    if(!game||completed||game.result||!p)return;
+    if(!game||cup||completed||game.result||!p)return;
     if(d){
       const delay=turn===mine?Math.max(0,d.deadline!-Date.now()):!d.picks?.length?1850:fast?240:1600;
       const timer=setTimeout(()=>play(draftPick(game,items)),delay);
@@ -106,22 +123,27 @@ export default function Practice(){
       else if(g.passed||g.leader===mine)play(closeLot(g,p));
     },fast?450:1250);
     return ()=>{clearTimeout(close);clearTimeout(tick)};
-  },[game,items,fast,turn,d,p,mine,completed]);
+  },[game,items,fast,turn,d,p,mine,completed,cup]);
   const bid=game&&me&&p&&!d&&!completed?validateBid(nextPrice(game),p,me,game.amount||null,game.players,
     game.settings.minSquadSize,game.settings.maxSquadSize,6e6,game.settings):null;
   return <div className="hd ad stadium" data-theme="dark" data-room="false" data-motion="on"><main className="ad-main">
     <header className="ad-wrap"><a className="ad-btn" href="/admin">← Dashboard</a><strong className="ad-grow">SOLO PRACTICE · PSL</strong>
-      {game&&<><button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>
-      <button className="ad-btn" onClick={()=>{play(undefined);list([])}}>Leave practice</button></>}
+      {game&&<>{!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}
+      {completed&&!cup&&<button className="ad-btn ad-go" onClick={()=>openCup(true)}>Open tournament</button>}
+      <button className="ad-btn" onClick={()=>{play(undefined);list([]);openCup(false)}}>Leave practice</button></>}
     </header>
-    {!game||!me?<section className="future">
+    {building>0?<section className="future"><div className="future-box"><h2>Drafting practice squads…</h2><progress max="144" value={building}/></div></section>
+    :game&&cup?<LocalCup app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
+      updateSettings:patch=>play(current=>current&&({...current,settings:{...current.settings,...patch}}))}}/>
+    :!game||!me?<section className="future">
       <div className="future-hero"><div><small>TRAINING GROUND · 7 AI OWNERS</small><h1>Pick your franchise</h1>
       <p>Local session with the bundled PSL catalogue. Refreshing resets your progress. Live rooms and records stay unchanged.</p></div></div>
       <div className="future-pair">{teams.map(t=><button key={t.id} style={colors(t)} aria-pressed={mine===t.id} className="future-seat" onClick={()=>choose(t.id)}>
         <Crest team={t}/><strong>{t.name}</strong></button>)}</div>
       <div className="ad-wrap"><select aria-label="Difficulty" value={level} onChange={e=>difficulty(e.target.value as typeof level)}>{["Easy","Medium","Hard"].map(l=><option key={l}>{l}</option>)}</select>
       <button className="ad-btn ad-go" onClick={()=>play(start(settings,mine,level,true))}>Start draft</button>
-      <button className="ad-btn" onClick={()=>play(start(settings,mine,level,false))}>Start auction</button></div>
+      <button className="ad-btn" onClick={()=>play(start(settings,mine,level,false))}>Start auction</button>
+      <button className="ad-btn" onClick={preview}>Tournament preview · Auto-draft 8 teams</button></div>
     </section>:d?<>{game.result&&<p role="alert">{game.result}</p>}<DraftView app={{...game,activeFranchise:me,auctionStatus:completed?"Completed":"Live",role:"team_owner",
       watchlists:items,standIns:[],wishlistBusy:false,wishlistIssue:"",refreshAuction:async()=>{},saveWishlist:async next=>{
         list(next.slice().sort((a,b)=>(a.rank??99999)-(b.rank??99999)));return true},

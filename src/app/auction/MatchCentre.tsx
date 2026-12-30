@@ -1,0 +1,138 @@
+import {useEffect,useMemo,useRef,useState} from "react";
+import {FastForward,Pause,Play} from "lucide-react";
+import type {Franchise,Player} from "@/types/auction";
+import {ballMs,ballPosition,battingOrder,bowlingOrder,rotationOptions,swapAt,type Match,type MatchClock,type Pace,type Plan,type Side} from "@/lib/tournament";
+import {figures,matchStar,overs,readScore} from "@/lib/matchStats";
+import {Crest,Photo} from "../admin/ui";
+import {colors} from "../admin/model";
+import {MatchGround} from "./MatchGround";
+import "./match.css";
+
+type Clubs=Map<string,Franchise>;
+type Roster=Map<string,Player>;
+type Control={clock:MatchClock;plan:Plan;sides:Side[];now:()=>number;change?:(clock:MatchClock,plan:Plan)=>void;finish?:()=>void};
+
+function Timeout({live,game,position,names}:{live:Control;game:Match;position:number;names:Roster}){
+  const {plan,clock,change}=live;
+  const {innings,chase,count,wickets}=readScore(game,position);
+  const bat=live.sides.find(t=>t.id===innings.team)!;
+  const field=live.sides.find(t=>t.id===(chase?game.first.team:game.second.team))!;
+  const order=battingOrder(bat,plan);
+  const next=count?wickets+2:0, over=Math.ceil(count/6);
+  const options=rotationOptions(field,plan,over);
+  return <div className="future-box mc-timeout">
+    <small>STRATEGIC TIMEOUT · COMPLETED DELIVERIES STAY FIXED</small>
+    <div className="future-pair">
+      {next<10?<label>{count?"Next batter":"Opening batter"}
+        <select value={order[next]} onChange={e=>change?.(clock,{...plan,batting:{...plan.batting,[bat.id]:swapAt(order,next,order.indexOf(e.target.value))}})}>
+          {order.slice(next).map(id=><option value={id} key={id}>{names.get(id)?.name}</option>)}
+        </select></label>:<p>Batting order locked for this innings.</p>}
+      {over<20?<label>Bowler · over {over+1}
+        <select value={bowlingOrder(field,plan)[over]} onChange={e=>change?.(clock,{...plan,bowling:{...plan.bowling,[field.id]:options.get(e.target.value)!}})}>
+          {Array.from(options.keys()).map(id=><option key={id} value={id}>{names.get(id)?.name}</option>)}
+        </select></label>:<p>Final over in progress.</p>}
+    </div>
+    <p>Only unused batting slots and legal over swaps are available. Each bowler gets up to four overs and cannot bowl consecutive overs.</p>
+  </div>;
+}
+
+function Figures({game,names,clubs,position}:Pick<Props,"game"|"names"|"clubs">&{position:number}){
+  return <div className="future-pair">{[game.first,game.second].map((inning,i)=>{
+    const delivered=inning.balls.slice(0,Math.max(0,position-(i?game.first.balls.length:0)));
+    const last=delivered[delivered.length-1];
+    const {batting,bowling}=figures(delivered);
+    return <details className="future-box" key={inning.team}>
+      <summary>{clubs.get(inning.team)?.shortName} · {last?.score??0}/{last?.wickets??0} ({overs(delivered.length)})</summary>
+      <small>BATTING · RUNS (BALLS)</small>
+      {Array.from(batting).map(([id,a])=><div className="future-line" key={id}>{names.get(id)?.name}<b>{a.runs}{a.out?"":"*"} ({a.balls})</b></div>)}
+      <small>BOWLING · WICKETS / RUNS</small>
+      {Array.from(bowling).map(([id,f])=><div className="future-line" key={id}>{names.get(id)?.name}<b>{f.wickets}/{f.runs} · {overs(f.balls)}</b></div>)}
+    </details>;
+  })}</div>;
+}
+
+type Props={game:Match;names:Roster;clubs:Clubs;live?:Control};
+export function MatchCentre({game,names,clubs,live}:Props){
+  const balls=useMemo(()=>game.first.balls.concat(game.second.balls),[game]);
+  const length=balls.length;
+  const [replay,setReplay]=useState<MatchClock>({at:0,position:length,speed:1,paused:true});
+  const [highlights,filter]=useState(false);
+  const clock=live?.clock??replay, now=live?.now??Date.now;
+  const [,refresh]=useState(0);
+  const position=ballPosition(clock,now(),length);
+  const {innings,chase,count,runs,wickets,needed,rate,required,stand,standBalls,remaining,complete}=readScore(game,position);
+  const finish=live?.finish;
+  const saved=useRef(false);
+  useEffect(()=>{
+    if(complete){
+      if(finish&&!saved.current){saved.current=true;finish()}
+      return;
+    }
+    if(clock.paused)return;
+    const due=clock.at+(position+1-clock.position)*ballMs/clock.speed;
+    const timer=setTimeout(()=>refresh(i=>i+1),Math.max(5,due-now()+2));
+    return ()=>clearTimeout(timer);
+  },[clock,position,complete,finish,now]);
+  const move=(paused:boolean,speed=clock.speed,start=ballPosition(clock,now(),length))=>{
+    const next={at:now(),position:start,speed,paused};
+    if(live)live.change?.(next,live.plan);
+    else setReplay(next);
+  };
+  const bat=clubs.get(innings.team)!,field=clubs.get(chase?game.first.team:game.second.team)!;
+  const ball=innings.balls[count-1];
+  const star=complete?matchStar(game):null;
+  const crease=complete?undefined:innings.balls[count];
+  const current=useMemo(()=>figures(innings.balls.slice(0,count)),[innings,count]);
+  const bowler=crease&&current.bowling.get(crease.bowl);
+  const lastOver=innings.balls.slice(Math.max(0,count-6),count);
+  const feed=useMemo(()=>balls.map((b,i)=>({b,i})).filter(({b})=>!highlights||b.out||b.runs>=4),[balls,highlights]);
+  const visible=feed.filter(({i})=>i<position).reverse();
+  const [all,expand]=useState(false);
+  return <section className="future-box mc" aria-label="Match centre">
+    <header className="ad-wrap">
+      <div className="ad-grow"><small>{live?clock.paused?"TIMEOUT":"LIVE SIMULATION":"REPLAY"} · {game.stage} · {game.pitch} pitch</small>
+        <h2>{clubs.get(game.home)?.name} vs {clubs.get(game.away)?.name}</h2>
+        <p>{clubs.get(game.toss)?.shortName} won the toss and chose to {game.decision.toLowerCase()}.</p></div>
+      {(!live||live.change)&&<div className="ad-wrap">
+        <button className="ad-btn ad-go" onClick={()=>move(!clock.paused&&!complete,clock.speed,complete?0:ballPosition(clock,now(),length))}>
+          {clock.paused||complete?<Play/>:<Pause/>}{live?clock.paused?"Resume":"Strategic timeout":complete?"Replay":clock.paused?"Play":"Pause"}</button>
+        {([1,2,5] as Pace[]).map(n=><button key={n} className="ad-btn" aria-pressed={clock.speed===n} onClick={()=>move(clock.paused,n)}>{n}×</button>)}
+        <button className="ad-btn" onClick={()=>live?finish?.():move(true,clock.speed,length)}><FastForward/>{live?"Instant result":"Full score"}</button>
+      </div>}
+    </header>
+    {live?.change&&clock.paused&&!complete&&<Timeout live={live} game={game} position={position} names={names}/>}
+    <div className="mc-stage" style={colors(bat)}>
+      <MatchGround bat={bat} field={field} ball={ball} position={position} ms={ballMs/clock.speed}/>
+      <div className="mc-strip">
+        <div className="ad-line"><Crest team={bat}/><div><small>{bat.shortName} BATTING · {overs(count)} OV</small><strong>{runs}/{wickets}</strong></div></div>
+        <div className="mc-stats"><div><small>Run rate</small>{rate.toFixed(2)}</div>
+          <div><small>Stand</small>{stand} ({standBalls})</div>
+          <div><small>{chase?"Required":"Balls left"}</small>{chase?complete?"—":required.toFixed(2):remaining}</div></div>
+        <p>{complete?clubs.get(game.winner)?.name+" won"+(game.tieBreak?" · "+game.tieBreak:""):chase?needed+" needed from "+remaining+" balls · Target "+(game.first.runs+1):"First innings · "+field.shortName+" fielding"}</p>
+        <div className="mc-balls">{lastOver.map((b,i)=><b key={i} data-edge={b.out?"w":b.runs>=4?"b":""}>{b.out?"W":b.runs||"·"}</b>)}</div>
+        {ball&&<div className="ad-line"><Photo p={names.get(ball.bat)!}/><div><small>LAST DELIVERY</small><b>{names.get(ball.bowl)?.name} to {names.get(ball.bat)?.name}</b></div></div>}
+      </div>
+    </div>
+    {crease&&<div className="future-awards mc-crease">
+      {[crease.bat,crease.partner,crease.bowl].map((id,i)=>{
+        const player=names.get(id)!,a=current.batting.get(id);
+        return <div key={id} className="ad-line"><Photo p={player}/><div className="ad-grow">
+          <small>{["ON STRIKE","NON-STRIKER","BOWLING"][i]}</small><b>{player.name}</b>
+        </div><b>{i===2?(bowler?.wickets??0)+"/"+(bowler?.runs??0)+" ("+overs(bowler?.balls??0)+")":(a?.runs??0)+" ("+(a?.balls??0)+")"}</b></div>;
+      })}
+    </div>}
+    {!live&&<input aria-label="Ball by ball" type="range" min={0} max={length} value={position} onChange={e=>move(true,clock.speed,+e.target.value)}/>}
+    {star&&<div className="future-last" style={colors(clubs.get(star.team)!)}><Photo p={names.get(star.id)!}/>
+      <div className="ad-grow"><small>PLAYER OF THE MATCH</small><b>{names.get(star.id)?.name}</b></div>
+      {star.runs} runs · {star.wickets} wickets</div>}
+    <Figures game={game} clubs={clubs} names={names} position={position}/>
+    <div className="ad-wrap"><h3 className="ad-grow">Commentary</h3>
+      <button className="ad-btn" aria-pressed={highlights} onClick={()=>filter(!highlights)}>Highlights</button>
+      <button className="ad-btn" aria-pressed={all} onClick={()=>expand(!all)}>{all?"Latest 12":"All deliveries"}</button></div>
+    <div className="future-feed">{visible.slice(0,all?visible.length:12).map(({b,i})=>{
+      const second=i>=game.first.balls.length;
+      const label=(clubs.get(second?game.second.team:game.first.team)?.shortName)+" · "+overs(i+1-(second?game.first.balls.length:0));
+      return <p key={i}><b>{label}</b> · {names.get(b.bowl)?.name} to {names.get(b.bat)?.name} — {b.out?"Wicket!":b.runs===6?"Six!":b.runs===4?"Four!":b.runs?b.runs+" run"+(b.runs===1?"":"s"):"Dot ball"}</p>
+    })}{!visible.length&&<p>{highlights?"Boundaries and wickets will appear here.":"Waiting for the first delivery."}</p>}</div>
+  </section>;
+}

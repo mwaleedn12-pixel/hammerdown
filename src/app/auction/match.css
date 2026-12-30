@@ -1,0 +1,63 @@
+.hd .mc-stage{
+  background:radial-gradient(ellipse at 20% 35%,#15676e88,transparent 60%),linear-gradient(140deg,#08162c,#0b2e3b);
+  border:1px solid #49848e;border-radius:20px;box-shadow:inset 0 4px var(--tone);
+  color:#fff;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+  align-items:center;overflow:hidden;padding:clamp(10px,2vw,28px);gap:20px
+}
+.hd .mc-crease>div{min-width:0;border:1px solid var(--line);border-radius:14px;padding:10px;background:#348bc50b}
+.hd .mc-crease>div>b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hd .mc-crease .ad-grow{overflow-wrap:break-word}
+.hd .mc-crease small{font-size:11px}
+.hd .mc-stage small{color:#7dfce3}
+.hd .mc-ground{position:relative;isolation:isolate;margin:auto;width:100%;max-width:570px}
+.hd .mc-ground svg{display:block;width:100%;height:auto;overflow:visible}
+.hd .mc-ground .mc-ball{transform:var(--finish)}
+.hd .mc-call{position:absolute;top:43%;left:50%;transform:translateX(-50%) rotate(-6deg);
+  padding:5px 22px;border-radius:9px;color:#042238;background:#82ffe0;font-weight:900;font-size:clamp(20px,3vw,42px);box-shadow:0 5px 24px #00112377}
+.hd .mc-call[data-out=true]{background:#ffad91}
+.hd .mc-strip {display:grid;gap:16px;padding:5px;min-width:0}
+.hd .mc-strip strong{font-size:clamp(44px,6vw,78px);letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
+.hd .mc-strip .ad-crest{height:60px;width:60px}
+.hd .mc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.hd .mc-stats div{background:#ffffff0e;border:1px solid #ffffff16;border-radius:12px;padding:12px;font-weight:750;font-size:clamp(14px,2vw,24px)}
+.hd .mc-stats small{font-size:12px}
+.hd .mc-balls{display:flex;gap:6px;min-height:32px}
+.hd .mc-balls b,.hd .mc-coin{display:grid;place-items:center;border-radius:50%;height:32px;width:32px;background:#284960}
+.hd .mc-balls b[data-edge=b]{background:#77f9cc;color:#112235}
+.hd .mc-balls b[data-edge=w]{background:#ff9977;color:#112235}
+.hd .mc-coin{color:#583214;background:linear-gradient(130deg,#fff6b9,#ffa93a);width:48px;height:48px;font-weight:900;border:3px double #fff1b4}
+.hd .mc-timeout label,.hd .mc-timeout select{display:block;width:100%}
+.hd .mc .ad-btn,.hd .mc-nav .ad-btn{padding:9px 13px;min-height:40px}
+.hd .mc-tournament :is(select,.ad-grow,.ad-line>div){min-width:0;overflow-wrap:anywhere}
+.hd .mc-tournament .future-line select{max-width:85%}
+.hd .mc-tournament .future-win {flex-wrap:wrap}
+.hd .mc-tournament .future-win svg{width:50px;height:50px;color:#ffbd57}
+.hd .mc-tournament .future-win h1{flex:1;min-width:150px}
+.hd .mc-tournament .draft-roster{box-shadow:inset 0 3px var(--tone)}
+.hd .mc-tournament summary{overflow-wrap:anywhere}
+@media(max-width:1000px){.hd .future-awards.mc-crease{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+ .hd .mc-stage{grid-template-columns:minmax(0,1fr);gap:4px}
+ .hd .mc-ground{max-width:340px}
+ .hd .mc-strip{gap:9px}
+ .hd .mc-strip .ad-crest{width:45px;height:45px}
+ .hd .mc-stats div{padding:6px}
+ .hd .mc .ad-btn,.hd .mc-nav .ad-btn{font-size:12px;padding:7px 10px}
+ .hd .mc-tournament .future-row{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:no-preference){
+ .hd[data-motion=on] .mc-ball{animation:mc-flight var(--flight) linear both}
+ .hd[data-motion=on] .mc-call{animation:mc-hit .35s ease-out both}
+ .hd[data-motion=on] .mc-coin{animation:mc-flip .8s ease-out both}
+ .hd[data-motion=on] .mc-rank{animation:mc-row .28s ease both}
+ .hd[data-motion=on] .mc-tournament .future-win svg{animation:mc-cup .85s ease both}
+}
+@keyframes mc-flight{
+ 0%{transform:translate(215px,197px)}20%{transform:translate(215px,143px) scale(.78)}
+ 33%{transform:translate(215px,116px)}60%{transform:var(--mid) scale(1.4)}
+ 87%,100%{transform:var(--finish)}
+}
+@keyframes mc-hit{from{opacity:0;transform:translateX(-50%) rotate(-12deg) scale(.6)}}
+@keyframes mc-flip{0%{transform:rotateX(0deg)}50%{transform:translateY(-30px) rotateX(550deg)}100%{transform:rotateX(1080deg)}}
+@keyframes mc-row{from{opacity:0;transform:translateY(5px)}}
+@keyframes mc-cup{0%{transform:translateY(10px) scale(.56)}68%{transform:translateY(-6px) scale(1.15)}100%{transform:none}}
