@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import { CatalogueRows } from "@/components/CatalogueRows";
 import { CountryFilter, playerCountry } from "@/components/CountryFilter";
 import { worldOptions,worldCatalogue } from "@/lib/worldCatalogue";
@@ -250,9 +251,10 @@ function Browser({catalogue}: {catalogue:Player[]}) {
     </>
   );
 }
+const DraftSetupPool=dynamic(()=>import("../auction/DraftPanels").then(m=>m.DraftPool));
 export function Pool() {
   const {
-    room: { players: allPlayers },
+    room: { players: allPlayers, settings: {draft} },
     defaults,
     show,
     locked,
@@ -261,7 +263,7 @@ export function Pool() {
     (p.status!=="upcoming" || !defaults?.hidden.includes(p.id))),[allPlayers,defaults]);
   return (
     <>
-      <HistoryPanel />
+      {!draft&&<HistoryPanel />}
       <PanelTitle title="Players" count={players.length}>
         {!!players.length && (
           <button
@@ -308,7 +310,7 @@ export function Pool() {
           </button>
         )}
       </PanelTitle>
-      {players.length ? (
+      {draft&&players.length ? <DraftSetupPool setup={{players,locked,edit:p=>show("player",{player:p})}}/> : players.length ? (
         <PlayerGrid
           players={players}
           action={(p) => (
@@ -382,7 +384,7 @@ function PlayerForm({ player }: { player?: Player }) {
   const [remove, confirmRemove] = useState(false);
   const submit = async (another = false) => {
     if (!name.trim() || !country.trim() || !price)
-      return notice("Enter the player’s name, country and base price.");
+      return notice(settings.draft?"Enter the player’s name, country and draft category.":"Enter the player’s name, country and base price.");
     const p: Player = {
       age: 0,
       id: crypto.randomUUID(),
@@ -496,16 +498,16 @@ function PlayerForm({ player }: { player?: Player }) {
         </label>
       </div>
       <label className="ad-field">
-        Base price
+        {settings.draft?"Draft category":"Base price"}
         <select value={price} onChange={(e) => setPrice(+e.target.value)}>
-          <option value={0}>Choose a base price</option>
-          {limits(settings).tiers.map((t) => (
+          <option value={0}>{settings.draft?"Choose category":"Choose a base price"}</option>
+          {settings.draft ? ["Platinum","Diamond","Gold","Silver"].map((tier,i)=><option value={[42e6,22e6,11e6,6e6][i]} key={tier}>{tier}</option>) : limits(settings).tiers.map((t) => (
             <option value={t.price} key={t.price}>
               {money(t.price)}
             </option>
           ))}
         </select>
-        <small>From the base prices in Rules</small>
+        <small>{settings.draft?"Local uncapped players also qualify for Emerging rounds.":"From the base prices in Rules"}</small>
       </label>
       <strong>Player photo (optional)</strong>
       <div className="ad-line">

@@ -43,7 +43,7 @@ export function DraftClock(){
   },[d?.revision,d?.deadline,ai,draftMove,settings.id,role,auctionStatus,serverNow]);
   return null;
 }
-function Timer({deadline,now}:{deadline:number;now:()=>number}){
+export function Timer({deadline,now}:{deadline:number;now:()=>number}){
   const [time,set]=useState(now);
   useEffect(()=>{const id=setInterval(()=>set(now()),400);return ()=>clearInterval(id)},[now]);
   const seconds=Math.max(0,Math.ceil((deadline-time)/1000));
@@ -55,7 +55,8 @@ export default function DraftRoom(){
 }
 export type DraftApp=Pick<ReturnType<typeof useAuction>,"settings"|"role"|"franchises"|"players"|"auctionStatus"|"activeFranchise"|"watchlists"|"serverNow"|"refreshAuction"|"saveWishlist"|"wishlistBusy"|"wishlistIssue"|"toggleWatchlist"|"standIns"|"draftMove">;
 export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string)=>void}){
-  const {settings,role,franchises,players,auctionStatus:status,activeFranchise,watchlists,serverNow=Date.now,refreshAuction,standIns=[]}=app;
+  const {settings,role,franchises,players,auctionStatus:status,watchlists,serverNow=Date.now,refreshAuction,standIns=[]}=app;
+  const activeFranchise=role==="team_owner"?app.activeFranchise:null;
   const d=settings.draft!, picks=d.picks??[], turns=d.order??[], k=picks.length, n=franchises.length;
   const round=Math.floor(k/n)+1, team=franchises.find(t=>t.id===turns[k]);
   const host=role==="admin", live=status==="Live", paused=status==="Paused", done=status==="Completed";
@@ -147,7 +148,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
       {!local && <Exchanges d={d} teams={franchises} mine={activeFranchise.id} command={command} busy={busy}/>}
     </>}
     {!d.order && <div className="future-box"><h2>Draft night</h2><p>The opening order is drawn at random. Three rounds each of Platinum, Diamond and Gold precede five Silver, two Emerging and two Supplementary rounds. If a tier runs out, the turn opens to all eligible players.</p>
-      <p>Use Players to set your wishlist. On timeout the best available wishlist priority comes first, followed by team needs.</p>
+      <p>Owners can rank players in the Player pool. Automatic picks prioritise eligible shortlisted players, then squad needs.</p>
       <div className="ad-wrap">{franchises.map(t=><div className="future-seat" key={t.id}><Crest team={t}/>{t.shortName} · {aiLevel(settings,t)?"AI "+aiLevel(settings,t):t.ownerName||"Manual"}</div>)}</div></div>}
     {team && <div className="future-layout">
       <section className="future-box">

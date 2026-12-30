@@ -5,6 +5,7 @@ import { stamp } from "./model";
 import { Badge, Stack } from "./ui";
 
 export type CardSummary = Pick<AuctionSettings,"id"|"name"|"season"|"scheduledStartTime"> & {
+  draft?: Pick<NonNullable<AuctionSettings["draft"]>,"seconds">;
   status: string;
   franchises: Franchise[];
 };
@@ -13,17 +14,17 @@ export type CardSummary = Pick<AuctionSettings,"id"|"name"|"season"|"scheduledSt
 export const hostedSummary = [
   "room_id","name:state->settings->>name","status:state->>auctionStatus",
   "season:state->settings->>season","start:state->settings->>scheduledStartTime",
-  "deleted:state->settings->>deleted","clubs:state->franchises"
+  "pickSeconds:state->settings->draft->>seconds","deleted:state->settings->>deleted","clubs:state->franchises"
 ].join(",");
 export type HostedSummary = {
   room_id:string; name:string; status:string; season:string; start:string|null; deleted:string|null;
-  clubs:Franchise[]|null;
+  clubs:Franchise[]|null;pickSeconds?:string|null;
 };
 
 export function hostedCard(row: HostedSummary): CardSummary {
   const franchises = row.clubs ?? [];
   return {id:row.room_id,name:row.name,status:row.status,season:row.season,
-    scheduledStartTime:row.start || undefined, franchises};
+    draft:row.pickSeconds?{seconds:Number(row.pickSeconds)}:undefined,scheduledStartTime:row.start || undefined, franchises};
 }
 
 export function AuctionCard({room,open}:{room:CardSummary;open:()=>void}) {
@@ -32,7 +33,7 @@ export function AuctionCard({room,open}:{room:CardSummary;open:()=>void}) {
     <span className="ad-grow"><strong>{room.name}</strong>
       <span className="ad-wrap"><Badge>{room.status}</Badge>
         <span className="hd-start"><CalendarDays size={15}/>{stamp(room.scheduledStartTime)}</span>
-        <Badge>{currency(room)}</Badge>
+        <Badge>{room.draft?"PSL Draft · "+room.draft.seconds+"s":currency(room)}</Badge>
       </span>
     </span>
     {room.franchises.length>0 && <span className="hd-clubs">

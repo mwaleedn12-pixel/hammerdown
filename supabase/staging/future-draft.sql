@@ -1,5 +1,34 @@
 -- FUTURE branch only. Install after the multi-room schema. No existing room is converted.
 begin;
+-- Only the authenticated host can recover or issue private seat links.
+-- No tokens are written to the public draft state or Realtime stream.
+create or replace function public.hd_draft_links(r text, action text default 'list', club text default null)
+returns jsonb language plpgsql security definer set search_path=pg_catalog,public as $$
+declare s jsonb;
+begin
+ select state into s from public.hd_rooms where room_id=r and host_id=auth.uid() for update;
+ if s is null or jsonb_typeof(s#>'{settings,draft}') is distinct from 'object'
+    or s#>>'{settings,deleted}'='true' then raise exception 'Draft host required'; end if;
+ if action in ('replace','cancel') then
+   if not exists(select from jsonb_array_elements(s->'franchises') t where t->>'id'=club)
+     then raise exception 'Choose a participating franchise'; end if;
+   delete from public.hd_invites where room_id=r and team=club;
+ end if;
+ if action in ('generate','replace') then
+   if s->>'auctionStatus' not in ('Ready','Live','Paused') then raise exception 'This draft is closed'; end if;
+   insert into public.hd_invites(room_id,team)
+     select r,t->>'id' from jsonb_array_elements(s->'franchises') t
+       where (action='generate' or t->>'id'=club)
+         and not exists(select from public.hd_seats where room_id=r and franchise_id=t->>'id')
+     on conflict(room_id,team) do update set token=default,expires=default where hd_invites.expires<=clock_timestamp();
+ end if;
+ return coalesce((select jsonb_object_agg(i.team,jsonb_build_object('code',i.token,'expires',i.expires))
+   from public.hd_invites i where i.room_id=r and i.expires>clock_timestamp()
+     and exists(select from jsonb_array_elements(s->'franchises') t where t->>'id'=i.team)
+     and not exists(select from public.hd_seats m where m.room_id=r and m.franchise_id=i.team)),'{}');
+end $$;
+revoke all on function public.hd_draft_links(text,text,text) from public,anon;
+grant execute on function public.hd_draft_links(text,text,text) to authenticated;
 -- Owner opt-in is bound to membership, never to a reused franchise name.
 create table if not exists public.hd_draft_cover(
  room_id text, user_id uuid, seen timestamptz not null,

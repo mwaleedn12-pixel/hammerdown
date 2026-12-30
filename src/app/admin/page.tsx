@@ -80,17 +80,17 @@ function PresetStats({ipl=false}:{ipl?:boolean}){
   return <span className="ad-wrap ad-preset-stats">{(ipl?[...catalogueOptions(true,desk.iplCatalogue).map(o=>o.label+" "+o.players.length),"8 base prices","10 teams","INR 125 Cr","Squad 18–25"]:[...catalogueOptions(false,desk.catalogue).map(o=>o.label+" "+o.players.length),"4 base prices","0 signings","Budget PKR "+v.purse+" Cr","Squad "+v.minimum+"–"+v.maximum]).map(s=><Badge key={s}>{s}</Badge>)}</span>;
 }
 
-function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetup;save:(name:string,start:string,rules:TradeRules,pool:Player[],retain:boolean,draft?:AuctionSetup["settings"]["draft"])=>void;remove?:()=>void}){
-  const [draft,format]=useState(false);
-  const [seconds,clock]=useState(30);
-  const [snake,reverse]=useState(true);
+function EditAuction({room,save,remove,ipl:preset,direct=false,busy=false}:{direct?:boolean;busy?:boolean;ipl:Preset;room?:AuctionSetup;save:(name:string,start:string,rules:TradeRules,pool:Player[],retain:boolean,draft?:AuctionSetup["settings"]["draft"])=>void;remove?:()=>void}){
+  const [draft,format]=useState(direct||!!room?.settings.draft);
+  const [seconds,clock]=useState(room?.settings.draft?.seconds??30);
+  const [snake,reverse]=useState(room?.settings.draft?.snake??true);
   const ipl=preset===true,world=preset==="international";
   const [retain,allow]=useState(false);
-  const [name,setName]=useState(room?.settings.name || (world?"International Auction":ipl?"TATA IPL 2027 Auction":"HBL PSL 2027 Auction"));
+  const [name,setName]=useState(room?.settings.name || (direct?"HBL PSL 2027 Draft":world?"International Auction":ipl?"TATA IPL 2027 Auction":"HBL PSL 2027 Auction"));
   const {defaults, locked, catalogue:psl, iplCatalogue}=useDesk();
   const catalogue=ipl ? iplCatalogue : psl;
   const choices=useMemo(()=>world?worldOptions(psl??[],iplCatalogue??[]):catalogueOptions(ipl,catalogue),[world,ipl,catalogue,psl,iplCatalogue]);
-  const [pool,setPool]=useState(world?"world":ipl?"ipl":defaults?.prefill?"large":"empty");
+  const [pool,setPool]=useState(world?"world":ipl?"ipl":direct||defaults?.prefill?"large":"empty");
   const [rules,setRules]=useState(()=>tradeRules(room?.settings ?? {
     allowTradesBeforeAuction:world?false:defaults?.before ?? true,allowTradesAfterAuction:defaults?.after ?? true,
   }));
@@ -99,13 +99,15 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
   const [date,setDate]=useState(local.slice(0,10));
   const [time,setTime]=useState(local.slice(11,16));
   const start=date && time ? date+"T"+time+":00+05:00" : "";
-  return <ModalBox title={room?"Edit auction":draft?"Create PSL draft":"Create auction"}>
-    {!room && !preset && multiRoomEnabled && <>
+  return <ModalBox title={room?draft?"Edit PSL draft":"Edit auction":draft?"Create PSL draft":"Create auction"}>
+    {!preset && multiRoomEnabled && (!room || (draft && !locked)) && <>
+      {!room && !direct && <>
       <strong>Room format</strong>
       <div className="ad-duo">{["Auction","PSL draft"].map((label,i)=><button key={label} aria-pressed={draft===!!i} className={"ad-btn "+(draft===!!i?"ad-go":"")} onClick={()=>{
         format(!!i); if(i && pool==="empty")setPool("large");
         if(["HBL PSL 2027 Auction","HBL PSL 2027 Draft"].includes(name))setName("HBL PSL 2027 "+(i?"Draft":"Auction"));
       }}>{label}</button>)}</div>
+      </>}
       {draft && <div className="ad-mini">
         <strong>18 rounds · No bidding</strong>
         <p>Three Platinum, three Diamond, three Gold, five Silver, two Emerging and two Supplementary picks per team. The draw sets the first round.</p>
@@ -119,7 +121,7 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
         <label className="ad-line"><input type="checkbox" checked={retain} onChange={e=>allow(e.target.checked)}/> Allow retentions from previous squads</label>
       </div> : ipl ? <div className="ad-green ad-mini hd-ipl"><div className="ad-line"><img src="/ipl/ipl.png" className="ad-psl" alt="IPL"/><h3>TATA IPL 2027 · INR</h3></div><Stack items={iplTeams}/></div> :
       <div className="ad-green ad-mini">
-        <div className="ad-line"><img src="/hammerdown/psl.png" alt="" className="ad-psl"/><div><h3>HBL PSL 2027</h3><small>HBL PSL 2027 · PKR · 8 teams</small></div></div>
+        <div className="ad-line"><img src="/hammerdown/psl.png" alt="" className="ad-psl"/><div><h3>HBL PSL 2027</h3><small>{draft?"18 rounds · 8 franchises":"HBL PSL 2027 · PKR · 8 teams"}</small></div></div>
         <Stack items={teams}/>
       </div>}
     {!world && !draft && <PresetStats ipl={ipl}/>}
@@ -130,9 +132,9 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
         </select>
       </label>
     </>}
-    <label className="ad-field">Auction name<input data-focus maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <label className="ad-field">{draft?"Draft":"Auction"} name<input data-focus maxLength={100} value={name} onChange={e=>setName(e.target.value)}/></label>
     {!room && <small>3–100 characters · unique to your dashboard</small>}
-    <strong>Auction start <Badge>Required</Badge></strong>
+    <strong>{draft?"Draft":"Auction"} start <Badge>Required</Badge></strong>
     <div className="ad-line ad-date">
       <label className="ad-field">Date<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label>
       <label className="ad-field">Time<input type="time" required value={time} onChange={e=>setTime(e.target.value)}/></label>
@@ -140,8 +142,8 @@ function EditAuction({room,save,remove,ipl:preset}:{ipl:Preset;room?:AuctionSetu
     </div>
     <small>{start?stamp(start):"You can change this later."} <Badge>Asia/Karachi</Badge></small>
     {!draft && !room?.settings.draft && <TradeOptions rules={rules} set={setRules} locked={!!room && locked}/>}
-    <Actions label={room?"Save changes":draft?"Create draft":"Create auction"} disabled={(!draft && !validTradeRules(rules)) || name.trim().length<3 || !start || !Number.isFinite(Date.parse(start))} onSave={()=>save(name.trim(),start,rules,choices.find(c=>c.id===pool)?.players ?? [],retain,draft?{seconds,snake,revision:0}:undefined)}>
-      {remove && <button className="ad-btn ad-danger" onClick={remove}><Trash2/>Delete auction</button>}
+    <Actions label={busy?"Saving…":room?"Save changes":draft?"Create draft":"Create auction"} disabled={busy || (!draft && !validTradeRules(rules)) || name.trim().length<3 || !start || !Number.isFinite(Date.parse(start))} onSave={()=>save(name.trim(),start,rules,choices.find(c=>c.id===pool)?.players ?? [],retain,draft?{seconds,snake,revision:0}:undefined)}>
+      {remove && <button className="ad-btn ad-danger" onClick={remove}><Trash2/>{draft?"Delete draft":"Delete auction"}</button>}
     </Actions>
   </ModalBox>;
 }
@@ -179,6 +181,7 @@ function Workspace({user}:{user:AdminUser}){
   const defaults: Defaults=platform?.config || baseline;
   const catalogue=useMemo(()=>platformCatalogue(defaults),[defaults]);
   const iplCatalogue=useMemo(()=>platformCatalogue(defaults,true),[defaults.ipl,defaults.ratings]);
+  const [directDraft,setDirectDraft]=useState(false);
   const [preset,setPreset]=useState<Preset>(false);
   const [saved,setSaved]=useState<AuctionSetup[]>([]);
   const [hosted,setHosted]=useState<CardSummary[]>([]);
@@ -200,6 +203,10 @@ function Workspace({user}:{user:AdminUser}){
     || (!scoped && shared.settings.id!=="psl-12-default" && (user.email?.toLowerCase()===SUPPORT ||
       (typeof window!=="undefined" && new URLSearchParams(location.search).get("legacy")==="1")));
   const all=app.role==="admin" ? [...(shared.settings.deleted||!ownsShared?[]:[shared]),...saved.filter(r=>(!ownsShared||r.settings.id!==shared.settings.id) && !hosted.some(h=>h.id===r.settings.id))] : saved;
+  const listing=[...hosted.filter(h=>h.id!==DEFAULT_ROOM_ID),...all.map(r=>({...r.settings,
+    status:r===shared?app.auctionStatus:"Draft",franchises:r.franchises}))];
+  const draftTab=screen==="drafts";
+  const listed=listing.filter(r=>!!r.draft===draftTab);
   const selected=all.find(r=>r.settings.id===screen);
   const room=selected || shared;
   const active=room.settings.id===shared.settings.id;
@@ -256,7 +263,9 @@ function Workspace({user}:{user:AdminUser}){
   };
   const edit=async (name:string,scheduledStartTime:string,windows:TradeRules,pool:Player[],retain:boolean,format?:AuctionSetup["settings"]["draft"])=>{
     if(!scheduledStartTime || !Number.isFinite(Date.parse(scheduledStartTime)))return notice("Select the date and time.");
-    if(all.some(r=>r.settings.id!==selected?.settings.id && r.settings.name.toLowerCase()===name.toLowerCase())) return notice("Choose a different auction name.");
+    if(listing.some(r=>r.id!==selected?.settings.id && r.name.toLowerCase()===name.toLowerCase())) return notice("Choose a different room name.");
+    if(selected && room.settings.draft)return save({settings:{...room.settings,name,scheduledStartTime,
+      draft:!locked && format?{...room.settings.draft,seconds:format.seconds,snake:format.snake}:room.settings.draft}});
     if(selected) return save({settings:{...room.settings,name,scheduledStartTime,...windows,...(locked?{allowTradesBeforeAuction:room.settings.allowTradesBeforeAuction}:{})}});
     if(!platform && !platformIssue)return notice("Loading platform defaults. Please try again in a moment.");
     const seed=newDraft(shared.settings,name,scheduledStartTime,preset);
@@ -299,7 +308,7 @@ function Workspace({user}:{user:AdminUser}){
     if(app.role!=="admin") return notice("Shared auctions require database setup. Your draft is saved on this device.");
     if(action==="room" && !deskRoom.players.length){
       changeTab("Players");
-      notice("Add players to open the auction room.");
+      notice("Add players before opening the room.");
       return;
     }
     if(active) return proceed(action,team);
@@ -344,21 +353,22 @@ function Workspace({user}:{user:AdminUser}){
   const deskRoom = {...room, players:visiblePlayers};
   return <Header>
     <DeskContext.Provider value={{room:deskRoom,catalogue,iplCatalogue,defaults,active,locked,show,close,save,changeTab,notice,feedback,invites,setInvite,activate,reload:selected?refreshDesk:undefined}}>
-    <PauseRequests/>
+    {!room.settings.draft&&<PauseRequests/>}
     {app.roomIssue && <p className="ad-note" role="status">{app.roomIssue} <button onClick={()=>location.reload()}>Retry</button></p>}
     {platformIssue && <p className="ad-note" role="status">{platformIssue} <button onClick={()=>retry(a=>a+1)}>Retry</button></p>}
-    {screen==="create" || screen==="platform" || screen==="teams" || selected ? <button className="ad-back" onClick={()=>navigate()}><ArrowLeft/> Back to dashboard</button> : null}
+    {screen==="create" || screen==="platform" || screen==="teams" || selected ? <button className="ad-back" onClick={()=>navigate(selected?.settings.draft?"drafts":"")}><ArrowLeft/> Back to dashboard</button> : null}
     {screen==="platform" && user.email.trim().toLowerCase()===SUPPORT ? (
       platform?.elevated ? <PanelRecovery><Platform data={platform} update={setPlatform}/></PanelRecovery> :
       <section className="ad-empty" role="status"><h1>Super Admin</h1>
         {platformIssue ? "Use Retry above to reconnect." : platform ? "Access could not be verified." : "Verifying access…"}</section>
     ) :
-    screen==="create" ? <CreateOptions select={v=>{setPreset(v);show("create")}}/> : selected ? <PanelRecovery key={screen}><AuctionDesk tab={tab}/></PanelRecovery> :
+    screen==="create" ? <CreateOptions select={v=>{setDirectDraft(false);setPreset(v);show("create")}}/> : selected ? <PanelRecovery key={screen}><AuctionDesk tab={tab}/></PanelRecovery> :
       <>
         <h1>Welcome, <span>{user.name}</span></h1>
         <p className="ad-sub">{user.email}</p>
-        <nav className="ad-switch">
-          <button aria-pressed={screen!=="teams"} onClick={()=>navigate()}><Gavel/>My auctions</button>
+        <nav className="ad-switch host-rooms">
+          <button aria-pressed={screen!=="teams"&&!draftTab} onClick={()=>navigate()}><Gavel/>My auctions</button>
+          <button aria-pressed={draftTab} onClick={()=>navigate("drafts")}><Shield/>My drafts <Badge>{listing.filter(r=>r.draft).length}</Badge></button>
           <button aria-pressed={screen==="teams"} onClick={()=>navigate("teams")}><Shield/>My teams</button>
           {user.email.trim().toLowerCase()===SUPPORT && <button onClick={()=>navigate("platform")}><Crown/>Super admin</button>}
         </nav>
@@ -368,26 +378,34 @@ function Workspace({user}:{user:AdminUser}){
             all.map(r=>r.franchises.filter(t=>t.claimedByUserId===user.id).map(t=><button className="ad-auction ad-green" key={r.settings.id+t.id} onClick={()=>navigate(r.settings.id)}>{t.name} · {r.settings.name}</button>)) :
             <div className="ad-empty ad-line"><Shield/>No teams yet. When a league invites you to own a team, it appears here.</div>}
         </> : <>
-          <PanelTitle title="Auctions" count={all.length+hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).length}><a className="ad-btn" href="/practice">Solo practice</a><TabRefresh label="My auctions" reload={refreshDesk} disabled={busy}/><button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create auction</button></PanelTitle>
-          {!all.length && !hosted.length && <p className="ad-empty">No auctions yet. Create your first PSL or IPL auction above.</p>}
-          {scoped && <a className="ad-btn ad-back" href="/admin?legacy=1">Open original auction dashboard <ArrowRight/></a>}
-          {hosted.filter(h=>h.id!==DEFAULT_ROOM_ID).map(h=>
-            <AuctionCard key={h.id} room={h} open={()=>visitRoom(h.id)}/>)}
-          {all.map(r=><AuctionCard key={r.settings.id} open={()=>navigate(r.settings.id)}
-            room={{...r.settings,status:r===shared?app.auctionStatus:"Draft",franchises:r.franchises}}/>)}
+          <PanelTitle title={draftTab?"PSL drafts":"Auctions"} count={listed.length}>
+            <a className="ad-btn" href="/practice">Solo practice</a>
+            <TabRefresh label={draftTab?"My drafts":"My auctions"} reload={refreshDesk} disabled={busy}/>
+            {multiRoomEnabled && <button className={"ad-btn"+(draftTab?" ad-go":"")} onClick={()=>{setPreset(false);setDirectDraft(true);show("create")}}><Plus/>Create PSL draft</button>}
+            {!draftTab && <button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create auction</button>}
+          </PanelTitle>
+          {draftTab && <section className="ad-green ad-banner ad-line">
+            <img className="ad-psl" src="/hammerdown/psl.png" alt="PSL"/>
+            <div className="ad-grow"><small>SHARED DRAFT · HBL PSL</small><h2>18 rounds, one pick at a time</h2>
+            <p>{multiRoomEnabled?"Choose teams and share their private invitations. Spectators join with a separate read-only link.":"Shared drafts require multi-room Supabase setup. Solo practice is available on this device."}</p></div>
+            <Stack items={teams}/>
+          </section>}
+          {!listed.length&&<p className="ad-empty">{draftTab?"No shared PSL drafts yet.":"No auctions yet. Create your first auction above."}</p>}
+          {scoped && !draftTab && <a className="ad-btn ad-back" href="/admin?legacy=1">Open original auction dashboard <ArrowRight/></a>}
+          {listed.map(h=><AuctionCard key={h.id} room={h} open={()=>all.some(r=>r.settings.id===h.id)?navigate(h.id):visitRoom(h.id)}/>)}
         </>}
       </>}
     {popup && <>
-      {(popup.kind==="create"||popup.kind==="edit") && <EditAuction ipl={selected?(isInternational(selected.settings)?"international":isIPL(selected.settings)):preset} room={selected} save={edit} remove={selected?()=>show("delete"):undefined}/>}
-      {popup.kind==="delete" && selected && <ModalBox title="Delete auction"><p>{active&&running?"Finish the live auction before deleting it.":active?"Delete “"+room.settings.name+"” for everyone? This clears the player list, results and auction setup. Team accounts will be kept.":"Delete “"+room.settings.name+"” and its setup from this browser?"}</p>
-        <Actions label="Delete auction" disabled={busy||(active&&(running||!app.isCloudConnected))} onSave={async()=>{
+      {(popup.kind==="create"||popup.kind==="edit") && <EditAuction direct={!selected&&directDraft} busy={busy} ipl={selected?(isInternational(selected.settings)?"international":isIPL(selected.settings)):preset} room={selected} save={edit} remove={selected?()=>show("delete"):undefined}/>}
+      {popup.kind==="delete" && selected && <ModalBox title={room.settings.draft?"Delete draft":"Delete auction"}><p>{active&&running?"Finish the live room before deleting it.":active?"Delete “"+room.settings.name+"” for everyone? This clears the player list, results and room setup. Team accounts will be kept.":"Delete “"+room.settings.name+"” and its setup from this browser?"}</p>
+        <Actions label={room.settings.draft?"Delete draft":"Delete auction"} disabled={busy||(active&&(running||!app.isCloudConnected))} onSave={async()=>{
  if(active){
  const blank=newDraft(room.settings,"No active auction","");
  blank.settings.deleted=true;
  blank.franchises=blank.franchises.map(f=>{const prev=room.franchises.find(t=>t.id===f.id);return {...f,isClaimed:prev?.isClaimed,ownerName:prev?.ownerName||"",claimedByUserId:prev?.claimedByUserId}});
  if(!await app.deleteSharedAuction(blank))return notice("Could not delete this auction. Refresh and try again.");
  }
- if(await write(undefined,room.settings.id))navigate()
+ if(await write(undefined,room.settings.id))navigate(room.settings.draft?"drafts":"")
  }}/></ModalBox>}
       {popup.kind==="activate" && <ModalBox title="Use the shared room">
         <p>{running?"Finish the live auction before switching rooms.":"This makes "+room.settings.name+" the shared auction. The current setup will be saved as a draft in this browser. Franchise accounts stay with their teams."}</p>

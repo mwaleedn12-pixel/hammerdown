@@ -55,7 +55,7 @@ function Invitation({ team, code }: { team: string; code: string }) {
   };
   const go = () => {
     sessionStorage.removeItem(inviteKey);
-    router.replace(squadUrl);
+    router.replace(app.settings.draft?squadUrl.replace("#squad","#dashboard"):squadUrl);
   };
   return (
     <HammerdownFrame
@@ -198,17 +198,17 @@ export default function JoinAuctionPage() {
     return (
       <main className="hd ad-empty">
         <div>
-          <Link className="ad-back" href={role==="admin"?"/admin":squadUrl}>← Back to dashboard</Link>
+          <Link className="ad-back" href={role==="admin"?"/admin":settings.draft?squadUrl.replace("#squad","#dashboard"):squadUrl}>← Back to dashboard</Link>
           {authenticatedFranchiseId === invite.team ? (
             <Link
-              href={squadUrl}
+              href={settings.draft?squadUrl.replace("#squad","#dashboard"):squadUrl}
               onClick={() => sessionStorage.removeItem(inviteKey)}
             >
-              Open my squad →
+              {settings.draft?"Open draft dashboard":"Open my squad"} →
             </Link>
           ) : (
             <>
-              <p>This account already has a different role or team in this auction.</p>
+              <p>This account already has a different role or team in this {settings.draft?"draft":"auction"}.</p>
               <button className="ad-btn" onClick={async()=>{
                 try {
                   const result=await getSupabase()?.auth.signOut({scope:"local"});

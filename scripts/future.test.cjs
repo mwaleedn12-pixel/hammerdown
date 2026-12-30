@@ -126,6 +126,44 @@ async function main(){
  const step=(rev,op,choice=null)=>query("select hd_psl_draft($1,$2,$3,$4)",practice,rev,op,choice);
  const view=async()=>(await read(practice)).state.settings.draft;
  const testRoom=id=>query("select hd_create($1)",JSON.stringify({...initial,settings:{...settings,id,roomCode:id,aiCover:true}}));
+ {
+ const shared=uid();
+ await testRoom(shared);
+ const links=async (action="list",club=null)=>(await query("select hd_draft_links($1,$2,$3) data",shared,action,club)).data;
+ const firstLinks=await links("generate");
+ assert.equal(Object.keys(firstLinks).length,8);
+ assert.deepEqual(await links("generate"),firstLinks);
+ assert.equal((await query("select hd_code($1) id",shared)).id,shared);
+ const teamIds=Object.keys(firstLinks);
+ const claim=(team,code)=>query("select hd_private($1,'claim',$2)",shared,JSON.stringify({team,code,name:"Test owner"}));
+ await links("cancel",teamIds[0]);
+ const allLinks=await links("generate");
+ const owners=new Map();
+ for(const team of teamIds){
+   const id=uid();owners.set(team,id);await login(id);
+   await assert.rejects(links(),/host required/);
+   if(team===teamIds[0])await assert.rejects(claim(team,firstLinks[team].code),/invalid/);
+   await claim(team,allLinks[team].code);
+   await assert.rejects(claim(team,allLinks[team].code),/invalid/);
+   assert(!JSON.stringify((await read(shared)).state).includes(allLinks[team].code));
+ }
+ await login(host);
+ assert.deepEqual(await links("generate"),{});
+ const turn=(rev,op,id=null)=>query("select hd_psl_draft($1,$2,$3,$4)",shared,rev,op,id);
+ await turn(0,"start");
+ const order=(await read(shared)).state.settings.draft.order;
+ for(let i=0;i<8;i++){
+   const state=(await read(shared)).state;
+   const pick=eligibleDraft(state.players,order[i],1).players[0].id;
+   await login(owners.get(order[(i+1)%8]));
+   await assert.rejects(turn(i+1,"pick",pick));
+   await login(owners.get(order[i]));
+   await turn(i+1,"pick",pick);
+ }
+ await login(host);
+ assert.equal((await read(shared)).state.settings.draft.picks.length,8);
+ console.log("PASS shared draft viewer code, eight private one-use seats, revoke, wrong turn and eight owner picks");
+ }
  await testRoom(practice);
  const snap=await read(practice);
  const ack=await query("select hd_draft_move($1,0,'start',null,$2) data",practice,snap.revision);

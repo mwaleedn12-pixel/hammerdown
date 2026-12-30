@@ -62,6 +62,8 @@ import { DEFAULT_ROOM_ID, scoped } from "@/lib/supabase";
 import { matchesViewerLink } from "@/lib/viewer";
 import { hasCompleteSquad, leagueMoney, roleList } from "../admin/model";
 
+const DraftHeader=dynamic(()=>import("./DraftHeader"));
+const DraftPanel=dynamic(()=>import("./DraftPanels"));
 const DraftRoom=dynamic(()=>import("./DraftRoom"),{loading:()=> <DeskLoading label="Loading draft board…"/>});
 const DraftClock=dynamic(()=>import("./DraftRoom").then(m=>m.DraftClock),{ssr:false});
 const Tournament=dynamic(()=>import("./Tournament"),{loading:()=> <DeskLoading label="Loading tournament…"/>});
@@ -118,11 +120,11 @@ export default function Auction() {
     const id=setTimeout(()=>notice(""),2200);
     return ()=>clearTimeout(id);
   },[feedback]);
-  const xiReady = auctionStatus==="Completed" || totals.complete;
-  const dashboard = requestedTab === "dashboard" && role === "team_owner" && !!mine;
+  const xiReady = auctionStatus==="Completed" || (!settings.draft && totals.complete);
+  const dashboard = !settings.draft && requestedTab === "dashboard" && role === "team_owner" && !!mine;
   const tab = requestedTab==="tournament" && auctionStatus!=="Completed" ? "room" :
-    settings.draft && ["signings","trades","rules"].includes(requestedTab) ? "room" :
-    requestedTab === "dashboard" && !dashboard ? "room" :
+    settings.draft && ["signings","trades"].includes(requestedTab) ? "room" :
+    requestedTab === "dashboard" && !dashboard && !settings.draft ? "room" :
     requestedTab==="xi" && !xiReady ? "squad" : requestedTab;
   const [popup, setPopup] = useState<Popup | null>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -270,7 +272,7 @@ export default function Auction() {
       data-motion={moving ? "on" : "off"}
     >
       <SurfaceMotion />
-      <SaleAudio/>
+      {!settings.draft && <SaleAudio/>}
       <DeskContext.Provider
         value={{
           room,
@@ -309,11 +311,11 @@ export default function Auction() {
                 {app.roomIssue ? "Local only" : app.isCloudConnected ? "Connected" : "Connecting…"}
               </span>
               {settings.draft && app.latencyMs!=null && app.isCloudConnected && <small>{app.latencyMs} ms</small>}
-              {role === "team_owner" && mine && !dashboard && (
+              {role === "team_owner" && mine && !dashboard && !settings.draft && (
                 <a href="#dashboard" className="ad-btn"><LayoutGrid/> Dashboard</a>
               )}
               {admin && (
-                <Link href="/admin" className="ad-btn"><LayoutGrid/>
+                <Link href={settings.draft?"/admin#drafts":"/admin"} className="ad-btn"><LayoutGrid/>
                   Dashboard
                 </Link>
               )}
@@ -326,7 +328,7 @@ export default function Auction() {
               <button onClick={() => location.reload()}>Retry</button>
             </p>
           )}
-          {mine && !compact && !liveRoom && !dashboard && (
+          {mine && !compact && !liveRoom && !dashboard && !settings.draft && (
             <section
               className="ad-banner ad-themed ad-wrap hd-owner-banner"
               style={colors(mine)}
@@ -364,16 +366,17 @@ export default function Auction() {
             }}>AI cover after 35s offline · {app.coverEnabled?"On":"Off"}</button>
             {compact && feedback.startsWith("Could not change AI") && <small role="alert">{feedback}</small>}
           </div>}
-          {settings.draft && <DraftClock/>}
+          {settings.draft && <><DraftClock/><DraftHeader tab={tab}/></>}
           {!compact && liveRoom && !settings.draft && <RoomSummary />}
-          {!compact && liveRoom && <RtmStatus/>}
-          {!compact && mine && app.rtmState?.active && <RtmModal />}
-          {!compact && !dashboard && navigation}
-          {!compact && admin && <PauseRequests/>}
-          {!compact && <PanelRecovery><OwnerNotifications/></PanelRecovery>}
+          {!compact && !settings.draft && liveRoom && <RtmStatus/>}
+          {!compact && !settings.draft && mine && app.rtmState?.active && <RtmModal />}
+          {!compact && !dashboard && !settings.draft && navigation}
+          {!compact && admin && !settings.draft && <PauseRequests/>}
+          {!compact && !settings.draft && <PanelRecovery><OwnerNotifications/></PanelRecovery>}
           <section key={tab} className="ad-panel">
             <PanelRecovery>
             {tab==="room" && settings.draft ? <DraftRoom/> :
+             settings.draft && !["xi","tournament"].includes(tab) ? <DraftPanel tab={tab}/> :
              tab==="tournament" ? <Tournament/> : dashboard && mine ? (
               <OwnerDashboard team={mine}/>
             ) : tab === "results" ? (

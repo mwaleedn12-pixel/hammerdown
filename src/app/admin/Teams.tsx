@@ -11,13 +11,15 @@ import { hasCompleteSquad, colors, limits, money, signed, stamp, tabs, teams, te
 import { Actions, Badge, Crest, ModalBox, PanelTitle, Stack } from "./ui";
 import { Rules } from "./Rules";
 import { Pool } from "./Players";
+import {DraftLinks} from "./DraftLinks";
+import dynamic from "next/dynamic";
 import { Rosters, Trades } from "./Rosters";
 
 const icons=[Shield,Users,FileSignature,ArrowRightLeft,Settings2,LayoutGrid,PencilLine];
 function Guide(){
   const {room,active,locked,show,changeTab,activate,invites}=useDesk();
   const {settings:s,franchises:f,players:p}=room;
-  const [expanded,expand]=useState(true);
+  const [expanded,expand]=useState(!s.draft);
   const l=limits(s);
   const money=leagueMoney(s);
   const count=p.filter(signed).length;
@@ -38,6 +40,7 @@ function Guide(){
     steps.splice(5,2);
     steps.splice(1,3,["PSL draft", "18 rounds · "+s.draft.seconds+"s per selection · "+(s.draft.snake?"Snake order":"Fixed order"),
       <button onClick={()=>activate("room")}>Draft board</button>]);
+    steps[3]=["Team and viewer links",f.filter(t=>t.isClaimed).length+" owners joined",<button onClick={()=>changeTab("Teams")}>Manage links</button>,false,true];
   }
   const required=steps.filter(r=>!r[4]);
   const done=required.filter(r=>r[3]!==false).length;
@@ -61,10 +64,11 @@ function Guide(){
     </div>
   </section>;
 }
+const DraftPanel=dynamic(()=>import("../auction/DraftPanels"));
 export function AuctionDesk({tab}:{tab:Tab}){
   const {room,active,show,changeTab,activate}=useDesk();
   const {auctionStatus}=useAuction();
-  const xiReady=(active && auctionStatus==="Completed") || hasCompleteSquad(room);
+  const xiReady=(active && auctionStatus==="Completed") || (!room.settings.draft && hasCompleteSquad(room));
   if(!xiReady && tab==="Playing XIs") tab="Squads";
   const {settings:s,franchises,players,tradeOffers}=room;
   const hidden=(t:Tab)=>!!s.draft && ["Pre-auction signings","Trades","Rules"].includes(t);
@@ -76,20 +80,20 @@ export function AuctionDesk({tab}:{tab:Tab}){
       <img className="ad-psl" src={leagueLogo(s)} alt={s.season}/>
       <div className="ad-grow"><small>{s.season}</small>
         <h1>{s.name}</h1><button onClick={()=>show("edit")}><CalendarDays/>{stamp(s.scheduledStartTime)}</button>
-        <div className="ad-wrap"><Badge>{active?auctionStatus:"Draft"}</Badge>{s.createdAt && <span>Created {stamp(s.createdAt).split(",")[1]}</span>}<Badge>{currency(s)}</Badge></div>
+        <div className="ad-wrap"><Badge>{active?auctionStatus:"Draft"}</Badge>{s.createdAt && <span>Created {stamp(s.createdAt).split(",")[1]}</span>}<Badge>{s.draft?s.draft.seconds+"s per pick":currency(s)}</Badge></div>
       </div>
       <div className="ad-ops">
         <button className="ad-btn ad-go" onClick={()=>activate("room")}><Gavel/> {s.draft?"Open draft room":"Open room"}</button>
-        <button className="ad-btn" onClick={()=>show("edit")}><PencilLine/>Edit auction</button>
+        <button className="ad-btn" onClick={()=>show("edit")}><PencilLine/>{s.draft?"Edit draft":"Edit auction"}</button>
         <small><LockKeyhole/>{s.draft?"Category picks · No purse":"Currency locked · amounts are set"}</small>
       </div>
     </section>
     <Guide/>
     <nav className="ad-tabs" id="ad-tabs" aria-label="Auction setup">
-      {tabs.map((t,i)=>{if(hidden(t)||(t==="Playing XIs"&&!xiReady))return null;const Icon=icons[i];return <button key={t} aria-pressed={tab===t} onClick={()=>changeTab(t)}><Icon/>{t}{counts[i]!==undefined && <b>{counts[i]}</b>}</button>})}
+      {tabs.map((t,i)=>{if(hidden(t)||(t==="Playing XIs"&&!xiReady))return null;const Icon=icons[i];return <button key={t} aria-pressed={tab===t} onClick={()=>changeTab(t)}><Icon/>{s.draft&&t==="Teams"?"Team links":t}{counts[i]!==undefined && <b>{counts[i]}</b>}</button>})}
     </nav>
     <div key={tab} className="ad-panel">
-      {tab==="Teams"?<Teams/>:tab==="Rules"?<Rules/>:tab==="Players"?<Pool/>:tab==="Trades"?<Trades/>:<Rosters tab={tab}/>}
+      {s.draft&&active&&tab==="Teams"?<DraftLinks/>:s.draft&&active&&tab==="Squads"?<DraftPanel tab="teams"/>:tab==="Teams"?<Teams/>:tab==="Rules"?<Rules/>:tab==="Players"?<Pool/>:tab==="Trades"?<Trades/>:<Rosters tab={tab}/>}
     </div>
   </>;
 }

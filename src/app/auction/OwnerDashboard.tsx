@@ -8,9 +8,9 @@ import type { Franchise } from "@/types/auction";
 import { colors, leagueMoney, roster, teamName, teams } from "../admin/model";
 import { Badge, Crest } from "../admin/ui";
 
-type Membership = { id: string; name: string; status: string; team: Franchise };
+type Membership = { draft?:boolean; id: string; name: string; status: string; team: Franchise };
 const originalRoom = "psl12-main";
-const summary = "room_id,name:state->settings->>name,status:state->>auctionStatus,deleted:state->settings->>deleted,clubs:state->franchises";
+const summary = "room_id,name:state->settings->>name,status:state->>auctionStatus,deleted:state->settings->>deleted,pickSeconds:state->settings->draft->>seconds,clubs:state->franchises";
 
 // Only read memberships on this screen. The active room stays on its live subscription.
 async function otherMemberships(): Promise<Membership[]> {
@@ -27,10 +27,10 @@ async function otherMemberships(): Promise<Membership[]> {
     if (seat.room_id !== DEFAULT_ROOM_ID && seat.franchise_id) ids.set(seat.room_id, seat.franchise_id);
   }
   const result: Membership[] = [];
-  function include(row: { room_id:string; name:string; status:string; deleted:string | null; clubs?:unknown }) {
+  function include(row: { room_id:string; name:string; status:string; deleted:string | null; pickSeconds?:string|null; clubs?:unknown }) {
     const team = (Array.isArray(row.clubs) ? row.clubs as Franchise[] : [...teams, ...iplTeams]).find(t => t.id === ids.get(row.room_id));
     if (team && row.name && row.deleted !== "true")
-      result.push({id:row.room_id, name:row.name, status:row.status, team});
+      result.push({draft:!!row.pickSeconds,id:row.room_id, name:row.name, status:row.status, team});
   }
   if (ids.size) {
     const rooms = await client.from("hd_rooms").select(summary).in("room_id", Array.from(ids.keys()));
@@ -74,7 +74,7 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
     void load().catch(() => {});
     return () => { request.current++; };
   }, [load]);
-  const rows = team ? [{id:DEFAULT_ROOM_ID, name:settings.name, status:auctionStatus, team}, ...others] : others;
+  const rows = team ? [{draft:!!settings.draft,id:DEFAULT_ROOM_ID, name:settings.name, status:auctionStatus, team}, ...others] : others;
   return <section className="hd-owner-home" aria-label="Owner dashboard">
     <div className="ad-wrap">
       <div className="ad-grow">
@@ -86,10 +86,10 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
       }}/>
     </div>
     <nav className="ad-switch" aria-label="My dashboard">
-      <button aria-pressed={!byTeam} onClick={() => setByTeam(false)}><Gavel/> My auctions</button>
+      <button aria-pressed={!byTeam} onClick={() => setByTeam(false)}><Gavel/> My rooms</button>
       <button aria-pressed={byTeam} onClick={() => setByTeam(true)}><Shield/> My teams</button>
     </nav>
-    <h2>{byTeam ? "Teams" : "Auctions"} <Badge>{rows.length}</Badge></h2>
+    <h2>{byTeam ? "Teams" : "Rooms"} <Badge>{rows.length}</Badge></h2>
     {failed && <p role="status" className="ad-note">Other auctions couldn’t load. Refresh to retry.</p>}
     {rows.map(row => {
       const current = row.id === DEFAULT_ROOM_ID;
@@ -99,9 +99,10 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
         <Crest team={row.team}/>
         <div className="ad-grow">
           <strong>{byTeam ? teamName(row.team) : row.name}</strong>
-          <span className="ad-wrap"><Badge>{row.status}</Badge>{byTeam ? row.name : teamName(row.team)}</span>
+          <span className="ad-wrap">{row.draft&&<Badge>PSL draft</Badge>}<Badge>{row.status}</Badge>{byTeam ? row.name : teamName(row.team)}</span>
         </div>
-        {current && <div className="hd-funds">
+        {current && row.draft && <b>{roster(players,row.team).length}/18 picked</b>}
+        {current && !row.draft && <div className="hd-funds">
           <small>{roster(players, row.team).length} players · Purse left</small>
           <b>{leagueMoney(settings)(row.team.remainingPurse)}</b>
         </div>}
