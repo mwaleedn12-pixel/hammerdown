@@ -8,7 +8,8 @@ export function buildPortraitPacks() {
   const retained=read("iplRetained").map(({name})=>({
     name,photoUrl:"/ipl/retained/"+name.toLowerCase().replace(/[^a-z0-9]+/g,"-")+".webp"
   }));
-  const rows=[...read("psl12"),...read("pslAdditions"),...retained]
+  const players=read("iplPortraits").map(([id,name])=>({name,photoUrl:"/ipl/players/"+id+".webp"}));
+  const rows=[...read("psl12"),...read("pslAdditions"),...retained,...players]
     .filter(p=>p.photoUrl).map(p=>({name:p.name.toLowerCase(),url:p.photoUrl}))
     .sort((a,b)=>a.name<b.name?-1:a.name>b.name?1:0);
   const folder=new URL("../public/portrait-packs/",import.meta.url);

@@ -8,6 +8,7 @@ import type {
 import { INITIAL_FRANCHISES } from "./initialFranchises";
 import retained from "./iplRetained.json";
 import catalogue from "./iplCatalogue.json";
+import { iplPortrait } from "./iplPortrait";
 
 // Official TATA IPL 2026 auction list and winning bids, used as a mock 2027 starting point.
 // https://www.iplt20.com/auction/2026
@@ -110,7 +111,7 @@ const auctionPlayers: Player[] = catalogue.map((row) => {
         "%2F" +
         photo +
         ".png&brand=ipl"
-      : "",
+      : iplPortrait("ipl-" + n, name, nationality),
   };
 });
 // Keep auction IDs for returning players, including names spelled differently in the photo pack.

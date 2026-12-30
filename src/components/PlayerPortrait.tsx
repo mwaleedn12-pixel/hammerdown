@@ -3,6 +3,7 @@ import {cachedThumbnail,portraitGroup,requestThumbnail} from "@/lib/portraitPack
 import type {Player} from "@/types/auction";
 import {playerColors} from "./PlayerIdentity";
 import { FULL_CATALOGUE } from "@/data/initialPlayers";
+import { iplPortrait } from "@/data/iplPortrait";
 
 // Older rooms can contain a player from before their portrait was added.
 type Portrait = Pick<Player,"id"|"name"|"nationality"|"photoUrl">;
@@ -18,7 +19,7 @@ export function portraitUrl(player: Player) {
   if (player.photoUrl) return player.photoUrl;
   const entry = portraits.get(player.id);
   return entry && entry.name === player.name && entry.nationality === player.nationality
-    ? entry.photoUrl : "";
+    ? entry.photoUrl : iplPortrait(player.id, player.name, player.nationality);
 }
 
 // An illustrated cricket kit, never another player's face. One component handles
@@ -28,7 +29,7 @@ export function PlayerPortrait({player:p,className="",alt="",small=false}:{playe
   const uid="kit"+useId().replace(/:/g,"");
   const original=portraitUrl(p);
   const list=useContext(PortraitList);
-  const thumb=small && /^\/(psl12|psl-additions|ipl\/retained)\/[\w.-]+\.(png|webp)$/i.test(original)
+  const thumb=small && /^\/(psl12|psl-additions|ipl\/(retained|players))\/[\w.-]+\.(png|webp)$/i.test(original)
     ? "/thumbnails"+original+".webp" : "";
   const group=list && thumb ? portraitGroup(p.name) : undefined;
   const [result,setResult]=useState<{url:string;src:string}>();

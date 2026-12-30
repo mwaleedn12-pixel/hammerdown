@@ -6,7 +6,7 @@ const path = require("node:path");
 
 async function main(){
   let count = 0, source = 0, output = 0;
-  for(const folder of ["psl12","psl-additions","ipl/retained"]){
+  for(const folder of ["psl12","psl-additions","ipl/retained","ipl/players"]){
     const base = path.join("public",folder);
     const dest = path.join("public","thumbnails",folder);
     await fs.mkdir(dest,{recursive:true});
