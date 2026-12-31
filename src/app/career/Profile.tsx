@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {Award,Camera,Medal,Trophy} from "lucide-react";
 import {careerStats,type Career} from "@/lib/career";
+import {points,tier} from "@/lib/ownerLevel";
 import {careerApi} from "@/lib/careerApi";
 
 async function thumbnail(file:File){
@@ -22,6 +23,7 @@ export default function Profile({data,reload}:{data:Career;reload:()=>void}){
   const [display,rename]=useState(name),[photo,change]=useState(data.profile?.portrait??null);
   const [editing,edit]=useState(false),[error,tell]=useState(""),[busy,wait]=useState(false);
   const stats=careerStats(data.history);
+  const xp=points(stats.owned,stats.wins,stats.titles);
   const rank=data.leaders.findIndex(x=>x.nickname===data.nickname)+1;
   const latest=data.history.find(x=>x.team&&Array.isArray(x.report.development));
   const growth=latest?.report.development?.filter(p=>p.team===latest.team);
@@ -37,6 +39,9 @@ export default function Profile({data,reload}:{data:Career;reload:()=>void}){
           <a href="#rankings">{data.unranked?"Scores hidden":!data.nickname?"Join the global leaderboard":rank?"Global rank #"+rank:"Outside the top 100"}</a></div>
         <button disabled={busy} className="ad-btn" onClick={()=>{edit(!editing);rename(name);change(data.profile?.portrait??null);tell("")}}>{editing?"Cancel":"Edit profile"}</button>
       </div>
+      <div className="ad-wrap"><b>{tier(xp)} · Level {1+Math.floor(xp/100)}</b><span>{xp} XP</span><progress value={xp%100} max={100}/></div>
+      <small>Earn 20 XP per shared season, 10 per league win and 100 per title as an owner.</small>
+      <a className="ad-btn" href="/arena#career">Start or resume franchise career</a>
       {editing&&<><p>Your name and photo stay private. Choose a public nickname separately on the leaderboard.</p>
         <form onSubmit={e=>{e.preventDefault();update(async()=>{await careerApi("hd_profile",{display_name:display.trim(),portrait:photo});reload()})}}>
           <label>Display name<input required maxLength={36} value={display} onChange={e=>rename(e.target.value)}/></label>

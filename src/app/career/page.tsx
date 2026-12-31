@@ -10,8 +10,11 @@ import "../admin/desk-refresh.css";
 import "../auction/future.css";
 import "./career.css";
 import Profile from "./Profile";
+import dynamic from "next/dynamic";
+import {points,tier} from "@/lib/ownerLevel";
+const Clubhouse=dynamic(()=>import("./Clubhouse"));
 
-const tabs={profile:"My career",rooms:"Public rooms",rankings:"Leaderboard",achievements:"Achievements",history:"Season history",practice:"Practice history"};
+const tabs={profile:"My career",rooms:"Public rooms",rankings:"Leaderboard",achievements:"Achievements",history:"Season history",practice:"Practice history",social:"Clubhouse"};
 type Tab=keyof typeof tabs;
 type Listed={id:string;name:string;league:string;draft:boolean;status:string;start?:string;teams:number;available:{id:string;name:string}[]};
 function Rooms({rooms}:{rooms:Listed[]}){
@@ -58,7 +61,7 @@ function Rankings({data,reload}:{data:Career;reload:()=>void}){
       {error&&<p role="alert">{error}</p>}
       {data.leaders.length?<div className="future-table"><table><thead><tr><th>Rank</th><th>Owner</th><th>Titles</th><th>Wins</th><th>Best squad</th><th>Seasons</th></tr></thead>
         <tbody>{data.leaders.map((l,i)=><tr key={l.nickname} className={l.nickname===data.nickname?"career-me":""}>
-          <td>{i+1}</td><th>{l.nickname}{l.nickname===data.nickname?" · You":""}</th><td>{l.titles}</td><td>{l.wins}</td><td>{l.best}</td><td>{l.seasons}</td>
+          <td>{i+1}</td><th><a href={"/career?owner="+encodeURIComponent(l.nickname)+"#social"}>{l.nickname}</a>{l.nickname===data.nickname?" · You":""}<small>{tier(points(l.seasons,l.wins,l.titles))}</small></th><td>{l.titles}</td><td>{l.wins}</td><td>{l.best}</td><td>{l.seasons}</td>
         </tr>)}</tbody></table></div>:<p>No owners have published scores yet.</p>}
     </section>
   </>;
@@ -132,12 +135,14 @@ export default function CareerPage(){
     <main className="ad-main future career-page">
       <header className="ad-wrap"><a className="ad-btn" href="/"><ArrowLeft/>Hammerdown</a><div className="ad-grow"/>
         <a className="ad-btn" href="/practice">Solo practice</a><button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/></button></header>
+      <a className="ad-btn" href="/arena">Game modes</a>
       <section className="future-hero"><div><small>HAMMERDOWN / CAREER</small><h1>{tab?tabs[tab]:"Career"}</h1></div><Trophy size={56}/></section>
       <nav aria-label="Career" className="ad-wrap">{Object.entries(tabs).map(([key,title])=>
         <a key={key} className={"ad-btn"+(tab===key?" ad-go":"")} aria-current={tab===key?"page":undefined} href={"#"+key}>{title}</a>)}</nav>
       {error?<div role="alert" className="future-box"><p>{error}</p><div><button className="ad-btn" onClick={reload}>Try again</button></div></div>:
         tab==="practice"?<History records={local} local awards={false}/>:
         tab==="rooms"&&rooms?<Rooms rooms={rooms}/>:
+        tab==="social"&&data?<Clubhouse signed={data.signed}/>:
         tab==="profile"&&data?data.signed?<Profile data={data} reload={reload}/>:<a className="ad-btn ad-go" href="/#login">Sign in to see your career</a>:
         tab==="rankings"&&data?<Rankings data={data} reload={reload}/>:
         (tab==="history"||tab==="achievements")&&data?data.signed?<History records={data.history} awards={tab==="achievements"} local={false}/>:

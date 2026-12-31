@@ -678,4 +678,143 @@ end $$;
 revoke all on function public.hd_match_call(text,text,text) from public,anon,authenticated;
 grant execute on function public.hd_match_call(text,text,text) to authenticated;
 
+-- Clubhouse and operator dashboard. Owners opt in through their public nickname.
+create schema if not exists hd_club;
+revoke all on schema hd_club from public,anon,authenticated;
+create table if not exists hd_club.links (
+ sender uuid not null, recipient uuid not null, accepted boolean not null default false, check(sender<>recipient),
+ primary key(sender,recipient)
+);
+create unique index if not exists club_pair on hd_club.links(least(sender,recipient),greatest(sender,recipient));
+create table if not exists hd_club.leagues (
+ code uuid primary key default gen_random_uuid(), manager uuid not null, label text not null, created timestamptz default now()
+);
+create table if not exists hd_club.members (
+ code uuid references hd_club.leagues on delete cascade, member uuid, primary key(code,member)
+);
+create index if not exists clubs_by_member on hd_club.members(member);
+create table if not exists hd_club.badges (member uuid primary key);
+create table if not exists hd_club.reports (
+ ref uuid primary key default gen_random_uuid(), author uuid not null, subject uuid not null, reason text not null,
+ filed timestamptz not null default now(), closed boolean default false
+);
+create unique index if not exists club_filing on hd_club.reports(author,subject) where not closed;
+create table if not exists hd_club.audit (
+ actor uuid, action text not null, affected text, recorded timestamptz not null default now()
+);
+revoke all on all tables in schema hd_club from public,anon,authenticated;
+create or replace function hd_club.audit_change() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ insert into hd_club.audit(actor,action) values(auth.uid(),tg_table_name||' · '||lower(tg_op));
+ return null;
+end $$;
+do $triggers$
+declare rel regclass;
+begin
+ foreach rel in array array[to_regclass('public.psl_platform_defaults'),to_regclass('public.hd_policy'),
+    to_regclass('public.hd_unranked'),to_regclass('public.hd_unlisted'),to_regclass('hammerdown_private.suspended'),
+    to_regclass('hammerdown_private.service_status')] loop
+  if rel is not null then
+    execute format('drop trigger if exists club_audit on %s',rel);
+    execute format('create trigger club_audit after insert or update or delete on %s for each row execute function hd_club.audit_change()',rel);
+  end if;
+ end loop;
+end $triggers$;
+
+create or replace function hd_club.card(who uuid) returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('name',a.nickname,'verified',exists(select from hd_club.badges b where b.member=who),
+    'wins',coalesce(sum(m.wins),0),'titles',count(*) filter(where m.title),'seasons',count(m.team))
+ from public.hd_aliases a left join public.hd_medals m on m.user_id=a.user_id and m.team is not null
+ where a.user_id=who and not exists(select from public.hd_unranked u where u.user_id=who)
+ group by a.nickname
+$$;
+revoke all on function hd_club.card(uuid) from public,anon,authenticated;
+create or replace function public.hd_social(op text,args jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare me uuid:=auth.uid(); person uuid; ticket uuid; content text:=trim(args->>'text'); nick text:=trim(args->>'name');
+begin
+ select user_id into person from public.hd_aliases where lower(nickname)=lower(nick);
+ if op='profile' then return hd_club.card(person); end if;
+ if me is null then raise insufficient_privilege; end if;
+ if op in ('request','accept','remove','report') then
+   if person is null or person=me or (op<>'remove' and hd_club.card(person) is null) then raise exception 'Check the public name.'; end if;
+ end if;
+ if op not in ('list','remove','leave','report') and hd_club.card(me) is null then raise exception 'Publish a leaderboard name first.'; end if;
+ if op='request' then
+   if (select count(*) from hd_club.links where sender=me and not accepted)>=30 then raise exception 'Too many pending requests.'; end if;
+   insert into hd_club.links values(me,person,false) on conflict do nothing;
+ elsif op='accept' then
+   update hd_club.links set accepted=true where sender=person and recipient=me;
+   if not found then raise exception 'Invitation no longer available.'; end if;
+ elsif op='remove' then
+   delete from hd_club.links where (recipient=me and sender=person) or (recipient=person and sender=me);
+ elsif op='report' then
+   if coalesce(length(content),0) not between 5 and 400 then raise exception 'Enter a short reason.'; end if;
+   insert into hd_club.reports(author,subject,reason) values(me,person,content) on conflict do nothing;
+ elsif op='create' then
+   if coalesce(length(content),0) not between 3 and 50 or (select count(*) from hd_club.leagues where manager=me)>=10 then raise exception 'Use 3–50 characters. Maximum ten leagues.'; end if;
+   insert into hd_club.leagues(manager,label) values(me,content) returning code into ticket;
+   insert into hd_club.members values(ticket,me);
+ elsif op='join' then
+   select code into ticket from hd_club.leagues where code::text=lower(content) for update;
+   if ticket is null or (select count(*) from hd_club.members where code=ticket)>=50 then raise exception 'Unknown invitation or league full.'; end if;
+   insert into hd_club.members values(ticket,me) on conflict do nothing;
+ elsif op='leave' then
+   delete from hd_club.members where member=me and code::text=content;
+   delete from hd_club.leagues where manager=me and code::text=content;
+ elsif op<>'list' then raise insufficient_privilege;
+ end if;
+ return jsonb_build_object('self',hd_club.card(me),'links',coalesce((
+   select jsonb_agg(card||jsonb_build_object('state',case when accepted then 'Friend' when recipient=me then 'Incoming' else 'Sent' end))
+    from (select l.*,hd_club.card(case when sender=me then recipient else sender end) card
+     from hd_club.links l where me in (sender,recipient)) t where card is not null),'[]'),
+   'leagues',coalesce((select jsonb_agg(jsonb_build_object('name',g.label,'code',g.code,'mine',g.manager=me,
+     'people',coalesce((select jsonb_agg(hd_club.card(m.member)) from hd_club.members m
+       where m.code=g.code and hd_club.card(m.member) is not null),'[]')) order by g.created desc)
+     from hd_club.leagues g join hd_club.members x using(code) where x.member=me),'[]'));
+end $$;
+revoke all on function public.hd_social(text,jsonb) from public,anon,authenticated;
+grant execute on function public.hd_social(text,jsonb) to anon,authenticated;
+
+create or replace function public.hd_insights(op text,args jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare person uuid; snapshots jsonb:='[]'; payload_config jsonb; available boolean:=to_regprocedure('hd_ops.snapshot()') is not null;
+begin
+ if auth.uid() is null or hammerdown_private.psl_platform_admin() is not true then raise insufficient_privilege; end if;
+ if op in ('verify','unverify') then
+   select user_id into person from public.hd_aliases where lower(nickname)=lower(trim(args->>'name'));
+   if person is null then raise exception 'Public name not found.'; end if;
+   if op='verify' then insert into hd_club.badges values(person) on conflict do nothing;
+   else delete from hd_club.badges where member=person; end if;
+ elsif op='resolve' then
+   update hd_club.reports set closed=true where ref::text=args->>'ref' and not closed returning subject into person;
+   if not found then raise exception 'Report already handled.'; end if;
+ elsif op='snapshot' and available then
+   perform hd_ops.snapshot();
+ elsif op='recover' and available then
+   select payload#>'{psl_platform_defaults,0,config}' into payload_config from hd_ops.snapshots where taken_at=(args->>'date')::timestamptz;
+   if jsonb_typeof(payload_config) is distinct from 'object' then raise exception 'No defaults in this snapshot.'; end if;
+ elsif op<>'status' then raise insufficient_privilege; end if;
+ if op<>'status' then insert into hd_club.audit values(auth.uid(),op,person::text,now()); end if;
+ if op='recover' then return payload_config; end if;
+ if available then
+   select coalesce(jsonb_agg(taken_at order by taken_at desc),'[]') into snapshots
+   from (select taken_at from hd_ops.snapshots order by taken_at desc limit 30) s;
+ end if;
+ return jsonb_build_object('size',pg_database_size(current_database()),'snapshots',snapshots,'available',available,
+   'online',(select count(distinct user_id) from public.hd_sessions where until_at>now()),
+   'live',(select jsonb_build_object('auctions',count(*) filter(where status='Live' and not draft),
+     'drafts',count(*) filter(where status='Live' and draft),'matches',count(*) filter(where active))
+     from (select state->>'auctionStatus' status,coalesce(jsonb_typeof(state#>'{settings,draft}')='object',false) draft,
+       state#>>'{settings,tournament,live,paused}'='false' active from public.hd_rooms where state#>>'{settings,deleted}' is distinct from 'true') r),
+   'periods',(select jsonb_agg(jsonb_build_object('days',d,'rooms',(select count(*) from public.hd_seats where role='admin' and joined>now()-d*interval '1 day'),
+       'members',(select count(distinct user_id) from public.hd_seats where joined>now()-d*interval '1 day'),
+       'cups',(select count(*) from public.hd_seasons where archived>now()-d*interval '1 day')) order by d) from unnest(array[1,7,30]) d),
+   'reports',coalesce((select jsonb_agg(t) from (select r.ref,r.reason,r.filed,coalesce(a.nickname,'Unlisted') as name
+       from hd_club.reports r left join public.hd_aliases a on r.subject=a.user_id where not r.closed order by filed limit 50)t),'[]'),
+   'audit',coalesce((select jsonb_agg(t) from (select * from hd_club.audit order by recorded desc limit 40)t),'[]'));
+end $$;
+revoke all on function public.hd_insights(text,jsonb) from public,anon,authenticated;
+grant execute on function public.hd_insights(text,jsonb) to authenticated;
+
 commit;

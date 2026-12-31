@@ -45,7 +45,7 @@ export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ ch
   const service=useServiceStatus();
 
   // Landing page gets fullscreen treatment — no navbar/footer
-  const isLandingPage = pathname === "/career" || pathname === "/practice" || pathname === "/" || pathname === "/admin" || pathname === "/auction" || pathname === "/join" || pathname === "/account" || pathname === "/reset-password";
+  const isLandingPage = pathname === "/career" || pathname === "/practice" || pathname === "/arena" || pathname === "/" || pathname === "/admin" || pathname === "/auction" || pathname === "/join" || pathname === "/account" || pathname === "/reset-password";
 
   if(authIssue && pathname!=="/reset-password")return <main className="min-h-screen bg-slate-950 text-white grid place-items-center">
     <div role="alert" className="p-8 rounded-2xl bg-slate-900">{authIssue}

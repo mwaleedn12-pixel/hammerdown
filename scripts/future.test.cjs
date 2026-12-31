@@ -26,6 +26,42 @@ async function main(){
  const control=async(op,args={})=>(await query("select hd_control($1,$2) data",op,JSON.stringify(args))).data;
  for(const file of ["migrations/20261226180000_compact_live","migrations/20261230110000_fast_live","staging/future-draft","staging/future-draft"])
    await db.exec(fs.readFileSync("supabase/"+file+".sql","utf8"));
+ {
+   const first=uid(),second=uid(),third=uid();
+   const rpc=async(name,op,args={})=>(await query("select "+name+"($1,$2) data",op,JSON.stringify(args))).data;
+   const social=(op,args)=>rpc("hd_social",op,args),ops=(op,args)=>rpc("hd_insights",op,args);
+   await login(first);await query("select hd_alias('TeamJade')");
+   await assert.rejects(ops("status"),/privilege/);
+   const code=(await social("create",{text:"My league"})).leagues[0].code;
+   await login(second);await query("select hd_alias('TeamSky')");
+   assert.equal((await social("list")).leagues.length,0);
+   await assert.rejects(social("join",{text:"fake"}),/Unknown/);
+   assert.equal((await social("join",{text:code})).leagues[0].people.length,2);
+   assert.equal((await social("request",{name:"TeamJade"})).links[0].state,"Sent");
+   await assert.rejects(social("accept",{name:"TeamJade"}),/Invitation/);
+   await login(first);
+   assert.equal((await social("accept",{name:"TeamSky"})).links[0].state,"Friend");
+   await social("report",{name:"TeamSky",text:"Test report"});
+   await login(third);assert.equal((await social("list")).links.length,0);
+   await login(operator);
+   const stats=await ops("verify",{name:"TeamSky"});
+   await db.exec("create schema hd_ops;create table hd_ops.snapshots(taken_at timestamptz default now(),payload jsonb);create function hd_ops.snapshot() returns void language sql as $$insert into hd_ops.snapshots(payload) values(jsonb_build_object('psl_platform_defaults',jsonb_build_array(jsonb_build_object('config',jsonb_build_object('seconds',23)))));$$;");
+   const captured=await ops("snapshot");
+   assert.equal(captured.snapshots.length,1);
+   const date=captured.snapshots[0];
+   assert.equal((await ops("recover",{date})).seconds,23);
+   await login(first);await assert.rejects(ops("recover",{date}),/privilege/);
+   await login(operator);
+   assert.equal(stats.periods.length,3);assert.equal(stats.reports.length,1);
+   assert.equal((await ops("resolve",{ref:stats.reports[0].ref})).reports.length,0);
+   assert.equal((await social("profile",{name:"TeamSky"})).verified,true);
+   await login(second);await social("leave",{text:code});
+   await query("select hd_alias('')");
+   await login(first);assert.equal((await social("list")).links.length,0);
+   assert.equal((await social("leave",{text:code})).leagues.length,0);
+   await query("select hd_alias('')");
+   assertOk(true,"private league membership, friend consent, opt-out, reports, verification and operator access");
+ }
  await login(host);
  await query("insert into psl_user_roles values($1,'admin','Host')",host);
  const players=platformCatalogue(baseline);

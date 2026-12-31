@@ -2,7 +2,7 @@
 
 ## Preview setup
 
-Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for auction replay and multiplayer tactics even if a previous preview was installed. It adds the draft, room directory, archive, profile, policy and owner ranking procedures and their private tables. Super Admin requires the existing platform role check in [platform.sql](supabase/platform.sql). Operations uses the [operations migration](supabase/migrations/20261228120000_platform_operations.sql) and its prerequisites. It does not convert existing rooms. It can be run again.
+Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for auction replay, multiplayer tactics, Clubhouse and Insights even if a previous preview was installed. It adds the draft, room directory, archive, profile, policy and owner ranking procedures and their private tables. Super Admin requires the existing platform role check in [platform.sql](supabase/platform.sql). Operations uses the [operations migration](supabase/migrations/20261228120000_platform_operations.sql) and its prerequisites. It does not convert existing rooms. It can be run again.
 
 Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's values in .env.local or the Vercel Preview environment. Set NEXT_PUBLIC_ISOLATED_ROOMS=true for a separate project. Restart the development server after changing these values. Run npm ci, then npm run dev. Open http://localhost:3000.
 
@@ -75,8 +75,23 @@ In **Super Admin → Competitions**, use Rooms or Tournaments to inspect shared 
 - New tournaments can simulate weather and fitness. Rain delays live play for six seconds. Injury cover uses an available substitute with the same role and overseas status. The starting XI is preserved for the next game. Use the optional Crowd control to enable local sound effects. Match results include Super Over scorecards for ties.
 - During a strategic timeout, the two playing owners can privately suggest tactics to the host. The host chooses what to apply from the next ball. Calls are scoped to the current timeout. Practice uses direct controls.
 
+## Game modes and careers
+
+Open /arena from Practice or the competition dashboard. These are four-team solo games against three AI sides. They use the bundled roster and an independent credits economy. They never submit offers to shared rooms. Each mode stores one save per browser, including on a shared computer. Starting over prompts before replacing that save. Clearing site data clears solo progress.
+
+- Mega builds an XI from scratch. Mini starts with eight signings. Legends has a separate classic roster with simulated ratings. In these formats a winning ceiling pays one above the best rival bid. A loss signs that player to the rival. Blind uses a sealed first-price offer. Each remaining slot reserves one credit.
+- World Cup lets each country pick only its own players. Knockout starts with ready sides and runs two semi-finals and a final. Challenge uses a fixed weekly draw and budget, rolling over Monday UTC.
+- Franchise career advances ages by one season and changes SIM ratings with age. Players retire at 38. Up to eight renewals cost six credits each. Ages, retirement and reputation are game mechanics. Open the career panel for trophies and opponent records. Results offer scorecards, replays and a PNG of the winning XI.
+- Shared owner XP counts archived seasons, league wins and titles. Solo results stay separate. In Career → Leaderboard, publish a nickname to opt in. Clubhouse shows a public card with that nickname and shared results. Friends require mutual consent. Private leagues are standings for up to 50 owners, joined by code. Members can pass the code on. Hiding a nickname removes its public card.
+
+## Operator setup
+
+Insights is restricted to the platform admin. Run the preview SQL after platform.sql and the existing operations and recovery migrations for full coverage. Reports can be reviewed in Insights. Use Operations for account sanctions and incident history. The dashboard shows active signed-in room participants, active games, database size, room creation and new seat counts for rolling windows. The audit trail starts at installation. Catalogue tools flag normalized name and country matches, and can stage visibility or SIM rating changes across filtered players.
+
+Snapshots require hd_ops.snapshot(). Review saved defaults loads the stored platform configuration into the editor. Check the catalogue and rules, then save to publish. This flow does not rewind a live room. Existing database snapshots do not include every career or social table. Keep independent database backups before deploying or changing production data.
+
 ## Offline verification
 
-Run `node scripts/future.test.cjs` for the local PostgreSQL draft, AI, score and replay tests. Run `node scripts/future-ui.test.cjs` for UI controls, then `node scripts/auction-flow.test.cjs --compact` for shared bids. Repeat the last test with --ipl, --world and --rapid. Use `npm run build` to check the production bundle.
+Run `node scripts/arena.test.cjs` for all eight solo formats and a twelve-season career. Run `node scripts/future.test.cjs` for the local PostgreSQL draft, AI, score and replay tests. Run `node scripts/future-ui.test.cjs` for UI controls, then `node scripts/auction-flow.test.cjs --compact` for shared bids. Repeat the last test with --ipl, --world and --rapid. Use `npm run build` to check the production bundle.
 
 Run `node scripts/auction-flow.test.cjs --future --crowd` to exercise local fanout with the preview SQL installed. Substitute --ipl, --world or --rapid for league and reconnect coverage. This uses an embedded database and simulated clients. Measure real network latency separately on a preview deployment.

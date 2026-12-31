@@ -9,6 +9,7 @@ import {iplPlayers, iplTeams} from "@/data/ipl";
 import {DeskContext, newDraft, useDesk, type Popup, leagueMoney, roleList} from "./model";
 import {Overview} from "./Overview";
 import dynamic from "next/dynamic";
+const Insights=dynamic(()=>import("./Insights"));
 const Operations=dynamic(()=>import("./Operations").then(m=>m.Operations));
 const CompetitionControl=dynamic(()=>import("./CompetitionControl"));
 import {playerColors} from "@/components/PlayerIdentity";
@@ -42,14 +43,22 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
   const {all,visible,hidden:held}=ipl ? indian : psl;
   const hiddenIds=useMemo(()=>new Set(edits.hidden),[edits.hidden]);
   const choices=useMemo(()=>catalogueOptions(ipl,visible),[visible,ipl]);
+  const [delta,adjust]=useState(1);
+  const [dupes,onlyDuplicates]=useState(false);
+  const matches=useMemo(()=>{
+    const count=new Map<string,number>();
+    const key=(p:typeof all[number])=>(p.name+" "+p.nationality).normalize("NFKD").toLowerCase().replace(/[^a-z0-9]/g,"");
+    all.forEach(p=>count.set(key(p),(count.get(key(p))||0)+1));
+    return new Set(all.filter(p=>count.get(key(p))!>1).map(p=>p.id));
+  },[all]);
   const smaller=choices[ipl?1:0];
   const list=hiddenView ? held : subset ? smaller.players : visible;
   const filtered=useMemo(()=>{
     const needle=query.trim().toLowerCase();
-    return list.filter(p=>(!role || p.primaryRole===role) && (!club || p.previousFranchiseId===club)
+    return list.filter(p=>(!dupes||matches.has(p.id)) && (!role || p.primaryRole===role) && (!club || p.previousFranchiseId===club)
       && (!needle || [p.name,p.nationality,p.id,p.lastPSLTeam].join(" ").toLowerCase().includes(needle)));
-  },[list,query,role,club]);
-  function resetFilters(){search("");setRole("");setClub("");}
+  },[list,query,role,club,dupes,matches]);
+  function resetFilters(){onlyDuplicates(false);search("");setRole("");setClub("");}
   function openCatalogue(next:boolean){
     setIPL(next);selectView("Player catalogue");viewHidden(false);setSubset(false);resetFilters();
   }
@@ -85,10 +94,11 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
       <a className="ad-btn" href="/account"><KeyRound/>Change password</a>
     </div>
     <nav className="ad-tabs hp-nav" aria-label="Super admin">
-      {["Overview","Auction defaults","Player catalogue","Competitions","Operations"].map(v=>
+      {["Overview","Auction defaults","Player catalogue","Competitions","Insights","Operations"].map(v=>
         <button key={v} aria-pressed={v===view} onClick={()=>selectView(v)}>{v}</button>)}
     </nav>
     {view==="Competitions" && data.elevated && <CompetitionControl/>}
+    {view==="Insights"&&data.elevated&&<Insights dirty={dirty} restore={v=>{set(v);notify("Review recovered defaults and catalogue before saving.")}}/>}
     {view==="Operations" && data.elevated && <Operations/>}
     {(view==="Overview" || view==="Player catalogue") && <div className="hp-leagues" role="group" aria-label="League catalogues">
       {[false,true].map(india=>{
@@ -149,6 +159,32 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
       </select>
       {(role||club||query) && <button className="ad-btn" onClick={resetFilters}>Clear filters</button>}
     </div>
+    <details className="ad-sub">
+      <summary>Catalogue tools · {matches.size} potential duplicates</summary>
+      <p>Checks names and countries within this catalogue, including hidden players. Review both visibility tabs. No automatic merges.</p>
+      <div className="ad-wrap">
+        <button className="ad-btn" aria-pressed={dupes} onClick={()=>onlyDuplicates(!dupes)}>{dupes?"Show all":"Possible duplicates only"}</button>
+        <select aria-label="Adjust simulation ratings" value={delta} onChange={e=>adjust(+e.target.value)}>
+          {[-5,-2,-1,1,2,5].map(n=><option key={n} value={n}>{n>0?"+":""}{n} to all SIM attributes</option>)}
+        </select>
+        <button className="ad-btn" disabled={!filtered.length} onClick={()=>{
+          if(!confirm("Adjust every simulation rating by "+delta+" for "+filtered.length+" filtered players? Review before saving."))return;
+          const ratings={...draft.ratings};
+          for(const p of filtered){
+            const next={...ratingsFor(p)};
+            for(const attr of ratingKeys)next[attr]=Math.max(1,Math.min(99,next[attr]+delta));
+            ratings[(ipl?"ipl/":"psl/")+p.id]=next;
+          }
+          change({ratings});
+        }}>Stage edits · {filtered.length}</button>
+        <button className="ad-btn" disabled={!filtered.length} onClick={()=>{
+          if(!confirm((hiddenView?"Restore ":"Hide ")+filtered.length+" filtered players? Players without photos still require a portrait."))return;
+          const ids=new Set(edits.hidden);
+          for(const p of filtered)if(hiddenView)ids.delete(p.id);else ids.add(p.id);
+          changePlayers({players:edits.players,hidden:Array.from(ids)});
+        }}>{hiddenView?"Restore filtered players":"Hide filtered players"}</button>
+      </div>
+    </details>
     <p className="ad-sub">{hiddenView ? (ipl?"Restore a player to make them available again.":"Missing portraits are held back until a photo is added. Manually hidden players must also be restored.") :
       "Save defaults to update future imports. Existing auction squads stay unchanged."}</p>
     <CatalogueRows items={filtered} className="hp-players" render={p=>{

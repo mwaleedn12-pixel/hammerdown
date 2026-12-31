@@ -45,7 +45,7 @@ export default function CompetitionHome({listing,screen,user,superAdmin,busy,ref
     <div className="hc-banner"><div><small>COMPETITION HUB</small><h1>Welcome, <span>{user}</span></h1>
       <p>{listing.length} hosted · {listing.filter(h=>h.status==="Live").length} live</p></div>
       <div className="ad-wrap"><button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create competition</button>
-        <a className="ad-btn" href="/career"><Users/>Join room</a><a className="ad-btn" href="/practice">Practice</a>
+        <a className="ad-btn" href="/career"><Users/>Join room</a><a className="ad-btn" href="/practice">Practice</a><a className="ad-btn" href="/arena">Game modes</a>
       </div>
     </div>
     <nav className="ad-wrap" aria-label="Dashboard">{links.map(([id,label])=><button key={id} className={"ad-btn"+((id?screen===id:overview)?" ad-go":"")} onClick={()=>{search("");select("all");navigate(id)}}>{label}</button>)}
