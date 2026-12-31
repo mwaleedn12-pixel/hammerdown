@@ -11,7 +11,7 @@ export type Plan={
 };
 export type Pace=1|2|5;
 export type MatchClock={at:number;position:number;speed:Pace;paused:boolean};
-export type Tournament={seed:number;played:number;sides:Side[];plans?:Record<number,Plan>;live?:MatchClock};
+export type Tournament={defaultPitch?:Pitch;defaultSpeed?:Pace;seed:number;played:number;sides:Side[];plans?:Record<number,Plan>;live?:MatchClock};
 export const ballMs=1200;
 export const matchSeed=(seed:number,index:number)=>(seed+Math.imul(index+1,2654435761))>>>0;
 export function ballPosition(clock:MatchClock,now:number,length:number){
@@ -159,7 +159,7 @@ export function season(t:Tournament,players:Player[]){
   const results:Match[]=[];
   const duration=(x:Innings)=>x.wickets===10?120:x.balls.length;
   for(let i=0;i<Math.min(t.played,total);i++){
-    const m=playMatch(games[i],t.sides,pool,matchSeed(t.seed,i),t.plans?.[i]);
+    const m=playMatch(games[i],t.sides,pool,matchSeed(t.seed,i),t.plans?.[i]??{pitch:t.defaultPitch});
     results.push(m);
     for(const [a,b] of [[m.first,m.second],[m.second,m.first]]){
       for(const ball of a.balls){

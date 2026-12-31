@@ -13,7 +13,7 @@ const originalRoom = "psl12-main";
 const summary = "room_id,name:state->settings->>name,status:state->>auctionStatus,deleted:state->settings->>deleted,pickSeconds:state->settings->draft->>seconds,clubs:state->franchises";
 
 // Only read memberships on this screen. The active room stays on its live subscription.
-async function otherMemberships(): Promise<Membership[]> {
+export async function otherMemberships(): Promise<Membership[]> {
   const client = getSupabase();
   if (!client || !multiRoomEnabled) return [];
   const { data: { session }, error } = await client.auth.getSession();
@@ -53,7 +53,8 @@ async function otherMemberships(): Promise<Membership[]> {
 
 export function OwnerDashboard({ team }: { team?: Franchise }) {
   const { settings, auctionStatus, refreshAuction, players } = useAuction();
-  const [byTeam, setByTeam] = useState(false);
+  const [section,show]=useState<"overview"|"rooms"|"teams">("overview");
+  const byTeam=section==="teams";
   const [others, setOthers] = useState<Membership[]>([]);
   const [failed, setFailed] = useState(false);
   const request = useRef(0);
@@ -75,27 +76,41 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
     return () => { request.current++; };
   }, [load]);
   const rows = team ? [{draft:!!settings.draft,id:DEFAULT_ROOM_ID, name:settings.name, status:auctionStatus, team}, ...others] : others;
+  const bucket=(status:string)=>status==="Completed"?2:status==="Live"||status==="Paused"?0:1;
+  const sorted=byTeam?rows:rows.slice().sort((a,b)=>bucket(a.status)-bucket(b.status));
   return <section className="hd-owner-home" aria-label="Owner dashboard">
     <div className="ad-wrap">
       <div className="ad-grow">
         <small>Franchise owner</small>
         <h1>{team ? <>Welcome, <span>{team.ownerName || teamName(team)}</span></> : "My other auctions"}</h1>
       </div>
-      <a className="ad-btn" href="/career#history"><Shield/>Career & achievements</a>
+      <a className="ad-btn" href="/career">Join room</a>
+      <a className="ad-btn" href="/practice">Practice</a>
+      <a className="ad-btn" href="/career#history"><Shield/>Career</a>
+      <a className="ad-btn" href="/career#rankings">Rankings</a>
       <TabRefresh label="Owner dashboard" reload={async () => {
         await Promise.all([refreshAuction(), load()]);
       }}/>
     </div>
     <nav className="ad-switch" aria-label="My dashboard">
-      <button aria-pressed={!byTeam} onClick={() => setByTeam(false)}><Gavel/> My rooms</button>
-      <button aria-pressed={byTeam} onClick={() => setByTeam(true)}><Shield/> My teams</button>
+      <button aria-pressed={section==="overview"} onClick={()=>show("overview")}>Overview</button>
+      <button aria-pressed={section==="rooms"} onClick={() => show("rooms")}><Gavel/> My rooms</button>
+      <button aria-pressed={byTeam} onClick={() => show("teams")}><Shield/> My teams</button>
     </nav>
+    {section==="overview"&&<div className="ad-wrap">
+      <Badge>{rows.filter(r=>r.status==="Live").length} live</Badge>
+      <Badge>{rows.filter(r=>r.status==="Completed").length} completed</Badge>
+      <a className="ad-btn" href="/career#achievements">Achievements</a>
+      <a className="ad-btn" href="/join">Use invite</a>
+    </div>}
     <h2>{byTeam ? "Teams" : "Rooms"} <Badge>{rows.length}</Badge></h2>
     {failed && <p role="status" className="ad-note">Other auctions couldn’t load. Refresh to retry.</p>}
-    {rows.map(row => {
+    {sorted.map((row,index) => {
       const current = row.id === DEFAULT_ROOM_ID;
       const url = current ? "" : row.id === originalRoom ? "/auction?legacy=1" : "/auction?auction=" + encodeURIComponent(row.id);
-      return <a className="ad-auction ad-line hd-membership" key={row.id}
+      return <div key={row.id}>
+        {section==="overview"&&(!index||bucket(sorted[index-1].status)!==bucket(row.status))&&<h3 className="ad-line">{["Live now","Upcoming","Completed"][bucket(row.status)]}</h3>}
+        <a className="ad-auction ad-line hd-membership"
         href={url + (byTeam ? "#squad" : "#room")} style={colors(row.team)}>
         <Crest team={row.team}/>
         <div className="ad-grow">
@@ -108,7 +123,9 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
           <b>{leagueMoney(settings)(row.team.remainingPurse)}</b>
         </div>}
         <span className="ad-btn ad-go">{byTeam ? "My squad" : "Open room"} <ArrowRight/></span>
-      </a>;
+      </a>
+      {row.status==="Completed"&&<a className="ad-btn" href={url+"#tournament"}>Tournament <ArrowRight/></a>}
+      </div>;
     })}
   </section>;
 }

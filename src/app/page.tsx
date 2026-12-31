@@ -38,9 +38,10 @@ export default function LandingPage() {
   useEffect(() => {
     if (!authReady) return;
     if (adminUser) {
-      router.replace("/admin");
+      const intent = new URLSearchParams(window.location.search).get("mode");
+      router.replace(intent==="draft"?"/admin#create-draft":intent==="auction"?"/admin#create-auction":intent==="tournament"?"/admin#tournaments":"/admin");
     } else if (role === "team_owner") {
-      router.replace("/auction#squad");
+      router.replace("/auction#dashboard");
     }
   }, [authReady, adminUser, role, router]);
 

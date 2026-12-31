@@ -6,6 +6,12 @@ Use a separate Supabase development project with Hammerdown accounts, multi-room
 
 Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's values in .env.local or the Vercel Preview environment. Set NEXT_PUBLIC_ISOLATED_ROOMS=true for a separate project. Restart the development server after changing these values. Run npm ci, then npm run dev. Open http://localhost:3000.
 
+## Competition hub
+
+On the landing page, choose Auction, Draft or Tournament to sign in and go straight to that area. Practice opens without signing in. Hosts can use Create competition in the dashboard to choose format, league, owners, settings and review. Draft is PSL-only. Multiplayer uses human owners, Mixed lets the host assign AI to selected seats, and Solo launches an in-memory game with the selected teams and catalogue. Solo games do not publish a room.
+
+After a room is completed, open Tournaments in the dashboard or the Tournament tab in the room. Hosts can choose participating teams, require saved XIs or fill empty slots, pick the default pitch and live playback speed and review the bowling rotation. Owners can edit their XI before the host starts. The viewer sees a read-only setup. For a quick local preview use /practice#tournament.
+
 ## Solo practice
 
 Open /practice or choose Solo practice in My auctions. Pick one of eight PSL franchises and a difficulty. The other seven use different strategies. The practice session runs in memory with the bundled PSL catalogue. Refreshing or leaving discards it. Passing in a practice auction settles the remaining AI bids at once. Fast mode speeds up AI turns.

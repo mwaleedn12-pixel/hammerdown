@@ -118,7 +118,7 @@ async function main(){
     if(tab==="room")assert.doesNotMatch(JSON.stringify(tree.toJSON()),/undefined s|NaN s/);
     const navButtons=nav.findAllByType("button");
     assert.equal(navButtons[0].props.className,"hd-room-tab",tab);
-    assert.equal(navButtons.length,9,tab);
+    assert.equal(navButtons.length,10,tab);
     assert.equal(navButtons[0].props["aria-pressed"],tab==="room");
     assert.equal(nav.findAllByProps({className:"ad-btn hd-tab-refresh"}).length,0);
     assert.equal(buttons().filter(b=>b.children.includes("Request pause")).length,Number(tab==="room"),tab);
@@ -127,6 +127,8 @@ async function main(){
     assert.equal(refreshed.length,before+1,tab);
     if(tab==="players"){
       await click("Wishlist");
+      assert.match(location.hash,/wishlist$/);
+      await visit("wishlist");
       await click("Refresh Wishlist");
       assert.ok(refreshed.at(-1));
       assert.match(tree.root.findByProps({className:"hd-saved-price"}).children.join(""),/High priority/);
@@ -154,6 +156,8 @@ async function main(){
       const panel=()=>JSON.stringify(tree.root.findByProps({role:"tabpanel"}).findAllByType("strong").map(n=>n.children[0]));
       assert.ok(!panel().includes(held.name));
       await click("All players");
+      assert.match(location.hash,/players$/);
+      await visit("players");
       assert.ok(!panel().includes(held.name));
     }
     if(tab==="trades"){
@@ -163,7 +167,7 @@ async function main(){
       assert.equal(tree.root.findAllByProps({className:"ad-sign ad-inset hd-trade"}).length,1);
     }
   }
-  console.log("PASS all nine tab refresh actions, room-only pause, Wishlist and trade inbox");
+  console.log("PASS all ten tab refresh actions, room-only pause, Wishlist and trade inbox");
   await click("Ground view");
   assert.equal(tree.root.findAllByProps({className:"hd-field-marker"}).length,2);
   const marker=i=>buttons().find(b=>typeof b.props["data-keeper"]==="boolean" && b.props.title===room.players[i].name);

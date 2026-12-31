@@ -114,9 +114,11 @@ function Dialog({
 }
 
 export function PlayerList({
+  wishlist,
   mode,
   close,
 }: {
+  wishlist?:boolean;
   mode?: Mode;
   close?: () => void;
 }) {
@@ -243,6 +245,7 @@ export function PlayerList({
         {requestError && <p className="ad-note" role="alert">{requestError}</p>}
         {planned && entry && <BidPlan player={planned} item={entry} close={()=>edit(undefined)}/>}
         <PlayerGrid
+          wishlist={wishlist}
           players={players}
           mine={activeFranchise?.id}
           liveId={["Live","Paused"].includes(auctionStatus) && currentPlayer && ["upcoming","live"].includes(currentPlayer.status) ? currentPlayer.id : undefined}

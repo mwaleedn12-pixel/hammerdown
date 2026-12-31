@@ -65,7 +65,17 @@ async function main(){
    assert(!buttons("Start tournament").length);
    app.role="admin";app.activeFranchise=undefined;render(Tournament);
    assert(!buttons("Start tournament")[0].props.disabled);
+   const field=(label,value)=>act(()=>view.root.findByProps({"aria-label":label}).props.onChange({target:{value}}));
+   field("Lineup policy","saved");
+   assert(buttons("Start tournament")[0].props.disabled);
+   field("Lineup policy","auto");
+   field("Default pitch","Green");
+   field("Live match speed","2");
    act(()=>buttons("Start tournament")[0].props.onClick());render(Tournament);
+   assert.equal(app.settings.tournament.defaultPitch,"Green");
+   assert.equal(app.settings.tournament.defaultSpeed,2);
+   assert.equal(view.root.findByProps({"aria-label":"Pitch"}).props.value,"Green");
+   console.log("PASS saved XI enforcement and host tournament defaults");
    act(()=>buttons("Simulate next")[0].props.onClick());render(Tournament);
    assert.equal(app.settings.tournament.played,1);
    act(()=>buttons("Finish all")[0].props.onClick());render(Tournament);

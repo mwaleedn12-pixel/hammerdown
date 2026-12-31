@@ -84,6 +84,7 @@ export function AuctionDesk({tab}:{tab:Tab}){
         <div className="ad-wrap"><Badge>{active?auctionStatus:"Draft"}</Badge>{s.createdAt && <span>Created {stamp(s.createdAt).split(",")[1]}</span>}<Badge>{s.draft?s.draft.seconds+"s per pick":currency(s)}</Badge></div>
       </div>
       <div className="ad-ops">
+        {active&&auctionStatus==="Completed"&&<a className="ad-btn ad-go" href={(scoped?"/auction?auction="+encodeURIComponent(s.id):"/auction")+"#tournament"}>{s.tournament?"Match centre":"Tournament setup"}</a>}
         <button className="ad-btn ad-go" onClick={()=>activate("room")}><Gavel/> {s.draft?"Open draft room":"Open room"}</button>
         <button className="ad-btn" onClick={()=>show("edit")}><PencilLine/>{s.draft?"Edit draft":"Edit auction"}</button>
         <small><LockKeyhole/>{s.draft?"Category picks · No purse":"Currency locked · amounts are set"}</small>

@@ -17,6 +17,7 @@ export async function exportRows(rows: object[], sheet: string) {
   x.writeFile(wb, "Hammerdown - " + sheet + ".xlsx");
 }
 type GridProps = {
+  wishlist?:boolean;
   players: Player[];
   mine?: string;
   history?: boolean;
@@ -29,7 +30,11 @@ type GridProps = {
 export function PlayerGrid(props:GridProps) {
   const {players,watched}=props;
   const {reload}=useDesk();
-  const [view,select]=useState("All players");
+  const [view,setView]=useState(props.wishlist?"Wishlist":"All players");
+  const select=(label:string)=>{
+    if(props.wishlist!==undefined){location.hash=label==="Wishlist"?"wishlist":"players";return}
+    setView(label);
+  };
   const id=useId();
   const wishlist=useMemo(()=>watched ? players.filter(p=>watched.has(p.id)) : [],[players,watched]);
   if(!watched)return <FilteredGrid {...props}/>;

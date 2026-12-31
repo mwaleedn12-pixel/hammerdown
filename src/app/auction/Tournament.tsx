@@ -1,7 +1,7 @@
 import {useMemo,useState} from "react";
 import {Trophy,Radio,CalendarDays,Medal,Download} from "lucide-react";
 import {useAuction} from "@/context/AuctionContext";
-import {makeSide,season,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
+import {makeSide,season,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
 import {seasonXI} from "@/lib/matchStats";
 import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
@@ -17,7 +17,7 @@ type Props=Pick<ReturnType<typeof useAuction>,"settings"|"players"|"franchises"|
   Partial<Pick<ReturnType<typeof useAuction>,"activeFranchise"|"serverNow">>;
 
 function MatchSetup({t,fixture,names,clubs,begin}:{t:Competition;fixture:Fixture;names:Map<string,Player>;clubs:Map<string,Franchise>;begin:(plan:Plan,live:boolean)=>void}){
-  const [plan,change]=useState<Plan>({});
+  const [plan,change]=useState<Plan>({pitch:t.defaultPitch});
   const [flipped,toss]=useState(false);
   const winner=tossWinner(fixture,matchSeed(t.seed,t.played));
   return <section className="future-box mc-pre">
@@ -77,6 +77,9 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const t=settings.tournament,admin=role==="admin";
   const [view,navigate]=useState("Match centre");
   const [index,select]=useState<number|null>(null);
+  const [pitch,surface]=useState<Pitch>("Balanced");
+  const [pace,speed]=useState<Pace>(1);
+  const [strict,requireXI]=useState(false);
   const [excluded,exclude]=useState<string[]>([]);
   const [plans,plan]=useState<Record<string,string[]>>({});
   const names=useMemo(()=>new Map(players.map(p=>[p.id,p])),[players]);
@@ -85,8 +88,11 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   // Rebuild past results only after a match ends, never on ticks or tactical changes.
   const competition=useMemo(()=>t?season(t,players):null,[t?.seed,t?.played,t?.sides,players]);
 
-  const sides=useMemo(()=>t?[]:franchises.map(f=>makeSide(f,players,settings.maxOverseasPlayingXI??4,
-    settings.season==="International"?0:settings.minOverseasPlayingXI??0)),[franchises,players,settings]);
+  const sides=useMemo(()=>t?[]:franchises.map(f=>{
+    const side=makeSide(f,players,settings.maxOverseasPlayingXI??4,settings.season==="International"?0:settings.minOverseasPlayingXI??0);
+    const selected=f.xiSlots?.some(Boolean)?f.xiSlots:f.playingXI;
+    return strict&&side&&!side.xi.every(id=>selected?.includes(id))?null:side;
+  }),[franchises,players,settings,strict]);
   const next=competition?.games[t?.played??0];
   const planForMatch=t?.plans?.[t.played]??defaultPlan;
   const active=useMemo(()=>t?.live&&next?
@@ -94,10 +100,11 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     [next,t?.seed,t?.played,t?.sides,!!t?.live,names,planForMatch]);
   if(!t||!competition){
     const participating=sides.filter((s,i)=>!excluded.includes(franchises[i].id));
+    const n=participating.length,fixtures=n*(n-1)/2;
     const ready=participating.length>=2 && participating.every(Boolean);
     const start=()=>{
       if(!admin || !ready)return;
-      updateSettings({tournament:{seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
+      updateSettings({tournament:{defaultPitch:pitch,defaultSpeed:pace,seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
         sides:(participating as Side[]).map(s=>({...s,attack:plans[s.id]?.every(id=>s.xi.includes(id))?plans[s.id]:s.attack}))}});
     };
     return <div className="future">
@@ -107,6 +114,21 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
         {activeFranchise && <a className="ad-btn" href="#xi">Edit my XI</a>}
         {admin && <button className="ad-btn ad-go" disabled={!ready} onClick={start}>Start tournament · {participating.length} teams</button>}
       </header>
+      {admin&&<section className="future-box">
+        <div className="ad-wrap"><h2 className="ad-grow">Tournament settings</h2>
+          <small>{participating.filter(Boolean).length} / {n} ready · {fixtures} league matches · {n<2?"Select teams":n>=4?"Two semi-finals & final":"Top two play the final"}</small>
+        </div>
+        <div className="future-awards">
+          <label className="ad-field">Default pitch<select aria-label="Default pitch" value={pitch} onChange={e=>surface(e.target.value as Pitch)}>{surfaces.map(p=><option key={p}>{p}</option>)}</select></label>
+          <label className="ad-field">Live match speed<select aria-label="Live match speed" value={pace} onChange={e=>speed(Number(e.target.value) as Pace)}>{[1,2,5].map(v=><option value={v} key={v}>{v}×</option>)}</select></label>
+          {!practice&&<label className="ad-field">Lineup policy<select aria-label="Lineup policy" value={strict?"saved":"auto"} onChange={e=>requireXI(e.target.value==="saved")}><option value="auto">Fill empty XI spots</option><option value="saved">Require saved XIs</option></select></label>}
+        </div>
+        <p>Each team plays every other team once. You can override the pitch before the toss and change speed during a live match.</p>
+        <div className="ad-wrap">
+          <button className="ad-btn" disabled={!excluded.length} onClick={()=>exclude([])}>Select all</button>
+          <button className="ad-btn" disabled={sides.every(Boolean)} onClick={()=>exclude(franchises.filter((_,i)=>!sides[i]).map(f=>f.id))}>Ready teams only</button>
+        </div>
+      </section>}
       {admin && !ready && <p role="status">Select at least two teams. Exclude any incomplete squads or finish their XI before starting.</p>}
       <div className="future-pair">{franchises.map((team,i)=>{
         const side=sides[i];
@@ -121,7 +143,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
                 if(idx!==-1)next[idx]=id;
                 next[j]=e.target.value;plan({...plans,[team.id]:next});
               }}>{side.xi.filter(p=>names.get(p)?.primaryRole!=="Wicketkeeper").map(p=><option key={p} value={p}>{names.get(p)?.name}</option>)}</select>
-            </label>)}</>:<p role="alert">Needs a valid XI with a keeper, five bowling options and the required overseas balance.</p>}
+            </label>)}</>:<p role="alert">{strict?"Save a full XI first. ":""}Needs a valid XI with a keeper, five bowling options and the required overseas balance.</p>}
         </section>
       })}</div>
     </div>
@@ -137,7 +159,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const begin=(plan:Plan,live:boolean)=>{
     if(!live){run(t.played+1,plan);return}
     select(null);
-    publish({plans:{...t.plans,[t.played]:plan},live:{at:serverNow(),position:0,paused:false,speed:1}});
+    publish({plans:{...t.plans,[t.played]:plan},live:{at:serverNow(),position:0,paused:false,speed:t.defaultSpeed??1}});
   };
   const best=champion?seasonXI(stats,names):[];
   const fullName=(id:string)=>clubs.get(id)?.name??id;

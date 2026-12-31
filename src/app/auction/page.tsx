@@ -68,6 +68,7 @@ const DraftRoom=dynamic(()=>import("./DraftRoom"),{loading:()=> <DeskLoading lab
 const DraftClock=dynamic(()=>import("./DraftRoom").then(m=>m.DraftClock),{ssr:false});
 const Tournament=dynamic(()=>import("./Tournament"),{loading:()=> <DeskLoading label="Loading tournament…"/>});
 const tabIcons: Record<string, typeof Shield> = {
+  wishlist:Target,
   tournament:Trophy,
   room: Gavel,
   squad: Shield,
@@ -84,6 +85,7 @@ const tabs = {
   squad: "My squad",
   xi: "Playing XI",
   players: "Players",
+  wishlist: "Wishlist",
   rules: "Rules",
   signings: "Pre-auction signings",
   trades: "Trades",
@@ -123,7 +125,8 @@ export default function Auction() {
   const xiReady = auctionStatus==="Completed" || (!settings.draft && totals.complete);
   const dashboard = !settings.draft && requestedTab === "dashboard" && role === "team_owner" && !!mine;
   const tab = requestedTab==="tournament" && auctionStatus!=="Completed" ? "room" :
-    settings.draft && ["signings","trades"].includes(requestedTab) ? "room" :
+    requestedTab==="wishlist" && !mine ? "players" :
+    settings.draft && (requestedTab==="signings"||requestedTab==="trades"&&!mine) ? "room" :
     requestedTab === "dashboard" && !dashboard && !settings.draft ? "room" :
     requestedTab==="xi" && !xiReady ? "squad" : requestedTab;
   const [popup, setPopup] = useState<Popup | null>(null);
@@ -239,7 +242,7 @@ export default function Auction() {
       {Object.entries(tabs)
         .filter(([key])=>(key!=="tournament" || auctionStatus==="Completed") &&
           (!settings.draft || !["signings","trades","rules"].includes(key)))
-        .filter(([key]) => key !== "xi" || xiReady)
+        .filter(([key]) => (key !== "xi" || xiReady)&&(key!=="wishlist"||!!mine))
         .map(([key, label]) => {
           const Icon = tabIcons[key];
           return (
@@ -278,7 +281,7 @@ export default function Auction() {
           room,
           reload:async()=>{
             if(tab==="xi" && mine && unsavedXI.current)throw Error("Save your XI before refreshing.");
-            await app.refreshAuction(tab==="players");
+            await app.refreshAuction(tab==="players"||tab==="wishlist");
             if(tab==="xi" && mine && !unsavedXI.current)refreshXI(i=>i+1);
           },
           locked: locked || (role !== "admin" && role !== "team_owner"),
@@ -381,8 +384,8 @@ export default function Auction() {
               <OwnerDashboard team={mine}/>
             ) : tab === "results" ? (
               <Standings />
-            ) : tab === "players" ? (
-              <PlayerList />
+            ) : tab === "players" || tab==="wishlist" ? (
+              <PlayerList wishlist={tab==="wishlist"}/>
             ) : tab === "rules" ? (
               <Rules />
             ) : tab === "trades" ? (

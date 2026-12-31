@@ -16,6 +16,8 @@ const db={
   from:()=>({select:()=>({eq:()=>({returns:async()=>({data:[]})})})}),
   rpc:async(name,args)=>{
     if(name==="hd_create")made=args.p_state;
+    else if(name==="hd_visibility")listing=args;
+    else if(name==="hd_career")return {data:{history:[]}};
     else if(name==="hd_draft_links"){
       if(args.action==="generate")for(const t of made.franchises)codes[t.id]={code:crypto.randomUUID(),expires:new Date().toISOString()};
       if(args.action==="cancel")delete codes[args.club];
@@ -24,7 +26,7 @@ const db={
     return {};
   }
 };
-let made,opened,view,codes={},copied;
+let made,listing,opened,view,codes={},copied;
 stub("@/context/AuctionContext",{useAuction:()=>app});
 stub("@/lib/supabase",{scoped:true,multiRoomEnabled:true,getSupabase:()=>db,visitRoom:id=>opened=id});
 stub("@/components/AccountBar",{AccountBar:()=>null});
@@ -36,7 +38,7 @@ stub("@/app/admin/Overview",{trackAuctions:async()=>{}});
 stub("next/navigation",{useRouter:()=>({})});
 stub("@/app/auction/useRoomPresence",{useRoomPresence:()=>({present:new Set(),ready:new Set(),spectators:2,joined:true})});
 global.location={hash:"#drafts",origin:"https://local.example"};
-global.window={location,addEventListener(){},removeEventListener(){},scrollTo(){}};
+global.window={location,history:{pushState:(_,__,value)=>{location.hash=value}},addEventListener(){},removeEventListener(){},scrollTo(){}};
 global.sessionStorage={getItem:()=>null};
 Object.defineProperty(global,"navigator",{value:{clipboard:{writeText:async v=>copied=v}},configurable:true});
 const Admin=require("@/app/admin/page").default;
@@ -52,11 +54,41 @@ const mount=async (Component,props)=>act(async()=>{
 const click=async b=>act(async()=>{assert(b);assert(!b.props.disabled);await b.props.onClick()});
 async function test(){
  try{
+   for(const [league,count,price] of [["TATA IPL",10,125],["International",18,45],["HBL PSL",8,45]]){
+     location.hash="";
+     await mount(Admin);
+     await click(buttons("Create competition")[0]);
+     await click(buttons("Auction")[0]);
+     await click(buttons(league)[0]);
+     await click(buttons("Mixed")[0]);
+     assert(buttons("Review competition")[0].props.disabled);
+     for(const [type,value] of [["date","2030-01-01"],["time","16:30"],["number",String(price+1)]]){
+       act(()=>view.root.findByProps({type}).props.onChange({target:{value}}));
+     }
+     const control=view.root.findAllByType("select").find(s=>s.props.value==="private");
+     act(()=>control.props.onChange({target:{value:"watch"}}));
+     const choices=view.root.findAllByProps({type:"checkbox"});
+     act(()=>choices[1].props.onChange({target:{checked:false}}));
+     await click(buttons("Review competition")[0]);
+     await click(buttons("Create auction")[0]);
+     assert.equal(made.franchises.length,count-1);
+     assert.equal(made.settings.totalPursePerTeam,(price+1)*1e7);
+     assert(made.franchises.every(t=>t.remainingPurse===made.settings.totalPursePerTeam));
+     assert.equal(Object.keys(made.settings.aiOwners).length,count-2);
+     assert.equal(made.settings.botBiddingEnabled,true);
+     assert.equal(made.settings.draft,undefined);
+     assert.equal(listing.r,made.settings.id);
+     assert.equal(listing.visibility,"watch");
+   }
+   console.log("PASS mixed PSL, IPL and International wizard, visibility, teams and purse");
+   location.hash="#drafts";
    await mount(Admin);
    await click(buttons("Create PSL draft")[0]);
+   await click(buttons("Multiplayer")[0]);
    for(const [type,value] of [["date","2030-01-01"],["time","16:30"]]){
      act(()=>view.root.findByProps({type}).props.onChange({target:{value}}));
    }
+   await click(buttons("Review competition")[0]);
    await click(buttons("Create draft")[0]);
    assert(made,text(view.root).slice(-300));
    assert.equal(made.settings.id,opened);
@@ -86,6 +118,8 @@ async function test(){
      await mount(Header,{tab:"dashboard"});
      assert.equal(text(view.root).includes("Setup & links"),role==="admin");
      assert.equal(!!buttons("My squad").length,role==="team_owner");
+     assert.equal(!!buttons("Pick trades").length,role==="team_owner");
+     assert.equal(!!buttons("Shortlist").length,role==="team_owner");
      assert.equal(!!buttons("I'm ready").length,role==="team_owner");
      await mount(Panel,{tab:"teams"});
      assert.equal(view.root.findAllByType("progress").length,8);

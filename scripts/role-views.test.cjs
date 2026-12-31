@@ -53,7 +53,12 @@ const render = (Component, props = {}) =>
 const signing = () => render(Rosters, { tab: "Pre-auction signings" });
 {
 const {AuctionCard,hostedCard,hostedSummary}=require("../src/app/admin/AuctionCard");
-assert.doesNotMatch(hostedSummary,/players|eventLogs/);
+// Only project the latest event's label and time, never the history or player pool.
+assert.doesNotMatch(hostedSummary,/players/);
+assert.deepEqual(hostedSummary.split(",").filter(col=>col.includes("eventLogs")),[
+  "last:state->eventLogs->0->>timestamp","activity:state->eventLogs->0->>description"
+]);
+assert.deepEqual(hostedCard({last:"123",activity:"Bid placed"}).activity,{at:123,description:"Bid placed"});
 for(const [season,clubs,currency] of [
   ["HBL PSL 2027",room.franchises,"PKR"],
   ["TATA IPL 2027",require("../src/data/ipl").iplTeams,"INR"],

@@ -1,5 +1,5 @@
 import {useEffect,useRef} from "react";
-import { Eye, LayoutGrid, Radio, Shield, Users, ClipboardList, Trophy, BookOpen, Target } from "lucide-react";
+import { ArrowLeftRight, Heart, Eye, LayoutGrid, Radio, Shield, Users, ClipboardList, Trophy, BookOpen, Target } from "lucide-react";
 import {useAuction} from "@/context/AuctionContext";
 import {TabRefresh} from "@/components/TabRefresh";
 import {useRoomPresence} from "./useRoomPresence";
@@ -34,8 +34,10 @@ export default function DraftHeader({tab}:{tab:string}){
   const links=[
     ["dashboard","Dashboard",LayoutGrid],["room","Draft room",Radio],
     ...(mine?[["squad","My squad",Shield] as const]:[]),
-    ["players","Player pool",Users],["teams","All squads",ClipboardList],
-    ["rules","Rules",BookOpen],["results","Picks",Target],
+    ["players","Player pool",Users],
+    ...(mine?[["wishlist","Shortlist",Heart] as const,...(!done?[["trades","Pick trades",ArrowLeftRight] as const]:[])]:[]),
+    ["teams","All squads",ClipboardList],
+    ["rules","Rules",BookOpen],["results",done?"Draft grades":"Picks",Target],
     ...(done?[["xi","Playing XI",Shield] as const,["tournament","Tournament",Trophy] as const]:[])
   ] as const;
   return <header className="future draft-head">
@@ -45,7 +47,7 @@ export default function DraftHeader({tab}:{tab:string}){
       <span className="ad-line"><Eye size={16}/>{spectators} watching</span>
       {host&&<a className="ad-btn" href={"/admin?auction="+encodeURIComponent(settings.id)+"#"+settings.id}>Setup & links</a>}
       {mine&&!draft.order&&<button className="ad-btn ad-go" onClick={toggleReady} disabled={!joined||sending} aria-pressed={ready.has(mine.id)}>{ready.has(mine.id)?"Ready ✓":"I'm ready"}</button>}
-      <TabRefresh label="Draft" reload={()=>refreshAuction(tab==="players")}/>
+      <TabRefresh label="Draft" reload={()=>refreshAuction(tab==="players"||tab==="wishlist")}/>
       {!host&&!mine&&<a href="/" className="ad-btn">Exit</a>}
     </div>
     {issue&&<small role="status">{issue}</small>}

@@ -1,3 +1,4 @@
+import {CompetitionModes} from "./CompetitionModes";
 import { palette } from "@/data/initialFranchises";
 import type { CSSProperties } from "react";
 import { ArrowRight, BookCopy, Check, FileKey, FileSpreadsheet, Gavel, LayoutGrid, Mail, Pencil, Signal, Trophy, UserRound, UsersRound, Zap, type LucideIcon } from "lucide-react";
@@ -82,11 +83,12 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
         <div className="hd-hero-art"><HammerdownArtwork /></div>
       </section>
 
+      <CompetitionModes/>
       <section className="hd-league">
         <div data-reveal="0">
           <span className="hd-plate"><img src="/hammerdown/psl.png" alt="HBL PSL" /></span>
           <span className="hd-eyebrow">Own the Game.</span><h2>Pick your league</h2>
-          <p>Host an eight-team PSL auction or play with all ten IPL franchises.</p>
+          <p>Run a PSL draft, bid in the IPL or combine leagues in an International auction.</p>
         </div>
         <ul className="hd-crests">
           {crestColors.map(([id, color], i) => {
