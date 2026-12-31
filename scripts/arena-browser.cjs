@@ -47,6 +47,8 @@ for(const [i,mode] of ["mini","world","blind","career","legends","knockout","meg
  await page.locator(".arena-score").first().click();
  await page.locator(".mc-stage").first().waitFor();
  await click("Stadium");
+ await page.locator(".mc details").filter({hasText:/\d+\/\d+ \(/}).first().locator("summary").click();
+ await page.getByText("BATTING · RUNS (BALLS)").first().waitFor();
  await verify("replay");
  await click("Display");await click("AMOLED");await click("Orchid");await click("Done");
  await verify("overlay");

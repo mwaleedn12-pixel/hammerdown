@@ -1,3 +1,4 @@
+import {useSecondsLeft} from "@/components/useSecondsLeft";
 import { aiLevel } from "@/lib/franchiseAI";
 import { CatalogueRows } from "@/components/CatalogueRows";
 import { AiOwners } from "./AiOwners";
@@ -138,7 +139,7 @@ export function PlayerList({
     wishlistBusy,wishlistIssue,messages,sendMessage,
     watchlists,
   } = useAuction();
-  const money = leagueMoney(settings);
+  const money = useMemo(()=>leagueMoney(settings),[settings.currency,settings.season]);
   const local = isIPL(settings) ? "India" : "Pakistan";
   const world = isInternational(settings);
   const manage = mode === "Manage player openings";
@@ -185,6 +186,18 @@ export function PlayerList({
     ids.splice(i + delta, 0, ...ids.splice(i, 1));
     write(ids);
   };
+  const facets=useMemo(()=>{
+    const prices=new Map<number,number>(),roles=new Map<string,number>();
+    let overseas=0,uncapped=0;
+    if(manage)for(const p of pool){
+      prices.set(p.basePrice,(prices.get(p.basePrice)??0)+1);
+      roles.set(p.primaryRole,(roles.get(p.primaryRole)??0)+1);
+      if(p.isOverseas)overseas++;
+      if(p.isUncapped)uncapped++;
+    }
+    return {prices:Array.from(prices).sort((a,b)=>b[0]-a[0]),roles,overseas,uncapped};
+  },[manage,pool]);
+  const priceLabels=useMemo(()=>mode?Array.from(new Set(players.map(p=>money(p.basePrice)))):[],[players,editing,mode,money]);
   const needle=q.trim().toLowerCase();
   const matches = useMemo(()=>
     view === 1
@@ -199,7 +212,7 @@ export function PlayerList({
             (!filter[2] || filter[2] === (world ? playerCountry(p) : p.isOverseas ? "Overseas" : local)) &&
             (!filter[3] ||
               filter[3] === (p.isUncapped ? "Uncapped" : "Capped")),
-        ),[view,queued,pool,needle,filter,local,settings,world]);
+        ),[view,queued,pool,needle,filter,local,money,world]);
   const start = (ids: string[]) => {
     if (!canOpen || !ids.length) return;
     openRun(ids);
@@ -328,9 +341,7 @@ export function PlayerList({
         </>
       ) : manage && view!==3 ? (
         (() => {
-          const priceMap = new Map<number, number>();
-          for (const item of pool) priceMap.set(item.basePrice, (priceMap.get(item.basePrice) ?? 0) + 1);
-          const prices = Array.from(priceMap.entries()).sort((a, b) => b[0] - a[0]);
+          const prices = facets.prices;
           const localLabel = local === "India" ? "Indian" : "Pakistani";
           const filterLabels = [
             filter[0] && (filter[0] === "Batsman" ? "Batters" : filter[0] === "Bowler" ? "Bowlers" : filter[0] === "All-Rounder" ? "All-rounders" : "Keepers"),
@@ -357,7 +368,7 @@ export function PlayerList({
                         onClick={() => pick([ filter[0] === r ? "" : r, filter[1], filter[2], filter[3] ])}
                       >
                         {roles[r]} {["Batters", "Bowlers", "All-rounders", "Keepers"][i]}{" "}
-                        <b>{pool.filter((x) => x.primaryRole === r).length}</b>
+                        <b>{facets.roles.get(r)??0}</b>
                       </button>
                     ))}
                   </div>
@@ -400,20 +411,20 @@ export function PlayerList({
                       aria-pressed={filter[2] === "Overseas"}
                       onClick={() => pick([ filter[0], filter[1], filter[2] === "Overseas" ? "" : "Overseas", filter[3] ])}
                     >
-                      ✈ Overseas <b>{pool.filter((x) => x.isOverseas).length}</b>
+                      ✈ Overseas <b>{facets.overseas}</b>
                     </button>
                     <button
                       aria-pressed={filter[2] === local}
                       onClick={() => pick([ filter[0], filter[1], filter[2] === local ? "" : local, filter[3] ])}
                     >
-                      {localLabel} <b>{pool.filter((x) => !x.isOverseas).length}</b>
+                      {localLabel} <b>{pool.length-facets.overseas}</b>
                     </button>
                     </>}
                     <button
                       aria-pressed={filter[3] === "Uncapped"}
                       onClick={() => pick([ filter[0], filter[1], filter[2], filter[3] === "Uncapped" ? "" : "Uncapped" ])}
                     >
-                      🌟 Uncapped only <b>{pool.filter((x) => x.isUncapped).length}</b>
+                      🌟 Uncapped only <b>{facets.uncapped}</b>
                     </button>
                   </div>
                 </div>
@@ -514,7 +525,7 @@ export function PlayerList({
               <div className="ad-wrap room-filters">
                 {[
                   roleList,
-                  Array.from(new Set(players.map((p) => money(p.basePrice)))),
+                  priceLabels,
                   [local, "Overseas"],
                   ["Uncapped", "Capped"],
                 ].map((opts, i) => world && i===2 ? <CountryFilter key={i} players={pool} value={filter[2]}
@@ -779,15 +790,7 @@ function Faces({ players, max = 4 }: { players: Player[]; max?: number }) {
 
 function DecisionClock({ deadline }: { deadline?: number }) {
   const {serverNow=Date.now}=useAuction();
-  const [now,setNow]=useState(serverNow);
-  useEffect(()=>{
-    const interval=setInterval(()=>{
-      setNow(serverNow());
-      if(serverNow()>=(deadline??0))clearInterval(interval);
-    },250);
-    return ()=>clearInterval(interval);
-  },[deadline,serverNow]);
-  const remaining=Math.ceil(((deadline??0)-now)/1000);
+  const remaining=useSecondsLeft(deadline??0,serverNow);
   return <b>{remaining>0 ? remaining+"s" : "…"}</b>;
 }
 

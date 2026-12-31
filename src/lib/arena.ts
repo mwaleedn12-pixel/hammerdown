@@ -4,17 +4,8 @@ import {baseline,platformCatalogue} from "./platform";
 import {ratingsFor} from "./ratings";
 import {makeSide,playMatch,season,matchSeed,type Match} from "./tournament";
 
-export const modes={
-  mega:["Mega auction","Build a fresh XI with 100 credits. Outbid three rival clubs."],
-  mini:["Mini auction","Keep eight starters. Recruit the last three with 24 credits."],
-  legends:["All-time legends","Bid for a classic XI from a special legends pool."],
-  blind:["Blind bidding","Commit a sealed bid before the other offers are revealed."],
-  world:["World Cup draft","Choose a nation and draft a homegrown XI for the cup."],
-  career:["Franchise career","Renew contracts, scout prospects and grow your team across seasons."],
-  knockout:["Knockout cup","Take a ready XI straight into the semi-finals. One loss ends your run."],
-  challenge:["Weekly challenge","Win this week’s fixed draw with a restricted budget."]
-} as const;
-export type Mode=keyof typeof modes;
+import type {Mode} from "./gameModes";
+export {modes,type Mode} from "./gameModes";
 const slots:PlayerRole[]=["Wicketkeeper","Batter","Bowler","All-Rounder","Batter","Bowler","All-Rounder","Bowler","Batter","All-Rounder","Bowler"];
 const legends:Record<PlayerRole,string>={
   Batter:"Sachin Tendulkar|Brian Lara|Viv Richards|Ricky Ponting|Saeed Anwar|Inzamam-ul-Haq|Sunil Gavaskar|Matthew Hayden|Graeme Smith|Sourav Ganguly|Mahela Jayawardene|Hashim Amla|Javed Miandad|Mohammad Yousuf|Virender Sehwag|Gordon Greenidge|Younis Khan|Aravinda de Silva",
@@ -46,10 +37,20 @@ export function available(){
   }
   return base;
 }
+let eligible:string[]|undefined;
 export function nations(){
-  const all=available();
-  return Array.from(new Set(all.map(p=>p.nationality))).filter(c=>Array.from(new Set(slots)).every(role=>
-    all.filter(p=>p.nationality===c&&p.primaryRole===role).length>=slots.filter(s=>s===role).length)).sort();
+  if(!eligible){
+    const counts=new Map<string,Map<PlayerRole,number>>();
+    for(const p of available()){
+      const roles=counts.get(p.nationality)??new Map<PlayerRole,number>();
+      counts.set(p.nationality,roles);
+      roles.set(p.primaryRole,(roles.get(p.primaryRole)??0)+1);
+    }
+    const required=new Map<PlayerRole,number>();
+    for(const role of slots)required.set(role,(required.get(role)??0)+1);
+    eligible=Array.from(counts).filter(([,roles])=>Array.from(required).every(([role,n])=>(roles.get(role)??0)>=n)).map(([country])=>country).sort();
+  }
+  return eligible.slice();
 }
 export type Recruit={p:Player;cost:number;slot:number};
 type RecordLine={bonus?:number;tour?:boolean;stats?:{name:string;runs:number;wickets:number}[];year:number;winner:string;wins:number;objective:boolean;rivals:{club:string;won:boolean}[];star:string;names:string[]};
@@ -83,16 +84,32 @@ export const slotOf=(g:Arena)=>slots.findIndex((_,i)=>g.squads.some(s=>!s.some(x
 export const target=(g:Arena)=>slots[slotOf(g)];
 const need=(g:Arena,i:number,slot:number)=>!g.squads[i].some(x=>x.slot===slot);
 export const maxSpend=(g:Arena,i=0)=>g.funds[i]-(10-g.squads[i].length);
+// The draw order is shared by all bidders in a round. Apply eligibility after
+// sorting so retaining, signing or retiring a player cannot stale the cache.
+const draws=new Map<string,Player[]>();
+function draw(g:Arena,slot:number,seed:string){
+  const legends=g.mode==="legends",key=(legends?"classic/":"pool/")+seed;
+  const cached=draws.get(key);
+  if(cached)return cached;
+  const order=(legends?classic():available()).filter(p=>p.primaryRole===slots[slot])
+    .map(p=>({p,n:hash(seed+p.id)})).sort((a,b)=>a.n-b.n).map(x=>x.p);
+  if(draws.size>=16)draws.delete(draws.keys().next().value!);
+  draws.set(key,order);
+  return order;
+}
 export function candidates(g:Arena,club=0,slot=slotOf(g)){
   if(slot<0||!need(g,club,slot))return [];
-  const used=new Set([...g.retired,...g.squads.flat().map(x=>x.p.id)]);
-  const key=[g.seed,g.year,slot].join("/");
-  const options=(g.mode==="legends"?classic():available()).filter(p=>p.primaryRole===slots[slot]&&!used.has(p.id)&&
-    (g.mode!=="world"||p.nationality===g.clubs[club].name)).map(p=>({p,n:hash(key+p.id)})).sort((a,b)=>a.n-b.n);
-  return options.filter(({p})=>{
+  const used=new Set(g.retired);
+  for(const team of g.squads)for(const x of team)used.add(x.p.id);
+  const options:Player[]=[];
+  for(const p of draw(g,slot,[g.seed,g.year,slot].join("/"))){
+    if(used.has(p.id)||(g.mode==="world"&&p.nationality!==g.clubs[club].name))continue;
     const record=g.alumni?.[p.id];
-    return !record||record.age+g.year-record.season<38;
-  }).slice(0,9).map(({p})=>{
+    if(record&&record.age+g.year-record.season>=38)continue;
+    options.push(p);
+    if(options.length===9)break;
+  }
+  return options.map(p=>{
     const record=g.alumni?.[p.id];
     const age=record?record.age+g.year-record.season:18+hash(g.seed+"/"+p.id+"/"+g.year)%19;
     return {...p,age:g.mode==="career"?age:p.age,ratings:record?.ratings??ratingsFor(p)};
@@ -179,7 +196,17 @@ export function tourGame(g:Arena){
   side.pitch=g.pitch;
   return side;
 }
+// Retain just the already-computed scorecard for each immutable completed save.
+const scorecards=new WeakMap<Arena,ReturnType<typeof runCup>>();
 export function simulate(g:Arena,leagueOnly=false){
+  if(leagueOnly||g.phase!=="results")return runCup(g,leagueOnly);
+  const cached=scorecards.get(g);
+  if(cached)return cached;
+  const result=runCup(g,false);
+  scorecards.set(g,result);
+  return result;
+}
+function runCup(g:Arena,leagueOnly:boolean){
   if(slotOf(g)!==-1)throw Error("Complete your XI first.");
   const players=g.squads.flatMap((s,i)=>s.map(({p})=>({...i?p:trained(g,p),soldToFranchiseId:g.clubs[i].id})));
   const sides=g.clubs.map(c=>makeSide(c,players,11)!);
@@ -200,7 +227,7 @@ export function simulate(g:Arena,leagueOnly=false){
 }
 export function finish(g:Arena){
   if(g.phase!=="recruit")return g;
-  const {games}=simulate(g),winner=games[games.length-1].winner,me=g.clubs[0].id;
+  const cup=simulate(g),{games}=cup,winner=games[games.length-1].winner,me=g.clubs[0].id;
   const rivals=games.filter(x=>[x.home,x.away].includes(me)).map(x=>({club:x.home===me?x.away:x.home,won:x.winner===me}));
   const wins=rivals.filter(x=>x.won).length;
   const squad=finalsTeams(g)[0];
@@ -215,7 +242,9 @@ export function finish(g:Arena){
     }
   }
   const star=squad.slice().sort((a,b)=>ratingsFor(b.p).overall-ratingsFor(a.p).overall)[0].p.name;
-  return {...g,phase:"results" as const,history:[...g.history,{winner,bonus,stats:Array.from(stats.values()),year:g.year,rivals,wins,star,names:squad.map(x=>x.p.name),objective:wins>=2}]};
+  const completed={...g,phase:"results" as const,history:[...g.history,{winner,bonus,stats:Array.from(stats.values()),year:g.year,rivals,wins,star,names:squad.map(x=>x.p.name),objective:wins>=2}]};
+  scorecards.set(completed,cup);
+  return completed;
 }
 export function offseason(g:Arena){
   if(g.phase!=="results"||g.mode!=="career")throw Error("Finish a career season first.");

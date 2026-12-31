@@ -1,3 +1,4 @@
+import {useSecondsLeft} from "@/components/useSecondsLeft";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Heart, Shuffle, Undo2 } from "lucide-react";
 import { useAuction } from "@/context/AuctionContext";
@@ -44,9 +45,7 @@ export function DraftClock(){
   return null;
 }
 export function Timer({deadline,now}:{deadline:number;now:()=>number}){
-  const [time,set]=useState(now);
-  useEffect(()=>{const id=setInterval(()=>set(now()),400);return ()=>clearInterval(id)},[now]);
-  const seconds=Math.max(0,Math.ceil((deadline-time)/1000));
+  const seconds=useSecondsLeft(deadline,now);
   return <b data-urgent={seconds<=5}><Clock size={17}/> {seconds}s</b>;
 }
 
@@ -72,12 +71,12 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
     if(!team)return [];
     let remaining=players;
     return turns.slice(k,k+3).map((id,i)=>{
-      const choices=eligibleDraft(remaining,id,Math.floor((k+i)/n)+1).players;
+      const choices=i===0?pool.players:eligibleDraft(remaining,id,Math.floor((k+i)/n)+1).players;
       const pick=recommendations(choices,remaining,id,settings.aiStyles?.[id])[0]?.p;
       if(pick)remaining=remaining.map(p=>p.id===pick.id?{...p,status:"sold" as const,soldToFranchiseId:id}:p);
       return {id,pick};
     });
-  },[team?.id,players,turns,k,n,settings.aiStyles]);
+  },[team?.id,players,turns,k,n,settings.aiStyles,pool]);
   // Warm only the next tier's first few small images during idle time.
   const nextTier=round<18?draftTier(round+1):"";
   const tier=draftTier(round);

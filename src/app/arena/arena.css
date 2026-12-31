@@ -30,3 +30,16 @@
 .hd .arena .arena-tile{padding:16px;gap:10px}
 .hd .arena .arena-tile .ad-wrap{gap:10px}
 }
+
+.hd .arena .arena-resume,.hd .arena .arena-tile-head,.hd .arena .arena-metrics{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hd .arena .arena-resume{color:inherit;text-align:left;cursor:pointer;background:linear-gradient(110deg,#1cc9ac2b,#3595e710);border-color:var(--accent)}
+.hd .arena .arena-resume strong{display:block;margin-top:5px;font-size:19px}
+.hd .arena .arena-tile-head svg{box-sizing:content-box;padding:10px;background:#34bbc218;border:1px solid var(--line);border-radius:14px}
+.hd .arena .arena-tile-head small,.hd .arena .arena-metrics small{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font-size:11px}
+.hd .arena .arena-metrics{font-size:13px;flex-wrap:wrap}
+.hd .arena .arena-skills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:14px;text-align:center;font-weight:750;font-variant-numeric:tabular-nums}
+.hd .arena .arena-skills div{background:#559db517;padding:8px 2px;border-radius:9px}
+.hd .arena .arena-skills span{font-size:10px;opacity:.77}
+.hd .arena .arena-pick .ad-wrap{flex-wrap:nowrap}
+.hd .arena .arena-pick .ad-wrap b{font-size:17px;line-height:1.25;min-width:0}
+.hd .arena .arena-pick>span{border-top:1px solid var(--line);padding-top:12px;justify-content:space-between}

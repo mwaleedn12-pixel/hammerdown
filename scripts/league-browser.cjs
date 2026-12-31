@@ -16,7 +16,8 @@ async function main(){
    const errors=[];
    page.on("pageerror",err=>errors.push(err.message));
    page.setDefaultTimeout(10000);
-   await page.route("**/*",async r=>{
+   await page.routeWebSocket("**/*",ws=>ws.close());
+    await page.route("**/*",async r=>{
      const req=r.request(),url=req.url();
      if(url.startsWith(root+"/"))return r.continue();
      const respond=json=>r.fulfill({json,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"}});
@@ -43,6 +44,12 @@ async function main(){
      await page.getByText(new RegExp("Round "+i+" of 11")).waitFor();
      await verify("pick");
      await page.locator(".arena-tile").first().click();
+     if(i===9){
+       await click("Increase offer");
+       await click(/Vote ·/);
+       await page.getByRole("button",{name:/Commit 6 credits/}).waitFor();
+       assert.equal(await page.locator(".arena-tile[aria-pressed=true]").count(),1);
+     }
      await click(/Commit/);
    }
    await page.getByText("CHAMPIONS",{exact:true}).waitFor();
@@ -58,10 +65,30 @@ async function main(){
     await db.query("select set_config('qa.uid',$1,false)",[owners[i]]);
     await db.query("select hd_alias($1)",["Ace"+i]);
   }
-  let pending=Promise.resolve();
+  let pending=Promise.resolve(),hints=0;
+  // Simulate Supabase channel membership locally. Only empty invalidations travel here.
+  const sockets=new Map();
+  function channel(ws){
+    ws.onClose(()=>sockets.delete(ws));
+    ws.onMessage(raw=>{
+      if(typeof raw!=="string"){
+        const topic=sockets.get(ws);
+        if(!topic||!Buffer.from(raw).includes("changed"))return;
+        assert(Buffer.from(raw).toString().endsWith("{}"));
+        hints++;
+        for(const [peer,joined] of sockets)if(ws!==peer&&topic===joined)
+          peer.send(JSON.stringify([null,null,topic,"broadcast",{event:"changed",type:"broadcast",payload:{}}]));
+        return;
+      }
+      const [join,ref,topic,event]=JSON.parse(raw);
+      if(event==="phx_join")sockets.set(ws,topic);
+      ws.send(JSON.stringify([join,ref,topic,"phx_reply",{status:"ok",response:{}}]));
+    });
+  }
   const pages=await Promise.all(owners.map(async(owner,i)=>{
     const page=await browser.newPage({viewport:{width:i===1?390:1120,height:850}});
     page.setDefaultTimeout(16000);
+    await page.routeWebSocket("**/*",channel);
     await page.route("**/*",async r=>{
       const req=r.request(),url=req.url();
       if(url.startsWith(root+"/"))return r.continue();
@@ -99,6 +126,8 @@ async function main(){
   }
   await Promise.all(pages.map(p=>p.getByText("CHAMPIONS",{exact:true}).waitFor()));
   assert.equal(new Set(await Promise.all(pages.map(p=>p.locator(".cup-reveal h2").innerText()))).size,1);
+  assert(hints>=12,"missing realtime hints "+hints);
+  console.log("PASS",hints,"empty realtime hints");
   console.log("PASS ranked four independent browser owners and spectator agree on champion");
  }finally{await browser.close()}
 }

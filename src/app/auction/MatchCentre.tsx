@@ -38,19 +38,28 @@ function Timeout({live,game,position,names}:{live:Control;game:Match;position:nu
 }
 
 function Figures({game,names,clubs,position}:Pick<Props,"game"|"names"|"clubs">&{position:number}){
+  const [expanded,toggle]=useState<Record<string,boolean>>({});
   return <div className="future-pair">{[game.first,game.second].map((inning,i)=>{
-    const delivered=inning.balls.slice(0,Math.max(0,position-(i?game.first.balls.length:0)));
-    const last=delivered[delivered.length-1];
-    const {batting,bowling}=figures(delivered);
-    return <details className="future-box" key={inning.team}>
-      <summary>{clubs.get(inning.team)?.shortName} · {last?.score??0}/{last?.wickets??0} ({overs(delivered.length)})</summary>
+    const count=Math.min(inning.balls.length,Math.max(0,position-(i?game.first.balls.length:0)));
+    const last=inning.balls[count-1],open=expanded[inning.team];
+    return <details className="future-box" key={inning.team} onToggle={e=>{
+      const visible=e.currentTarget.open;
+      toggle(old=>({...old,[inning.team]:visible}));
+    }}>
+      <summary>{clubs.get(inning.team)?.shortName} · {last?.score??0}/{last?.wickets??0} ({overs(count)})</summary>
+      {open&&<InningsStats delivered={inning.balls.slice(0,count)} names={names}/>}
+    </details>;
+  })}</div>;
+}
+function InningsStats({delivered,names}:{delivered:Match["first"]["balls"];names:Roster}){
+  const {batting,bowling}=figures(delivered);
+  return <>
       <small>Extras · {delivered.filter(b=>b.extra).length}</small>
       <small>BATTING · RUNS (BALLS)</small>
       {Array.from(batting).map(([id,a])=><div className="future-line" key={id}>{names.get(id)?.name}<b>{a.runs}{a.out?"":"*"} ({a.balls})</b></div>)}
       <small>BOWLING · WICKETS / RUNS</small>
       {Array.from(bowling).map(([id,f])=><div className="future-line" key={id}>{names.get(id)?.name}<b>{f.wickets}/{f.runs} · {overs(f.balls)}</b></div>)}
-    </details>;
-  })}</div>;
+  </>;
 }
 
 type Props={game:Match;names:Roster;clubs:Clubs;live?:Control};
@@ -88,9 +97,15 @@ export function MatchCentre({game,names,clubs,live}:Props){
   const current=useMemo(()=>figures(innings.balls.slice(0,count)),[innings,count]);
   const bowler=crease&&current.bowling.get(crease.bowl);
   const lastOver=innings.balls.slice(Math.max(0,count-6),count);
-  const feed=useMemo(()=>balls.map((b,i)=>({b,i})).filter(({b})=>!highlights||b.out||b.runs>=4),[balls,highlights]);
-  const visible=feed.filter(({i})=>i<position).reverse();
   const [all,expand]=useState(false);
+  const visible=useMemo(()=>{
+    const rows=[];
+    for(let i=position-1;i>=0&&(all||rows.length<12);i--){
+      const b=balls[i];
+      if(!highlights||b.out||b.runs>=4)rows.push({b,i});
+    }
+    return rows;
+  },[position,balls,all,highlights]);
   return <section className="future-box mc" aria-label="Match centre">
     <header className="ad-wrap">
       <div className="ad-grow"><small>{live?clock.paused?"TIMEOUT":"LIVE SIMULATION":"REPLAY"} · {game.stage} · {game.pitch} pitch</small>
@@ -145,7 +160,7 @@ export function MatchCentre({game,names,clubs,live}:Props){
     <div className="ad-wrap"><h3 className="ad-grow">Commentary</h3>
       <button className="ad-btn" aria-pressed={highlights} onClick={()=>filter(!highlights)}>Highlights</button>
       <button className="ad-btn" aria-pressed={all} onClick={()=>expand(!all)}>{all?"Latest 12":"All deliveries"}</button></div>
-    <div className="future-feed">{visible.slice(0,all?visible.length:12).map(({b,i})=>{
+    <div className="future-feed">{visible.map(({b,i})=>{
       const second=i>=game.first.balls.length;
       const label=(clubs.get(second?game.second.team:game.first.team)?.shortName)+" · "+overs(i+1-(second?game.first.balls.length:0));
       return <p key={i}><b>{label}</b> · {names.get(b.bowl)?.name} to {names.get(b.bat)?.name} — {commentary(b,i)} · {b.score}/{b.wickets}</p>

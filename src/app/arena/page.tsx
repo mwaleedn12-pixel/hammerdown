@@ -118,7 +118,10 @@ function Desk({g,save}:Props){
   const squads=g.phase==="results"?finalsTeams(g):g.squads;
   const [bid,offer]=useState(7),[young,scout]=useState(false);
   const open=slotOf(g),career=g.mode==="career",draft=g.mode==="world",blind=g.mode==="blind";
-  const pool=useMemo(()=>candidates(g),[g]);
+  const pool=useMemo(()=>open<0||g.phase!=="recruit"?[]:candidates(g).map(p=>({
+    p,best:blind||draft?0:offers(g,p)[0]?.bid??0
+  })),[g,open,blind,draft]);
+  const choices=useMemo(()=>young?pool.slice().sort(({p:a},{p:b})=>Number(b.age<24)-Number(a.age<24)||a.age-b.age):pool,[pool,young]);
   const cap=maxSpend(g),price=Math.min(cap,bid);
   const mine=g.squads[0],club=g.clubs[0];
   return <>
@@ -159,11 +162,11 @@ function Desk({g,save}:Props){
       <div className="arena-live ad-wrap" role="status">
         <strong>{mine.length}/11 · {target(g)}</strong><span className="ad-grow">{g.log[0]||"Your selection"}</span>{!draft&&<b>{g.funds[0]} credits left</b>}
       </div>
-      <div className="arena-cards">{pool.slice().sort((a,b)=>young?Number(b.age<24)-Number(a.age<24)||a.age-b.age:0).map(p=>{
-        const best=blind||draft?0:offers(g,p)[0]?.bid??0;
-        return <button key={p.id} className="future-box arena-tile" onClick={()=>save(recruit(g,p.id,draft?1:price))}>
+      <div className="arena-cards">{choices.map(({p,best})=>{
+        return <button key={p.id} className="future-box arena-tile arena-pick" onClick={()=>save(recruit(g,p.id,draft?1:price))}>
           <div className="ad-wrap">{g.mode==="legends"?<Star/>:<Photo p={p}/>}<b>{p.name}</b></div>
-          <small>SIM {ratingsFor(p).overall} · {career?"Age "+p.age+(p.age<24?" · Prospect":""):p.nationality}</small>
+          <div className="arena-metrics"><small>SIM {ratingsFor(p).overall}</small><span>{career?"Age "+p.age+(p.age<24?" · Prospect":""):p.nationality}</span></div>
+          <div className="arena-skills">{(["batting","bowling","fielding"] as const).map((key,i)=><div key={key}><span>{["BAT","BWL","FLD"][i]}</span> {ratingsFor(p)[key]}</div>)}</div>
           <span>{draft?"Draft player":blind?"Submit "+price:best>=price?"Pass to rival · "+best:"Sign for "+(best+1)} <ArrowRight size={16}/></span></button>
       })}</div>
     </>}
@@ -173,6 +176,7 @@ function Desk({g,save}:Props){
   </>;
 }
 export default function ArenaPage(){
+  const [recent,remember]=useState<Mode>();
   const [bright]=usePreference("hammerdown.bright",false),{moving}=useMotionPreference();
   const [mode,select]=useState<Mode>(),[choice,choose]=useState(""),[saved,set]=useState<Arena>(),[g,play]=useState<Arena>(),[note,say]=useState("");
   const countries=useMemo(()=>mode==="world"?nations():[],[mode]);
@@ -181,10 +185,17 @@ export default function ArenaPage(){
     play(undefined);select(m);choose("");say("");set(m?load(m):undefined);
     window.scrollTo(0,0);
   }
-  useEffect(()=>{const m=location.hash.slice(1) as Mode;if(modesList.includes(m))open(m)},[]);
+  useEffect(()=>{
+    const m=location.hash.slice(1) as Mode;
+    if(modesList.includes(m))open(m);
+    try{
+      const last=localStorage.getItem("hd.arena.last") as Mode;
+      if(modesList.includes(last)&&load(last))remember(last);
+    }catch{}
+  },[]);
   function save(next:Arena){
     play(next);set(next);
-    try{localStorage.setItem(saveKey(next.mode),JSON.stringify(next));say("")}catch{say("Storage unavailable. This session will only last until you leave.")}
+    try{localStorage.setItem(saveKey(next.mode),JSON.stringify(next));localStorage.setItem("hd.arena.last",next.mode);remember(next.mode);say("")}catch{say("Storage unavailable. This session will only last until you leave.")}
     if(next.phase!=="recruit"||slotOf(next)<0)window.scrollTo(0,0);
   }
   return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-mode="career" data-motion={moving?"on":"off"}>
@@ -204,8 +215,11 @@ export default function ArenaPage(){
       </section>:<>
         <section className="future-hero"><div><small>HAMMERDOWN / SOLO</small><h1>Game modes</h1>
           <p>Four teams. One cup. Each mode saves separately on this browser.</p></div><Calendar size={44}/></section>
+        {recent&&<button className="future-box arena-resume" onClick={()=>{
+          const latest=load(recent);open(recent);if(latest)play(latest);
+        }}><span><small>CONTINUE PLAYING</small><strong>{modes[recent][0]}</strong></span><ArrowRight/></button>}
         <div className="arena-cards">{modesList.map((m,i)=>{const Icon=icons[i];return <button key={m} className="future-box arena-tile" onClick={()=>open(m)}>
-          <Icon size={30}/><h2>{modes[m][0]}</h2><p>{modes[m][1]}</p><span>Play <ArrowRight size={16}/></span></button>})}</div></>}
+          <div className="arena-tile-head"><Icon size={26}/><small>{m==="mini"?"3 picks":m==="knockout"?"Instant":m==="career"?"Multi-season":m==="challenge"?"Weekly":"11 picks"}</small></div><h2>{modes[m][0]}</h2><p>{modes[m][1]}</p><span>Play <ArrowRight size={16}/></span></button>})}</div></>}
     </main>
   </div>;
 }
