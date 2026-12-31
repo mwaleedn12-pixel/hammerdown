@@ -508,6 +508,7 @@
 .stadium .pitch-center.hd-ipl,
 .ad .ad-auction:has(img[src^="/ipl/"]) {
   background:
+    var(--banner-texture,none),
     radial-gradient(ellipse at 82% 95%, #ad5b265c, transparent 55%),
     linear-gradient(136deg, #2848a2, #0c2356 45%, #081434);
   border-color: #f3bf55a6;

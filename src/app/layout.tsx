@@ -6,6 +6,7 @@ import "./competitionModes.css";
 import "./matchday.css";
 import "./polish.css";
 import "./controls.css";
+import "./surfaces.css";
 import { AuctionProvider } from "@/context/AuctionContext";
 import { AuctionLayoutShell } from "@/components/AuctionLayoutShell";
 

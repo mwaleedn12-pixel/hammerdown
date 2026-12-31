@@ -1,0 +1,201 @@
+/* Hammerdown card surfaces. The league strip stays still, the two team
+   colours move on the clipped card only. No pointer tracking or extra nodes. */
+.hd[data-theme]{
+  --hd-stripes:repeating-linear-gradient(100deg,transparent 0 38px,#ffffff08 38px 72px);
+  --hd-fine:repeating-linear-gradient(100deg,transparent 0 24px,#ffffff07 24px 46px);
+  --hd-fill:linear-gradient(126deg,var(--paper),var(--deep) 72%);
+  --hd-rest:translateX(60%);
+  --hd-hover:var(--hd-rest);
+  --hd-intensity:.46;
+}
+.hd[data-theme] :is(.ad-preset,.ad-banner){
+  --banner-texture:repeating-linear-gradient(100deg,transparent 0 38px,#ffffff07 38px 72px);
+}
+.hd[data-theme=bright]{
+  --hd-stripes:repeating-linear-gradient(100deg,transparent 0 38px,#17457509 38px 72px);
+  --hd-fine:repeating-linear-gradient(100deg,transparent 0 24px,#17457508 24px 46px);
+}
+.hd.ad[data-theme=dark]:has(.game-nav[data-display=AMOLED]){
+  --hd-fill:linear-gradient(128deg,#0d151c,#04080c);
+  --hd-stripes:repeating-linear-gradient(100deg,transparent 0 38px,#ffffff06 38px 72px);
+}
+
+/* Large work areas have a quiet, solid centre. Keep fields, menus,
+   scrolling tables, live timers and the pitch independent of these layers. */
+body .hd[data-theme] :is(
+  .training-setup,.hc-panel,.hd-card,.ad-guide,.ad-history,.hd-trade-rules fieldset,.hd-email,.ad-dialog,.hd-dialog,.career-menu,
+  .future-box:not(.game-display,.arena-tile,.arena-resume,.future-hero,.draft-roster,.match-stop,.mc[data-cinema=true],[data-skin]),
+  .hd-catalogue-filters,.hp-reviews article,.rank-panel,.hd-transfer,.hd-run-summary,
+  .ad-inset.hd-auto,.draft-clubs>article,.ad-squad,.ad-xi,.ad-sign,.match-tasks>article
+){
+  --tint:var(--tone,var(--sea));
+  background:
+    linear-gradient(110deg,transparent 5%,color-mix(in srgb,var(--deep) 62%,transparent) 64%),
+    var(--hd-stripes),
+    radial-gradient(ellipse 80% 210px at 0 0,color-mix(in srgb,var(--tint) 10%,transparent),transparent),
+    var(--hd-fill);
+  border-radius:20px;
+  border-color:color-mix(in srgb,var(--tint) 22%,var(--stroke));
+}
+body .hd[data-theme] :is(.hc-banner,.future-hero:not(.cup-reveal),.training .training-hero,.hp-banner,.hd-owner-bar,.future-last){
+  --tint:var(--tone,var(--sea));
+  border:1px solid color-mix(in srgb,var(--tint) 35%,var(--stroke));
+  border-radius:22px;
+  background:var(--hd-stripes),
+    radial-gradient(ellipse 70% 190% at 0 0,color-mix(in srgb,var(--tint) 22%,transparent),transparent),
+    linear-gradient(115deg,transparent 67%,color-mix(in srgb,var(--tint) 8%,transparent)),
+    var(--hd-fill);
+  box-shadow:inset 0 1px #ffffff0d,0 8px 24px #02102412;
+}
+body .hd[data-theme] .training .training-hero{
+  /* Banner choices override the inherited palette on the hero itself. */
+  --hd-fill:linear-gradient(115deg,var(--paper),var(--deep));
+}
+body .hd.ad[data-theme] :is(.hd-membership,.hd-room-summary){
+  border-radius:22px;
+  background:var(--hd-stripes),radial-gradient(ellipse 65% 180% at 0 0,color-mix(in srgb,var(--tone) 26%,transparent),transparent),
+    linear-gradient(110deg,var(--paper),var(--deep) 66%,color-mix(in srgb,var(--tone) 12%,var(--deep)));
+}
+body .hd[data-theme] :is(.league-seats>div,.day-grid>div,.profile-stats>div,.future-seat,.future-awards>article,.ad-stats>div,.hp-metrics article){
+  background-image:var(--hd-fine),linear-gradient(115deg,color-mix(in srgb,var(--tone,var(--sea)) 9%,transparent),transparent);
+}
+body .hd[data-theme] :is(.ad-team,.ad-rule.hd-sweep){
+  background-image:var(--hd-fine),
+    radial-gradient(ellipse 90% 105% at 25% 0,color-mix(in srgb,var(--tone) 18%,transparent),transparent),
+    linear-gradient(128deg,transparent 50%,color-mix(in srgb,var(--second) 10%,transparent));
+  background-color:var(--surface);
+}
+
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) and (forced-colors:none){
+  .hd[data-theme][data-motion=on]{
+    --hd-hover:translateX(0);
+    --hd-intensity:1;
+    --hd-sweep-ease:transform .42s cubic-bezier(.2,.75,.25,1),opacity .28s;
+    --hd-lift:translateY(-3px) scale(1.045);
+  }
+}
+
+/* The same diagonal sweep as the Teams grid. Apply only to cards without
+   a menu, a sticky child, or an existing player/team sweep. */
+body .hd[data-theme] :where(
+  .hc-modes>div>a,.hd-grid article,.hd-reviews article,
+  .hc-choice,.ad-choices>button,.hd-choice,.hd-opening-tabs>button,
+  .training-team,.training-format,.training-resume,.arena-tile,.arena-resume,
+  .arena-score,.rank-options>button,.future-slot,button.future-line,.draft-option,
+  .hd-trade-rules label,.hd-room-summary,.hd-email,.ad-history>summary,.future-box>summary,
+  .ad-auction,.ad-task,.ad-pick:not(.hd-sweep),.ad-roles>button
+){
+  --stripe-a:var(--tone,var(--sea));
+  --stripe-b:var(--second,var(--seam));
+  --glint:color-mix(in srgb,var(--stripe-a) 16%,transparent);
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  overflow:clip;
+  &::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:-1;
+    border-radius:0;
+    background:linear-gradient(118deg,transparent 41%,var(--glint) 41% 56%,color-mix(in srgb,var(--stripe-b) 14%,transparent) 56% 63%,transparent 63%);
+    transform:var(--hd-rest);
+    transition:var(--hd-sweep-ease,none);
+    opacity:.46;
+  }
+  &:is(:disabled,[aria-disabled=true])::after{display:none}
+  &:not(:disabled,[aria-disabled=true]):is(:hover,:focus-visible)::after{
+    transform:var(--hd-hover);
+    opacity:var(--hd-intensity);
+  }
+}
+
+/* Keep the active, ready and disabled states distinguishable at rest. */
+body .hd[data-theme] :is(.hc-choice,.hd-choice,.hd-opening-tabs>button,.ad-choices>button,
+  .training .training-team[aria-pressed],.training-format,.training-resume,.arena-tile,.arena-resume,.hd-grid article,.hd-reviews article,.hc-modes>div>a){
+  --top-edge:linear-gradient(90deg,var(--stripe-a) 64%,var(--stripe-b) 64%);
+  background:var(--top-edge) top center / 100% 4px no-repeat,
+    var(--hd-fine),
+    radial-gradient(ellipse 100% 96% at 16% 0,var(--glint),transparent),
+    var(--hd-fill);
+  border:1px solid color-mix(in srgb,var(--stripe-a) 40%,var(--stroke));
+  border-radius:19px;
+  box-shadow:inset 0 1px #ffffff0a,0 5px 16px #0000000f;
+  &:is([aria-pressed=true],[aria-selected=true]){
+    border-color:var(--stripe-a);
+    box-shadow:inset 0 0 0 1px var(--stripe-a),inset 0 30px 65px -20px var(--glint),0 4px 18px var(--glint);
+  }
+}
+body .hd[data-theme] .training-format{--stripe-a:var(--format)}
+body .hd[data-theme] .hc-choice{--stripe-a:var(--card)}
+body .hd[data-theme] .hd-choice{--stripe-a:var(--accent)}
+body .hd[data-theme] .hc-modes>div>a{--stripe-a:var(--mc);--hd-fill:linear-gradient(130deg,#163247,#101d33)}
+body .hd[data-theme=bright] .hc-modes>div>a{
+  --hd-fill:linear-gradient(130deg,#fff,#eef6f9);
+  color:var(--title);
+}
+body .hd[data-theme=bright] .hc-modes>div>a :is(p,small,span){color:var(--title)}
+body .hd[data-theme] .hd-league-card{--stripe-a:#8bfdab;--stripe-b:#cadf66}
+body .hd[data-theme] .hd-league-card:has(img[src^="/ipl/"]){--stripe-a:#70abff;--stripe-b:#ffca68}
+body .hd[data-theme] .hd-league-card.hd-world{--stripe-a:#b79afe;--stripe-b:#63e4de}
+body .hd[data-theme] :is(.training-format,.hc-choice,.hd-grid li>article){
+  --stripe-b:var(--seam);
+}
+body .hd[data-theme] :is(.arena-tile,.hd-opening-tabs>button):nth-child(4n+1){--stripe-a:#44dbbd;--stripe-b:#60a5ff}
+body .hd[data-theme] :is(.arena-tile,.hd-opening-tabs>button):nth-child(4n+2){--stripe-a:#ffae70;--stripe-b:#ff807e}
+body .hd[data-theme] :is(.arena-tile,.hd-opening-tabs>button):nth-child(4n+3){--stripe-a:#89aeff;--stripe-b:#bba7ff}
+body .hd[data-theme] :is(.arena-tile,.hd-opening-tabs>button):nth-child(4n){--stripe-a:#c0a0ff;--stripe-b:#78e6ed}
+body .hd[data-theme] .arena-tile-head>svg{
+  color:var(--stripe-a);background:#091b31;border-color:color-mix(in srgb,var(--stripe-a) 50%,transparent)
+}
+body .hd[data-theme] :is(.draft-option,button.future-line,.arena-score,.ad-task,.future-slot,.ad-pick:not(.hd-sweep),.hd-trade-rules label){
+  background-image:var(--hd-fine);
+}
+@media(max-width:640px){
+  body .hd[data-theme] :is(.training-team,.training-format,.arena-tile,.hc-choice,.hd-opening-tabs>button,.training-setup,.hc-panel,.future-hero:not(.cup-reveal)){
+    border-radius:15px;
+  }
+}
+
+body .hd[data-theme] .hd-trade-rules label:has(:disabled)::after{display:none}
+body .hd[data-theme] :is(.ad-history,.future-box)>summary{
+  border-radius:10px;
+  padding-inline:10px;
+}
+body .hd[data-theme] :is(.ad-history,.future-box)>summary:is(:hover,:focus-visible){
+  background-color:var(--wash);
+}
+body .hd[data-theme] .training-team[aria-pressed=true]{
+  --glint:color-mix(in srgb,var(--stripe-a) 30%,transparent);
+}
+body .hd[data-theme] .arena .future-hero>svg:only-of-type{
+  width:clamp(36px,5vw,54px);height:auto;
+  padding:8px;color:var(--sea);background:var(--wash);
+  border:1px solid var(--stroke);border-radius:13px;
+}
+body .hd[data-theme] .arena .future-hero:has(>svg)>div:first-child{
+  flex:1 1 0;min-width:0;
+}
+body .hd[data-theme] :is(.training-format>span svg:first-child,.arena-tile-head>svg,.hc-choice>svg:first-child,.hc-choice>img,.hd-grid .hd-icon,.hc-modes>div>a span svg:first-child,.training-team .ad-crest){
+  transition:var(--hd-sweep-ease,none);
+}
+body .hd[data-theme] :is(.training-team,.training-format,.arena-tile,.hc-choice,.hd-grid article,.hc-modes>div>a,.hd-membership,.ad-choices>button):not(:disabled):is(:hover,:focus-visible)
+  :is(.ad-crest,.training-format>span svg:first-child,.arena-tile-head>svg,.hc-choice>svg:first-child,.hc-choice>img,.hd-icon,.hc-modes>div>a span svg:first-child){
+  transform:var(--hd-lift,none);
+}
+@media(hover:hover) and (pointer:fine){
+  body .hd[data-theme] :is(.training-team,.training-format,.training-resume,.arena-tile,.arena-resume,
+    .hc-modes>div>a,.hc-choice,.hd-grid article,.hd-reviews article,.ad-task,.hd-opening-tabs>button,
+    .ad-auction,.ad-choices>button,.hd-choice):not(:disabled,[aria-disabled=true]):is(:hover,:focus-visible){
+    border-color:var(--stripe-a);
+    box-shadow:inset 0 45px 72px -36px var(--glint),0 6px 26px -7px var(--glint);
+  }
+}
+
+@media (hover:none) and (prefers-reduced-motion:no-preference){
+  body .hd[data-theme][data-motion=on] :is(.training-team,.training-format,.hc-choice,.hc-modes>div>a,.arena-tile,
+      .arena-resume,.hd-opening-tabs>button,.hd-choice,.ad-auction,.ad-choices>button,.hd-room-summary):active:not(:disabled)::after{
+    transform:translateX(0);opacity:.84;
+  }
+}

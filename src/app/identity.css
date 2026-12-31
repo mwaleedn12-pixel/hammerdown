@@ -255,7 +255,7 @@ body .hd.ad .hd-league-card .ad-badge {color:inherit;border-radius:16px;backgrou
 
 /* International setup and larger leagues */
 body .hd.ad .hd-world,body .hd.ad .pitch-center.hd-world {
-  background:radial-gradient(ellipse at 12% 0%,#146876a6,transparent 55%),
+  background:var(--banner-texture,none),radial-gradient(ellipse at 12% 0%,#146876a6,transparent 55%),
     radial-gradient(ellipse at 90% 110%,#61388da6,transparent 55%),linear-gradient(120deg,#11344a,#161b43);
   border-color:#77e6e78c;color:#f0fffe;
 }

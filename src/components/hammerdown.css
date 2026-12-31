@@ -754,7 +754,6 @@
 .hd .hc-modes>div>a:nth-child(2){--mc:#c1a3ff}
 .hd .hc-modes>div>a:nth-child(3){--mc:#ffd57a}
 .hd .hc-modes>div>a:nth-child(4){--mc:#ffa784}
-.hd .hc-modes>div>a:after{content:"";position:absolute;inset:0 0 auto auto;background:repeating-linear-gradient(120deg,transparent 0 14px,var(--mc) 15px 16px);mask-image:linear-gradient(215deg,#000,transparent 64%);width:80%;height:85%;opacity:.18;pointer-events:none}
 .hd .hc-modes>div span{display:flex;justify-content:space-between;margin-bottom:16px;color:var(--mc)}
 .hd .hc-modes svg:first-child{width:44px;height:44px;border:1px solid #ffffff33;border-radius:14px;padding:9px;background:#ffffff0d}
 .hd .hc-modes small{color:var(--mc);font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:700}

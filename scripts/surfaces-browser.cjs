@@ -1,0 +1,93 @@
+// Run against the local build. No production sign-in or room changes.
+const assert = require("node:assert/strict");
+const { chromium } = require(process.env.PLAYWRIGHT_PATH || "playwright");
+const root = "http://127.0.0.1:3047";
+const fs = require("node:fs");
+fs.mkdirSync("build",{recursive:true});
+
+async function inspect(page,selector,animated) {
+  const card=page.locator(selector).first();
+  await card.scrollIntoViewIfNeeded();
+  await page.mouse.move(1,1);
+  await page.waitForTimeout(520);
+  const sample=()=>card.evaluate(el=>{
+    const style=getComputedStyle(el),band=getComputedStyle(el,"::after");
+    return {
+      stripes:style.backgroundImage.includes("repeating-linear-gradient"),
+      bands:band.backgroundImage.includes("linear-gradient"),
+      duration:band.transitionDuration,opacity:band.opacity,translate:band.transform,
+      size:[el.offsetWidth,el.offsetHeight]
+    };
+  });
+  const initial=await sample();
+  await card.hover();
+  await page.waitForTimeout(510);
+  const hover=await sample();
+  assert(initial.stripes && hover.stripes,selector+" is missing the striped container");
+  assert(hover.bands,selector+" is missing the angled highlight");
+  assert.deepEqual(hover.size,initial.size);
+  if(animated){
+    assert(hover.duration.includes("0.42s"),selector+" has incorrect timing "+hover.duration);
+    assert.notEqual(hover.translate,initial.translate,selector+" sweep did not move");
+    assert.equal(hover.opacity,"1");
+  }else{
+    assert.equal(hover.translate,initial.translate);
+    assert.equal(hover.duration,"0s");
+  }
+}
+
+(async()=>{
+  const browser=await chromium.launch({headless:true});
+  const errors=[];
+  try{
+    for(const width of [1366,390]){
+      const page=await browser.newPage({viewport:{width,height:900},isMobile:width<700,hasTouch:width<700});
+      page.on("pageerror",e=>errors.push(e.message));
+      await page.route("**/*",r=>r.request().url().startsWith(root+"/")?r.continue():r.abort());
+      await page.routeWebSocket("**/*",ws=>ws.close());
+      const click=name=>page.getByRole("button",{name,exact:true}).first().click();
+      const check=async name=>{
+        await page.waitForTimeout(440);
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+" overflow");
+        await page.screenshot({path:"build/surfaces-"+width+"-"+name+".png"});
+      };
+      await page.goto(root+"/practice",{timeout:90000});
+      await click("Karachi Kings");
+      await page.mouse.move(1,1);
+      await check("practice");
+      const selected=page.locator(".training-team[aria-pressed=true]");
+      assert(await selected.evaluate(el=>getComputedStyle(el).backgroundImage.includes("repeating-linear-gradient")));
+      assert.equal(await selected.count(),1);
+      if(width>700){
+        await inspect(page,".training-team",true);
+        await check("hover");
+        await inspect(page,".training-format",true);
+        await page.emulateMedia({reducedMotion:"reduce"});
+        await inspect(page,".training-format",false);
+        await page.emulateMedia({reducedMotion:"no-preference"});
+        await click("Display");
+        await page.getByRole("button",{name:/Performance mode/}).click();
+        await click("Done");
+        await inspect(page,".training-team",false);
+        await click("Display");
+        await page.getByRole("button",{name:/Performance mode/}).click();
+        await click("Done");
+      }
+      await click("Display");
+      await click("Light");
+      await click("Done");
+      await check("light");
+      await page.goto(root+"/arena");
+      await page.locator(".arena-tile").first().waitFor();
+      await check("solo");
+      if(width>700)await inspect(page,".arena-tile",true);
+      await page.goto(root+"/");
+      await page.locator(".hc-modes").scrollIntoViewIfNeeded();
+      if(width>700)await inspect(page,".hc-modes>div>a",true);
+      await check("home");
+      await page.close();
+      console.log("PASS",width,"surfaces, motion and theme");
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

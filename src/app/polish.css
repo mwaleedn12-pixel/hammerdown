@@ -74,7 +74,6 @@ body .hd.ad.stadium .hd-scorebar .room-return :is(.step-back,.ad-btn){min-height
 }
 body .hd.ad .training .training-team[aria-pressed=true]{
   border-color:var(--sea);box-shadow:inset 0 0 0 1px var(--sea),0 6px 22px color-mix(in srgb,var(--tone) 12%,transparent);
-  background:radial-gradient(ellipse at 50% -10%,color-mix(in srgb,var(--tone) 48%,transparent),transparent 72%),linear-gradient(125deg,var(--wash),transparent),var(--deep)
 }
 .hd .training-team .ad-crest{width:62px;height:62px;box-shadow:0 7px 22px #030e203d,inset 0 2px 10px #ffffff10}
 .hd .training-team .ad-crest img{width:83%;height:83%}
@@ -143,7 +142,7 @@ body :is(.hd,main) :is(button:enabled,a[href],summary):active{filter:brightness(
     .hd[data-motion=on] :is(.step-back,.game-nav :is(a,button),.hd-nav-link,.hd-cta,.ad-tab,.hub-tabs button,.ad-btn:not(.ad-square),button.future-line,.hd-membership):hover:not(:disabled){translate:0 -2px}
     .hd[data-motion=on] :is(.training-team,.training-format,.training-resume,.arena-tile,.hc-choice):hover:not(:disabled){translate:0 -4px}
     .hd[data-motion=on] .step-back:hover svg{transform:translateX(-3px)}
-    .hd[data-motion=on] .training-team:hover .ad-crest,.hd[data-motion=on] .rank-options button:enabled:hover .rank-frame{transform:scale(1.09)}
+    .hd[data-motion=on] .rank-options button:enabled:hover .rank-frame{transform:scale(1.09)}
     .hd[data-motion=on] .training-format:hover svg:last-child{transform:translate(3px,-3px)}
     .hd[data-motion=on] .game-nav :is(button,a):hover svg{transform:scale(1.12)}
     .hd[data-motion=on] :is(.hd-bid-dock,.hd-room-actions,.mc-stage) .ad-btn:hover{translate:none}
