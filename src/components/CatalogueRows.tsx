@@ -2,6 +2,22 @@ import {useEffect, useRef, useState, type ReactNode, type RefObject} from "react
 import {PortraitList} from "./PlayerPortrait";
 const batchSize=12;
 
+// One observer per document instead of one observer per twelve players.
+const listeners=new Map<Element,(entry:IntersectionObserverEntry)=>void>();
+let batchesObserver:IntersectionObserver|undefined;
+function watch(node:Element,listener:(entry:IntersectionObserverEntry)=>void){
+  batchesObserver??=new IntersectionObserver(entries=>{
+    for(const entry of entries)listeners.get(entry.target)?.(entry);
+  },{rootMargin:"540px 0px"});
+  listeners.set(node,listener);
+  batchesObserver.observe(node);
+  return ()=>{
+    listeners.delete(node);
+    batchesObserver?.unobserve(node);
+    if(!listeners.size){batchesObserver?.disconnect();batchesObserver=undefined}
+  };
+}
+
 // Let the grid lay out cheap placeholders below the fold until the first visit.
 // Once measured, recycle the whole group at its actual height.
 function Batch({className, count, first, columns, children}:{
@@ -14,12 +30,10 @@ function Batch({className, count, first, columns, children}:{
   useEffect(()=>{
     const node=ref.current;
     if(!node || typeof IntersectionObserver==="undefined")return;
-    const observer=new IntersectionObserver(([entry])=>{
+    return watch(node,entry=>{
       if(entry.isIntersecting)reserve(0);
       else if(!node.contains(document.activeElement))reserve(h=>h<0 ? h : entry.boundingClientRect.height);
-    },{rootMargin:"540px 0px"});
-    observer.observe(node);
-    return ()=>observer.disconnect();
+    });
   },[ref]);
   // Keep just one grid per offscreen batch. Explicit row tracks include the
   // grid's actual CSS gap and adapt to the number of visible columns.

@@ -66,6 +66,8 @@ const DraftHeader=dynamic(()=>import("./DraftHeader"));
 const DraftPanel=dynamic(()=>import("./DraftPanels"));
 const DraftRoom=dynamic(()=>import("./DraftRoom"),{loading:()=> <DeskLoading label="Loading draft board…"/>});
 const DraftClock=dynamic(()=>import("./DraftRoom").then(m=>m.DraftClock),{ssr:false});
+const Strategy=dynamic(()=>import("./AuctionTools").then(m=>m.Strategy));
+const Replay=dynamic(()=>import("./AuctionTools").then(m=>m.Replay));
 const Tournament=dynamic(()=>import("./Tournament"),{loading:()=> <DeskLoading label="Loading tournament…"/>});
 const tabIcons: Record<string, typeof Shield> = {
   wishlist:Target,
@@ -374,9 +376,14 @@ export default function Auction() {
           {!compact && liveRoom && !settings.draft && <RoomSummary />}
           {!compact && !settings.draft && liveRoom && <RtmStatus/>}
           {!compact && !settings.draft && mine && app.rtmState?.active && <RtmModal />}
-          {!compact && !dashboard && !settings.draft && navigation}
+          {!compact&&!dashboard&&!settings.draft&&<div className="desk-trail">
+            <span>{admin?"Competition hub":mine?"Team dashboard":"Auction"}</span>
+            <span> / </span><b>{settings.name||settings.season}</b><span> / </span>{tabs[tab as keyof typeof tabs]}
+          </div>}
           {!compact && admin && !settings.draft && <PauseRequests/>}
           {!compact && !settings.draft && <PanelRecovery><OwnerNotifications/></PanelRecovery>}
+          <div className={!compact&&!dashboard&&!settings.draft?"desk-split":"desk-flow"}>
+          {!compact && !dashboard && !settings.draft && navigation}
           <section key={tab} className="ad-panel">
             <PanelRecovery>
             {tab==="room" && settings.draft ? <DraftRoom/> :
@@ -384,7 +391,7 @@ export default function Auction() {
              tab==="tournament" ? <Tournament/> : dashboard && mine ? (
               <OwnerDashboard team={mine}/>
             ) : tab === "results" ? (
-              <Standings />
+              <><Replay key={settings.id}/><Standings /></>
             ) : tab === "players" || tab==="wishlist" ? (
               <PlayerList wishlist={tab==="wishlist"}/>
             ) : tab === "rules" ? (
@@ -394,7 +401,7 @@ export default function Auction() {
             ) : tab === "signings" ? (
               <Rosters tab="Pre-auction signings" />
             ) : tab === "squad" ? (
-              <Rosters tab="Squads" />
+              <>{mine&&<Strategy key={settings.id+mine.id} club={mine} players={players} money={money} id={settings.id}/>}<Rosters tab="Squads" /></>
             ) : tab === "xi" ? (
               mine ? (
                 <Lineup key={mine.id + settings.id + xiRevision} team={mine} unsaved={unsavedXI} flush={flushXI}/>
@@ -439,6 +446,7 @@ export default function Auction() {
             )}
             </PanelRecovery>
           </section>
+          </div>
           {popup?.kind === "lock" && admin && !locked ? (
             <RulesDialog popup={popup} />
           ) : (

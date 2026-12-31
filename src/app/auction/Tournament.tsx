@@ -9,6 +9,7 @@ import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
 import {colors} from "../admin/model";
 import {SeasonFinish,type PracticeCareer} from "./SeasonFinish";
+import {DayReport,Records} from "./MatchExtras";
 import {MatchCentre} from "./MatchCentre";
 import "./future.css";
 import "./match.css";
@@ -81,6 +82,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const [index,select]=useState<number|null>(null);
   const [pitch,surface]=useState<Pitch>("Balanced");
   const [pace,speed]=useState<Pace>(1);
+  const [conditions,enable]=useState(true);
   const [strict,requireXI]=useState(false);
   const [excluded,exclude]=useState<string[]>([]);
   const [plans,plan]=useState<Record<string,string[]>>({});
@@ -94,13 +96,14 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const sides=useMemo(()=>t?[]:franchises.map(f=>{
     const side=makeSide(f,players,settings.maxOverseasPlayingXI??4,settings.season==="International"?0:settings.minOverseasPlayingXI??0);
     const selected=f.xiSlots?.some(Boolean)?f.xiSlots:f.playingXI;
-    return strict&&side&&!side.xi.every(id=>selected?.includes(id))?null:side;
-  }),[franchises,players,settings,strict]);
+    if(!side||strict&&!side.xi.every(id=>selected?.includes(id)))return null;
+    return {...side,bench:conditions?players.filter(p=>p.soldToFranchiseId===f.id&&!side.xi.includes(p.id)).map(p=>p.id):undefined};
+  }),[franchises,players,settings,strict,conditions]);
   const next=competition?.games[t?.played??0];
   const planForMatch=t?.plans?.[t.played]??defaultPlan;
   const active=useMemo(()=>t?.live&&next?
-    playMatch(next,t.sides,names,matchSeed(t.seed,t.played),planForMatch):null,
-    [next,t?.seed,t?.played,t?.sides,!!t?.live,names,planForMatch]);
+    playMatch(next,competition?.upcoming?.sides??t.sides,names,matchSeed(t.seed,t.played),planForMatch,competition?.upcoming?.day):null,
+    [next,competition?.upcoming,t?.seed,t?.played,t?.sides,!!t?.live,names,planForMatch]);
   if(t&&!competition)return <div className="future"><p role="status" className="future-box">Calculating standings…</p></div>;
   if(!t||!competition){
     const participating=sides.filter((s,i)=>!excluded.includes(franchises[i].id));
@@ -108,7 +111,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     const ready=participating.length>=2 && participating.every(Boolean);
     const start=()=>{
       if(!admin || !ready || !policy.tournaments)return;
-      updateSettings({tournament:{defaultPitch:pitch,defaultSpeed:pace,seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
+      updateSettings({tournament:{conditions,defaultPitch:pitch,defaultSpeed:pace,seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
         sides:(participating as Side[]).map(s=>({...s,attack:plans[s.id]?.every(id=>s.xi.includes(id))?plans[s.id]:s.attack}))}});
     };
     return <div className="future">
@@ -128,6 +131,8 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
           <label className="ad-field">Live match speed<select aria-label="Live match speed" value={pace} onChange={e=>speed(Number(e.target.value) as Pace)}>{[1,2,5].map(v=><option value={v} key={v}>{v}×</option>)}</select></label>
           {!practice&&<label className="ad-field">Lineup policy<select aria-label="Lineup policy" value={strict?"saved":"auto"} onChange={e=>requireXI(e.target.value==="saved")}><option value="auto">Fill empty XI spots</option><option value="saved">Require saved XIs</option></select></label>}
         </div>
+        <label className="ad-line"><input type="checkbox" checked={conditions} onChange={e=>enable(e.target.checked)}/> Match conditions · weather, form, fatigue and injury cover</label>
+        <small>Injured players sit out one match if a same-role reserve with the same overseas status is available.</small>
         <p>Each team plays every other team once. You can override the pitch before the toss and change speed during a live match.</p>
         <div className="ad-wrap">
           <button className="ad-btn" disabled={!excluded.length} onClick={()=>exclude([])}>Select all</button>
@@ -164,7 +169,9 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const begin=(plan:Plan,live:boolean)=>{
     if(!live){run(t.played+1,plan);return}
     select(null);
-    publish({plans:{...t.plans,[t.played]:plan},live:{at:serverNow(),position:0,paused:false,speed:t.defaultSpeed??1}});
+    if(!next)return;
+    const delay=competition.upcoming?.day?.weather==="Rain delay"?6000:0;
+    publish({plans:{...t.plans,[t.played]:plan},live:{at:serverNow()+delay,position:0,teams:[next.home,next.away],paused:false,speed:t.defaultSpeed??1}});
   };
   const best=champion?seasonXI(stats,names):[];
   const fullName=(id:string)=>clubs.get(id)?.name??id;
@@ -188,14 +195,16 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     {top&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}
     {active&&t.live&&<div style={{display:view!=="Match centre"||index!==null?"none":undefined}}>
       <MatchCentre key={"live"+t.played} game={active} names={names} clubs={clubs} live={{
-        clock:t.live,sides:t.sides,plan:planForMatch,now:serverNow,
+        clock:t.live,sides:competition.upcoming?.sides??t.sides,plan:planForMatch,now:serverNow,
+        room:practice?undefined:settings.id,owner:role==="team_owner"?activeFranchise?.id:undefined,seed:t.seed,match:t.played,
         change:admin?(clock,plan)=>publish({live:clock,plans:{...t.plans,[t.played]:plan}}):undefined,
         finish:admin?()=>run(t.played+1):undefined
       }}/>
     </div>}
     {view==="Match centre"&&<>
       {active&&index!==null&&<button className="ad-btn ad-go" onClick={()=>select(null)}>Back to live match</button>}
-      {next&&!active&&index===null&&(admin?<MatchSetup key={t.played} t={t} fixture={next} names={names} clubs={clubs} begin={begin}/>:
+      {next&&!active&&index===null&&competition.upcoming?.day&&<DayReport day={competition.upcoming.day} names={names}/>}
+      {next&&!active&&index===null&&(admin?<MatchSetup key={t.played} t={{...t,sides:competition.upcoming?.sides??t.sides}} fixture={next} names={names} clubs={clubs} begin={begin}/>:
         <p className="future-box">Waiting for the host to start the next match.</p>)}
       {index!==null&&!active&&<button className="ad-btn" onClick={()=>select(null)}>Back to latest match</button>}
       {game&&(!active||index!==null)&&<MatchCentre key={game.stage+game.home+game.away} game={game} names={names} clubs={clubs}/>}
@@ -210,6 +219,13 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
         <span>{g.stage} · {teams.get(g.home)} v {teams.get(g.away)}</span><b>{results[i]?teams.get(results[i].winner)+" won":i===t.played?active?"Live":"Next":"—"}</b></button>)}</div></div>
     </div>}
     {view==="Awards"&&<>
+      <Records results={results} names={names} clubs={clubs}/>
+      {results.length>0&&<div className="future-pair">{(["runs","wickets"] as const).map(stat=>
+        <section key={stat} className="future-box"><h3>{stat==="runs"?"Orange":"Purple"} cap race</h3>
+          {stats.slice().sort((a,b)=>b[stat]-a[stat]).slice(0,5).map((s,i)=>
+            <div className="ad-line" key={s.id}><small>#{i+1}</small><Photo p={names.get(s.id)!}/>
+            <span className="ad-grow">{names.get(s.id)?.name}</span><b>{s[stat]} {stat}</b></div>)}
+        </section>)}</div>}
       {!results.length?<p className="future-box">Awards appear after the first match.</p>:<div className="future-awards">{[orange,purple,mvp].map((stat,i)=><div key={i} className="future-box draft-roster" style={colors(clubs.get(stat.team)!)}>
         <small>{["Orange cap","Purple cap","MVP"][i]} · {teams.get(stat.team)}</small><div className="ad-line"><Photo p={names.get(stat.id)!}/><b>{names.get(stat.id)?.name}</b></div>
         {stat.runs} runs · {stat.wickets} wickets</div>)}</div>}

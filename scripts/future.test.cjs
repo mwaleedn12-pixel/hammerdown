@@ -130,6 +130,31 @@ async function main(){
    const {readScore,matchStar,seasonXI,figures}=require("@/lib/matchStats");
    const pool=new Map(final.players.map(p=>[p.id,p]));
    const fixture=result.games[0],seed=matchSeed(t.seed,0);
+   const enhanced={...t,conditions:true,sides:sides.map(s=>({...s,bench:final.players.filter(p=>p.soldToFranchiseId===s.id&&!s.xi.includes(p.id)).map(p=>p.id)}))};
+   const full=season(enhanced,final.players);
+   const days=full.results.map(m=>m.day);
+   assert(days.some(d=>d.weather==="Rain delay"));
+   assert(days.some(d=>Object.values(d.readiness).some(x=>x.fitness<100&&x.form!==0)));
+   assert(days.some(d=>d.changes.length));
+   for(const day of days)for(const c of day.changes){
+     assert.equal(pool.get(c.out).primaryRole,pool.get(c.replacement).primaryRole);
+     assert.equal(pool.get(c.out).isOverseas,pool.get(c.replacement).isOverseas);
+   }
+   const partial=season({...enhanced,played:8},final.players);
+   const active=playMatch(partial.games[8],partial.upcoming.sides,pool,matchSeed(t.seed,8),{},partial.upcoming.day);
+   assert.deepEqual(active,full.results[8]);
+   const later=playMatch(partial.games[8],partial.upcoming.sides,pool,matchSeed(t.seed,8),
+    {calls:[{team:active.first.team,from:19,choice:"Attack"}]},partial.upcoming.day);
+   assert.deepEqual(later.first.balls.slice(0,19),active.first.balls.slice(0,19));
+   assert.notDeepEqual(later.first.balls,active.first.balls);
+   let tied;
+   for(let i=0;i<1500&&!tied;i++){
+     const match=playMatch(fixture,sides,pool,i);
+     if(match.superOvers.length)tied=match;
+   }
+   assert(tied&&tied.first.runs===tied.second.runs);
+   assert(tied.superOvers.flat().every(i=>i.balls.length<=6&&i.wickets<=2));
+   assertOk(true,"match-day conditions, replacements, tactical continuity and Super Over scorecards");
    const run=plan=>playMatch(fixture,sides,pool,seed,plan);
    assert.deepEqual(run({}),result.results[0]);
    const m=run({pitch:"Green",decision:"Bowl"});
@@ -250,6 +275,31 @@ async function main(){
    await query("select hd_create($1)",JSON.stringify({...auction,auctionStatus:"Ready"}));
    await query("update hd_rooms set state=$2 where room_id=$1",saleId,JSON.stringify({...auction,auctionStatus:"Completed"}));
    await query("insert into hd_seats(room_id,user_id,role,display_name,franchise_id) values($1,$2,'team_owner','Private name',$3)",saleId,winner,result.champion);
+   const recorded={id:"sale",type:"sold",description:"Test sale",timestamp:40};
+   const entry={id:"offer",type:"bid",description:"Test bid",timestamp:20};
+   const writeRoom=(status,logs,live)=>query("update hd_rooms set state=$2 where room_id=$1",saleId,
+     JSON.stringify({...auction,auctionStatus:status,eventLogs:logs,settings:{...auction.settings,tournament:{...t,live}}}));
+   const replay=async()=>(await query("select hd_replay($1) data",saleId)).data;
+   await writeRoom("Live",[entry]);
+   assert.equal((await replay()).length,0);
+   await writeRoom("Live",[recorded,entry]);
+   const pause={at:12,position:25,paused:true,teams:[result.champion,"other"]};
+   await writeRoom("Completed",[recorded,entry],pause);
+   assert.deepEqual((await replay()).map(e=>e.id),["offer","sale"]);
+   const call=(choice=null,stamp=t.seed+"/31/12/25")=>query("select hd_match_call($1,$2,$3) data",saleId,stamp,choice);
+   await login(other);
+   assert.equal((await replay()).length,0);
+   await assert.rejects(call("Attack"),/permission|privilege/);
+   await login(winner);
+   await assert.rejects(call("Attack","stale"),/Timeout ended/);
+   await assert.rejects(call("invalid"),/permission|privilege/);
+   await call("Defend");
+   await call("Attack");
+   await login(host);
+   assert.equal((await call()).data[result.champion],"Attack");
+   await writeRoom("Completed",[]);
+   await assert.rejects(call(),/Timeout ended/);
+   assertOk(true,"auction event recording and access, host and owner tactical permissions and expiry");
    await query("select hd_archive($1,$2)",saleId,JSON.stringify(makeReport(auction,result)));
    const sales=nextSeason(auction,result,"2031-03-01","New auction");
    const salesChild=(await query("select hd_successor($1,$2) id",saleId,JSON.stringify(sales))).id;

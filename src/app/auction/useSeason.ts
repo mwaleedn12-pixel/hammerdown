@@ -7,12 +7,12 @@ export function useSeason(t:Tournament|undefined,players:Player[]){
   // Exclude the running clock, unfinished tactical edits and the rest of the catalogue.
   const inputs=useMemo(()=>{
     if(!t)return null;
-    const ids=new Set(t.sides.flatMap(s=>s.xi));
-    const xi=players.filter(p=>ids.has(p.id)).map(({id,primaryRole,bowlingStyle,ratings,lastPSLPrice,basePrice,isUncapped})=>
-      ({id,primaryRole,bowlingStyle,ratings,lastPSLPrice,basePrice,isUncapped}));
+    const ids=new Set(t.sides.flatMap(s=>s.xi.concat(s.bench??[])));
+    const xi=players.filter(p=>ids.has(p.id)).map(({id,primaryRole,bowlingStyle,ratings,lastPSLPrice,basePrice,isOverseas,isUncapped})=>
+      ({id,primaryRole,bowlingStyle,ratings,lastPSLPrice,basePrice,isOverseas,isUncapped}));
     const plans=Object.fromEntries(Object.entries(t.plans??{}).filter(([i])=>Number(i)<t.played));
-    return JSON.stringify([{seed:t.seed,played:t.played,sides:t.sides,defaultPitch:t.defaultPitch,plans},xi]);
-  },[t?.seed,t?.played,t?.sides,t?.defaultPitch,t?.plans,players]);
+    return JSON.stringify([{conditions:t.conditions,seed:t.seed,played:t.played,sides:t.sides,defaultPitch:t.defaultPitch,plans},xi]);
+  },[t?.conditions,t?.seed,t?.played,t?.sides,t?.defaultPitch,t?.plans,players]);
   const job=useMemo(()=>inputs?JSON.parse(inputs) as Parameters<typeof season>:null,[inputs]);
   const background=job&&job[0].played>=6&&typeof Worker!=="undefined";
   const direct=useMemo(()=>job&&!background?season(...job):null,[job,background]);

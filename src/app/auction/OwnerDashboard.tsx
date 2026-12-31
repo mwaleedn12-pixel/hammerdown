@@ -103,6 +103,12 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
       <a className="ad-btn" href="/career#achievements">Achievements</a>
       <a className="ad-btn" href="/join">Use invite</a>
     </div>}
+    {section==="overview"&&team&&!settings.draft&&<div className="ad-wrap">
+      <a className="ad-btn ad-go" href="#room">Return to room</a>
+      <a className="ad-btn" href="#squad">Plan squad budget</a>
+      <a className="ad-btn" href="#wishlist">My wishlist</a>
+      <a className="ad-btn" href="#trades">Trade offers</a>
+    </div>}
     <h2>{byTeam ? "Teams" : "Rooms"} <Badge>{rows.length}</Badge></h2>
     {failed && <p role="status" className="ad-note">Other auctions couldn’t load. Refresh to retry.</p>}
     {sorted.map((row,index) => {

@@ -5,12 +5,13 @@ import {ballMs,ballPosition,battingOrder,bowlingOrder,rotationOptions,swapAt,typ
 import {figures,matchStar,overs,readScore} from "@/lib/matchStats";
 import {Crest,Photo} from "../admin/ui";
 import {colors} from "../admin/model";
+import {Tactics,Chances,Crowd,DayReport,commentary} from "./MatchExtras";
 import {MatchGround} from "./MatchGround";
 import "./match.css";
 
 type Clubs=Map<string,Franchise>;
 type Roster=Map<string,Player>;
-type Control={clock:MatchClock;plan:Plan;sides:Side[];now:()=>number;change?:(clock:MatchClock,plan:Plan)=>void;finish?:()=>void};
+type Control={room?:string;owner?:string;seed:number;match:number;clock:MatchClock;plan:Plan;sides:Side[];now:()=>number;change?:(clock:MatchClock,plan:Plan)=>void;finish?:()=>void};
 
 function Timeout({live,game,position,names}:{live:Control;game:Match;position:number;names:Roster}){
   const {plan,clock,change}=live;
@@ -61,6 +62,7 @@ export function MatchCentre({game,names,clubs,live}:Props){
   const [,refresh]=useState(0);
   const position=ballPosition(clock,now(),length);
   const {innings,chase,count,runs,wickets,needed,rate,required,stand,standBalls,remaining,complete}=readScore(game,position);
+  const rain=!!live&&!clock.paused&&clock.at>now()&&game.day?.weather==="Rain delay";
   const finish=live?.finish;
   const saved=useRef(false);
   useEffect(()=>{
@@ -69,12 +71,12 @@ export function MatchCentre({game,names,clubs,live}:Props){
       return;
     }
     if(clock.paused)return;
-    const due=clock.at+(position+1-clock.position)*ballMs/clock.speed;
+    const due=rain?clock.at:clock.at+(position+1-clock.position)*ballMs/clock.speed;
     const timer=setTimeout(()=>refresh(i=>i+1),Math.max(5,due-now()+2));
     return ()=>clearTimeout(timer);
-  },[clock,position,complete,finish,now]);
+  },[clock,position,complete,finish,now,rain]);
   const move=(paused:boolean,speed=clock.speed,start=ballPosition(clock,now(),length))=>{
-    const next={at:now(),position:start,speed,paused};
+    const next={...clock,at:now(),position:start,speed,paused};
     if(live)live.change?.(next,live.plan);
     else setReplay(next);
   };
@@ -93,13 +95,19 @@ export function MatchCentre({game,names,clubs,live}:Props){
       <div className="ad-grow"><small>{live?clock.paused?"TIMEOUT":"LIVE SIMULATION":"REPLAY"} · {game.stage} · {game.pitch} pitch</small>
         <h2>{clubs.get(game.home)?.name} vs {clubs.get(game.away)?.name}</h2>
         <p>{clubs.get(game.toss)?.shortName} won the toss and chose to {game.decision.toLowerCase()}.</p></div>
-      {(!live||live.change)&&<div className="ad-wrap">
+      <Crowd ball={ball} position={position} playing={!clock.paused}/>
+      {rain&&<div className="mc-rain" role="status">Rain delay · Covers on. Play starts automatically.</div>}
+      {!rain&&(!live||live.change)&&<div className="ad-wrap">
         <button className="ad-btn ad-go" onClick={()=>move(!clock.paused&&!complete,clock.speed,complete?0:ballPosition(clock,now(),length))}>
           {clock.paused||complete?<Play/>:<Pause/>}{live?clock.paused?"Resume":"Strategic timeout":complete?"Replay":clock.paused?"Play":"Pause"}</button>
         {([1,2,5] as Pace[]).map(n=><button key={n} className="ad-btn" aria-pressed={clock.speed===n} onClick={()=>move(clock.paused,n)}>{n}×</button>)}
         <button className="ad-btn" onClick={()=>live?finish?.():move(true,clock.speed,length)}><FastForward/>{live?"Instant result":"Full score"}</button>
       </div>}
     </header>
+    {game.day&&<DayReport day={game.day} names={names}/>}
+    {live&&clock.paused&&!complete&&<Tactics key={clock.at} host={!!live.change} room={live.room} owner={live.owner}
+      teams={[game.home,game.away]} stamp={[live.seed,live.match,clock.at,position].join("/")}
+      plan={live.plan} position={position} clubs={clubs} apply={plan=>live.change?.(clock,plan)}/>}
     {live?.change&&clock.paused&&!complete&&<Timeout live={live} game={game} position={position} names={names}/>}
     <div className="mc-stage" style={colors(bat)}>
       <MatchGround bat={bat} field={field} ball={ball} position={position} ms={ballMs/clock.speed}/>
@@ -113,6 +121,12 @@ export function MatchCentre({game,names,clubs,live}:Props){
         {ball&&<div className="ad-line"><Photo p={names.get(ball.bat)!}/><div><small>LAST DELIVERY</small><b>{names.get(ball.bowl)?.name} to {names.get(ball.bat)?.name}</b></div></div>}
       </div>
     </div>
+    {chase&&<Chances game={game} count={count} complete={complete} clubs={clubs}/>}
+    {complete&&game.superOvers?.map((pair,i)=><div key={i} className="future-box">
+      <small>SUPER OVER {i+1}</small>{pair.map(innings=><div className="ad-wrap" key={innings.team}>
+        <b>{clubs.get(innings.team)?.name} · {innings.runs}/{innings.wickets}</b>
+        <div className="mc-balls">{innings.balls.map((b,j)=><b key={j}>{b.out?"W":b.runs}</b>)}</div>
+      </div>)}</div>)}
     {crease&&<div className="future-awards mc-crease">
       {[crease.bat,crease.partner,crease.bowl].map((id,i)=>{
         const player=names.get(id)!,a=current.batting.get(id);
@@ -132,7 +146,7 @@ export function MatchCentre({game,names,clubs,live}:Props){
     <div className="future-feed">{visible.slice(0,all?visible.length:12).map(({b,i})=>{
       const second=i>=game.first.balls.length;
       const label=(clubs.get(second?game.second.team:game.first.team)?.shortName)+" · "+overs(i+1-(second?game.first.balls.length:0));
-      return <p key={i}><b>{label}</b> · {names.get(b.bowl)?.name} to {names.get(b.bat)?.name} — {b.out?"Wicket!":b.runs===6?"Six!":b.runs===4?"Four!":b.runs?b.runs+" run"+(b.runs===1?"":"s"):"Dot ball"}</p>
+      return <p key={i}><b>{label}</b> · {names.get(b.bowl)?.name} to {names.get(b.bat)?.name} — {commentary(b,i)} · {b.score}/{b.wickets}</p>
     })}{!visible.length&&<p>{highlights?"Boundaries and wickets will appear here.":"Waiting for the first delivery."}</p>}</div>
   </section>;
 }

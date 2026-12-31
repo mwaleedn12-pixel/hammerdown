@@ -68,6 +68,16 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
   const [focus,select]=useState("");
   const picker=useRef<HTMLInputElement>(null);
   const tips=useMemo(()=>team?recommendations(pool.players,players,team.id).slice(0,3):[],[team?.id,pool,players]);
+  const forecasts=useMemo(()=>{
+    if(!team)return [];
+    let remaining=players;
+    return turns.slice(k,k+3).map((id,i)=>{
+      const choices=eligibleDraft(remaining,id,Math.floor((k+i)/n)+1).players;
+      const pick=recommendations(choices,remaining,id,settings.aiStyles?.[id])[0]?.p;
+      if(pick)remaining=remaining.map(p=>p.id===pick.id?{...p,status:"sold" as const,soldToFranchiseId:id}:p);
+      return {id,pick};
+    });
+  },[team?.id,players,turns,k,n,settings.aiStyles]);
   // Warm only the next tier's first few small images during idle time.
   const nextTier=round<18?draftTier(round+1):"";
   const tier=draftTier(round);
@@ -174,6 +184,10 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
         <h2>Suggested for {team.shortName}</h2>
         {tips.map(({p,reason})=><button key={p.id} className="future-row future-line" onClick={()=>{filter(false);search(p.name);select(p.id);picker.current?.scrollIntoView({block:"center"})}}>
           <Photo p={p}/><span className="ad-grow"><b>{p.name}</b><small>{reason}</small></span>↗</button>)}
+        <details className="draft-forecast"><summary>Projected picks</summary>
+          <small>Estimates based on eligible players and team balance. Private lists are excluded.</small>
+          {forecasts.map(({id,pick},i)=>pick&&<div key={i} className="ad-line"><Photo p={pick}/><b>{pick.name}</b><small>{club(id)?.shortName}</small></div>)}
+        </details>
         <h2>Next up</h2>{turns.slice(k+1,k+5).map((id,i)=><div className="future-row" key={i}>
         <Crest team={club(id)!}/><b>{club(id)?.name}</b><small>#{k+i+2}</small></div>)}
         <h2>{team.shortName} · {team.squadCount}/18</h2>

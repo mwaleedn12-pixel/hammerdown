@@ -453,11 +453,12 @@ async function main(){
   }
   {
     const {CatalogueRows}=require("@/components/CatalogueRows");
-    const callbacks=[];
+    const callbacks=[],nodes=new Set();
     global.IntersectionObserver=class {
       constructor(cb){callbacks.push(cb)}
-      observe(){}
-      disconnect(){}
+      observe(node){nodes.add(node)}
+      unobserve(node){nodes.delete(node)}
+      disconnect(){nodes.clear()}
     };
     let catalogue;
     try {
@@ -469,11 +470,14 @@ async function main(){
       });
       assert.equal(catalogue.root.findAllByType("article").length,12);
       assert.equal(catalogue.root.findAllByType("div").length,Math.ceil(items.length/12));
-      await renderer.act(async()=>callbacks.at(-1)([{isIntersecting:true}]));
+      assert.equal(callbacks.length,1);
+      assert.equal(nodes.size,Math.ceil(items.length/12));
+      await renderer.act(async()=>callbacks[0]([{target:[...nodes].at(-1),isIntersecting:true}]));
       assert.equal(catalogue.root.findAllByType("article").at(-1).children[0],"783");
       console.log("PASS 12 of 784 full cards mounted initially, last batch opens on scroll");
     } finally {
-      catalogue?.unmount();
+      await renderer.act(async()=>catalogue?.unmount());
+      assert.equal(nodes.size,0);
       delete global.IntersectionObserver;
     }
   }

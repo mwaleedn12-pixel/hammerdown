@@ -1,3 +1,4 @@
+import {ratingsFor} from "@/lib/ratings";
 import dynamic from "next/dynamic";
 import { CatalogueRows } from "@/components/CatalogueRows";
 import { CountryFilter, playerCountry } from "@/components/CountryFilter";
@@ -109,7 +110,7 @@ function entry(p: Player, money: (n:number)=>string) {
     <>
       <Photo p={p} />
       <span className="ad-grow">
-        <strong>{p.name}</strong>
+        <strong>{p.name}</strong> <span className="sim-chip" title="Estimated overall rating">SIM {ratingsFor(p).overall}</span>
         <small>
           {roles[p.primaryRole]} {p.primaryRole} · {p.nationality}{" "}
           {p.isOverseas ? "✈" : p.isUncapped ? <span className="hp-uncapped">✦ Uncapped</span> : ""}

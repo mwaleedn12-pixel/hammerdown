@@ -45,6 +45,8 @@ import { PanelRecovery } from "@/components/PanelRecovery";
 import { TabRefresh } from "@/components/TabRefresh";
 import { LiveCountdown } from "@/components/LiveCountdown";
 import { useAuction } from "@/context/AuctionContext";
+import {HostDesk,Market,ProxyBid} from "./AuctionTools";
+import {ratingsFor} from "@/lib/ratings";
 import { getNextMinimumIncrement, validateBid } from "@/lib/rules";
 import { AudioToggle } from "@/components/AudioToggle";
 import { AuctionAnnouncementOverlay } from "@/components/AuctionAnnouncementOverlay";
@@ -567,7 +569,7 @@ export function PlayerList({
               >
                 <Photo p={p} />
                 <div className="ad-grow">
-                  <strong>{p.name}</strong>
+                  <strong>{p.name}</strong> <span className="sim-chip" title="Estimated overall rating">SIM {ratingsFor(p).overall}</span>
                   <small>
                     {p.nationality} · {p.primaryRole}{" "}
                     {p.isUncapped ? "· Uncapped" : ""} · {p.status}
@@ -842,7 +844,7 @@ export function Room({
     live = status === "Live",
     lobby = !live && !paused && status !== "Completed";
   const [mode, dialog] = useState<Mode | null>(null);
-  const money = leagueMoney(settings);
+  const money = useMemo(()=>leagueMoney(settings),[settings.currency,settings.season]);
   const [viewTeam, view] = useState("");
   const favoriteKey="hammerdown.follow."+settings.id;
   const [favorite,follow]=useState("");
@@ -897,16 +899,19 @@ export function Room({
     available,
     p && !lobby ? settings.openingQueue : settings.customQueue,
   ),[available,p,lobby,settings.openingQueue,settings.customQueue]);
-  const nextPhoto=live && queued[0] ? portraitUrl(queued[0]) : "";
+  const warm=live?queued.slice(0,3).map(portraitUrl).filter(url=>/^\/(psl12|psl-additions|ipl|international)\//.test(url)).join("|"):"";
   useEffect(()=>{
-    if(!nextPhoto || !/^\/(psl12|psl-additions|ipl|international)\//.test(nextPhoto)
-      || typeof Image==="undefined" || document.hidden)return;
+    if(!warm || typeof Image==="undefined" || document.hidden)return;
     const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
     if(connection?.saveData || connection?.effectiveType?.includes("2g"))return;
-    const photo=new Image();
-    photo.fetchPriority="low";
-    photo.src=nextPhoto;
-  },[nextPhoto]);
+    const timers=warm.split("|").map((url,i)=>setTimeout(()=>{
+      if(document.hidden)return;
+      const photo=new Image();
+      photo.fetchPriority="low";
+      photo.src=url;
+    },i*350));
+    return ()=>timers.forEach(clearTimeout);
+  },[warm]);
   const [stopping, setStopping] = useState(false);
   const stopQueue = async () => {
     setStopping(true);
@@ -1132,6 +1137,7 @@ export function Room({
         {admin && status !== "Completed" && (
           <div className="hd-room-actions">
             {(lobby || paused) && <AiOwners/>}
+            <HostDesk app={app}/>
             {(live || paused) && <small className="hd-keys">Shift + P pause · S sell · U unsold · N next</small>}
             {lobby && (
               <a className="hd-setup" href={setupUrl}>
@@ -1248,7 +1254,7 @@ export function Room({
           {paused && <Badge>Paused by the auctioneer</Badge>}
           {opened ? (
             <>
-              <div className="ad-wrap">
+              <div className="ad-wrap lot-ribbon">
                 <Badge>{app.rtmState?.active ? "RIGHT TO MATCH" : "LIVE LOT"}</Badge>
                 {app.rtmState?.active && <span role="status">
                   {app.rtmState.answer ? "Confirming decision…" :
@@ -1271,6 +1277,7 @@ export function Room({
                   <Photo p={p} full/>
                   <div>
                     <h1>{p.name}</h1>
+                    <span className="sim-chip" title="Estimated overall rating">SIM {ratingsFor(p).overall}</span>
                     {wish && <span className="hd-wish-live"><Heart fill="currentColor" size={16}/>
                       Wishlist{wish.maxIntendedBid ? " · Target " + money(wish.maxIntendedBid) : ""}
                     </span>}
@@ -1394,7 +1401,7 @@ export function Room({
                     }}
                   >
                     {app.connectionQuality==="offline" ? "Offline · Waiting to reconnect" : app.bidPending
-                      ? "Confirming…"
+                      ? "Confirming "+money(next)+"…"
                       : myStatus === "out"
                         ? "Out"
                         : leader === mine
@@ -1417,6 +1424,9 @@ export function Room({
                   </button>
                 </div>
               )}
+              {mine&&role==="team_owner"&&live&&!app.rtmState&&myStatus!=="out"&&myStatus!=="skipped"&&
+                <ProxyBid key={[settings.id,mine.id,p.id,settings.openedAt].join(":")} app={app} club={mine}
+                  next={next} blocked={!!blockedReason||timer<=0} leading={leader===mine} limit={wish?.maxIntendedBid} safe={safe}/>}
               {app.currentBids.length > 0 && (
                 <details>
                   <summary>Bid history · {app.currentBids.length}</summary>
@@ -1651,6 +1661,7 @@ export function Room({
         {rail(clubs.slice(split))}
       </div>
       {mine && <OwnerBar team={mine} />}
+      {status!=="Completed"&&<Market players={players} clubs={franchises} money={money}/>}
       {purchases.length>0 && <section className="hd-recent" aria-label="Latest sales">
         <strong>Latest sales</strong>
         {purchases.map(e=><span key={e.id}>{e.playerName} · {e.franchiseName} <b>{money(e.amount||0)}</b></span>)}

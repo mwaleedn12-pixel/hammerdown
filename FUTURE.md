@@ -2,7 +2,7 @@
 
 ## Preview setup
 
-Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for steps 6–10 even if a previous preview was installed. It adds the draft, room directory, archive, profile, policy and owner ranking procedures and their private tables. Super Admin requires the existing platform role check in [platform.sql](supabase/platform.sql). Operations uses the [operations migration](supabase/migrations/20261228120000_platform_operations.sql) and its prerequisites. It does not convert existing rooms. It can be run again.
+Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for auction replay and multiplayer tactics even if a previous preview was installed. It adds the draft, room directory, archive, profile, policy and owner ranking procedures and their private tables. Super Admin requires the existing platform role check in [platform.sql](supabase/platform.sql). Operations uses the [operations migration](supabase/migrations/20261228120000_platform_operations.sql) and its prerequisites. It does not convert existing rooms. It can be run again.
 
 Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's values in .env.local or the Vercel Preview environment. Set NEXT_PUBLIC_ISOLATED_ROOMS=true for a separate project. Restart the development server after changing these values. Run npm ci, then npm run dev. Open http://localhost:3000.
 
@@ -64,9 +64,19 @@ In **Super Admin → Competitions**, use Rooms or Tournaments to inspect shared 
 1. Run the SQL twice on a separate preview database and verify normal hosts cannot change platform settings.
 2. Create a PSL draft and an auction. Test invites, reconnects, public listing restrictions, private picks and advancement to the next season.
 3. Verify each mode in light and dark with motion on and off. Check phone widths of 320 and 390 pixels, a 768 pixel tablet and desktop. Test real iOS and Android devices before production.
-4. Run a full tournament. From six completed matches onwards the browser calculates standings in a worker using only XI inputs. Verify replay parity, the worker fallback and the shorter dashboard recap. Monitor bid latency and room load times on a preview deployment.
+4. Run a full tournament. From six completed matches onwards the browser calculates standings in a worker using only the selected teams, compact player data and completed match plans. Verify replay parity, the worker fallback and the shorter dashboard recap. Monitor bid latency and room load times on a preview deployment.
 5. Keep the branch separate from production until the hosted checks pass. Reverting the preview frontend preserves archived data. Leave the policy switches enabled for compatibility with earlier builds.
+
+## Matchday preview
+
+- The owner dashboard links directly to the live room, squad planning, wishlist and trade offers. In My squad, allocate 100% of the current purse by role. Plans stay in the current browser. Strength, SIM ratings, draft predictions, player form and win chances are simulation estimates.
+- In the live room, open Set a proxy bid to authorize one player. The browser submits the next legal increment through the usual bid checks. The maximum stays on this device. Leaving the room, hiding the tab, losing eligibility, a pause or an unconfirmed response stops automation. A submitted bid still needs server confirmation. A proxy cannot run on a sleeping device.
+- Admins can pause and moderate owner messages from Host tools. The usual undo action remains available between players. Completed auctions show activity playback in Results. The database records new auction events from installation onwards. It does not restore activity missing from earlier rooms.
+- New tournaments can simulate weather and fitness. Rain delays live play for six seconds. Injury cover uses an available substitute with the same role and overseas status. The starting XI is preserved for the next game. Use the optional Crowd control to enable local sound effects. Match results include Super Over scorecards for ties.
+- During a strategic timeout, the two playing owners can privately suggest tactics to the host. The host chooses what to apply from the next ball. Calls are scoped to the current timeout. Practice uses direct controls.
 
 ## Offline verification
 
 Run `node scripts/future.test.cjs` for the local PostgreSQL draft, AI, score and replay tests. Run `node scripts/future-ui.test.cjs` for UI controls, then `node scripts/auction-flow.test.cjs --compact` for shared bids. Repeat the last test with --ipl, --world and --rapid. Use `npm run build` to check the production bundle.
+
+Run `node scripts/auction-flow.test.cjs --future --crowd` to exercise local fanout with the preview SQL installed. Substitute --ipl, --world or --rapid for league and reconnect coverage. This uses an embedded database and simulated clients. Measure real network latency separately on a preview deployment.

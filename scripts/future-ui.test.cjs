@@ -144,6 +144,28 @@ async function main(){
    assert.equal(called,1);
    assert.deepEqual(output,reference);
    delete global.Worker;
+   const {ProxyBid}=require("@/app/auction/AuctionTools");
+   require("@/app/admin/model").useDesk=()=>({room:{settings:app.settings}});
+   const bids=[];
+   Object.assign(app,{isTimerRunning:true,auctionStatus:"Live",placeBid:async(id,n)=>{bids.push([id,n]);return {success:true}}});
+   const props={app,club:teams[0],next:1e6,safe:8e6,limit:2e6,blocked:false,leading:false};
+   function Auto(){return React.createElement(ProxyBid,props)}
+   const tick=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,620))});
+   global.document={hidden:false};
+   render(Auto);
+   act(()=>buttons("Authorize up to")[0].props.onClick());
+   await tick();
+   assert.deepEqual(bids,[[teams[0].id,1e6]]);
+   render(Auto);await tick();assert.equal(bids.length,1);
+   app.highestBid={id:"over"};props.next=3e6;render(Auto);
+   assert.equal(buttons("Stop proxy").length,0);
+   assert(buttons("Authorize up to")[0].props.disabled);
+   props.next=15e5;render(Auto);
+   act(()=>buttons("Authorize up to")[0].props.onClick());
+   app.isTimerRunning=false;render(Auto);
+   await tick();assert.equal(bids.length,1);
+   delete global.document;
+   console.log("PASS proxy consent, no duplicate, price cap and pause cancellation");
    console.log("PASS distinct mode selection, compact replay parity and live clock isolation");
  } finally{if(view)act(()=>view.unmount())}
 }

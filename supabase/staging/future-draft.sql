@@ -602,4 +602,80 @@ grant execute on function public.hd_visibility(text,text),public.hd_open_seat(te
  public.hd_successor(text,jsonb),public.hd_alias(text) to authenticated;
 grant execute on function public.hd_browse(),public.hd_career() to anon,authenticated;
 
+-- Keep public auction events beyond the rolling activity window without storing room snapshots.
+create table if not exists public.hd_playback(
+ room_id text references public.hd_rooms on delete cascade, entry_id text,
+ revision bigint not null, entry jsonb not null, primary key(room_id,entry_id)
+);
+alter table public.hd_playback enable row level security;
+revoke all on public.hd_playback from public,anon,authenticated;
+create or replace function public.hd_record_events() returns trigger
+language plpgsql security definer set search_path='' as $$
+declare first_event jsonb; last_event jsonb; item jsonb;
+begin
+ if new.state->>'auctionStatus' in ('Ready','Draft','Configuration') then
+   if old.state->>'auctionStatus' in ('Live','Paused','Completed') then
+     delete from public.hd_playback where room_id=new.room_id;
+   end if;
+   return new;
+ end if;
+ if jsonb_typeof(new.state#>'{settings,draft}')='object' or new.state->>'auctionStatus' not in ('Live','Paused','Completed') then return new; end if;
+ first_event:=new.state#>'{eventLogs,0}';
+ last_event:=new.state#>'{eventLogs,-1}';
+ if first_event->>'id' is not distinct from old.state#>>'{eventLogs,0,id}' then first_event:=null; end if;
+ if last_event->>'id' is not distinct from old.state#>>'{eventLogs,-1,id}' then last_event:=null; end if;
+ foreach item in array array[first_event,last_event] loop
+   if item->>'type' in ('bid','sold','unsold','rtm','admin') and length(item->>'id') between 1 and 120 then
+     insert into public.hd_playback values(new.room_id,item->>'id',new.revision,
+       jsonb_build_object('id',item->>'id','timestamp',item->'timestamp','type',item->>'type',
+       'playerId',item->>'playerId','playerName',item->>'playerName','description',left(item->>'description',400)))
+     on conflict do nothing;
+   end if;
+ end loop;
+ return new;
+end $$;
+revoke all on function public.hd_record_events() from public,anon,authenticated;
+drop trigger if exists hd_record_events on public.hd_rooms;
+create trigger hd_record_events after update of state on public.hd_rooms for each row execute function public.hd_record_events();
+
+create or replace function public.hd_replay(r text) returns jsonb
+language sql stable security definer set search_path='' as $$
+ select coalesce(jsonb_agg(entry order by revision),'[]') from public.hd_playback
+ where room_id=r and public.hd_room_access(r) and exists(
+ select from public.hd_rooms where room_id=r and state->>'auctionStatus'='Completed'
+ and state#>>'{settings,deleted}' is distinct from 'true')
+$$;
+revoke all on function public.hd_replay(text) from public;
+grant execute on function public.hd_replay(text) to anon,authenticated;
+
+-- Only the two playing owners can send a tactical call. The host applies it during this timeout.
+create table if not exists public.hd_calls(
+ room_id text references public.hd_rooms on delete cascade, club text,
+ stamp text not null, choice text not null, primary key(room_id,club)
+);
+alter table public.hd_calls enable row level security;
+revoke all on public.hd_calls from public,anon,authenticated;
+create or replace function public.hd_match_call(r text,stamp text,choice text default null)
+returns jsonb language plpgsql security definer set search_path='' as $$
+declare t jsonb; host uuid; team text;
+begin
+ select state#>'{settings,tournament}',host_id into t,host from public.hd_rooms where room_id=r
+  and state->>'auctionStatus'='Completed' and state#>>'{settings,deleted}' is distinct from 'true';
+ if auth.uid() is null or t#>>'{live,paused}' is distinct from 'true' or stamp is null or
+   stamp is distinct from concat_ws('/',t->>'seed',t->>'played',t#>>'{live,at}',t#>>'{live,position}')
+   then raise exception 'Timeout ended. Refresh the match.'; end if;
+ if host=auth.uid() then
+   return coalesce((select jsonb_object_agg(c.club,c.choice) from public.hd_calls c
+     where c.room_id=r and c.stamp=hd_match_call.stamp),'{}');
+ end if;
+ select franchise_id into team from public.hd_seats where room_id=r and user_id=auth.uid() and role='team_owner';
+ if team is null or choice is null or choice not in ('Attack','Balanced','Defend')
+    or (t#>'{live,teams}' @> jsonb_build_array(team)) is not true then raise insufficient_privilege; end if;
+ insert into public.hd_calls values(r,team,stamp,choice)
+ on conflict(room_id,club) do update set stamp=excluded.stamp,choice=excluded.choice;
+ return jsonb_build_object(team,choice);
+end $$;
+revoke all on function public.hd_match_call(text,text,text) from public,anon,authenticated;
+grant execute on function public.hd_match_call(text,text,text) to authenticated;
+
 commit;

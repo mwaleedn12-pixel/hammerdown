@@ -181,6 +181,7 @@ async function main(){
    }
    if(compact)await db.exec(fs.readFileSync("supabase/migrations/20261226180000_compact_live.sql","utf8"))
    if(compact && !process.argv.includes("--old-stream"))await db.exec(fs.readFileSync("supabase/migrations/20261230110000_fast_live.sql","utf8"))
+   if(process.argv.includes("--future"))await db.exec(fs.readFileSync("supabase/staging/future-draft.sql","utf8"))
    await db.query("select set_config('test.uid',$1,false)",[host])
    await db.query("select hd_create($1)",[JSON.stringify(state)])
    await db.query("insert into hd_seats(room_id,user_id,franchise_id,display_name,role) select $1,user_id,franchise_id,display_name,role from psl_user_roles where role='team_owner'",[state.settings.id])
@@ -242,6 +243,12 @@ async function main(){
      }
      console.log("PASS",hostIndex,"owners, local fanout ms",times,"full reads during bids",fullReads-before)
      assert.equal(fullReads,before)
+     if(process.argv.includes("--future")){
+       const recorded=(await db.query("select entry from hd_playback where entry->>'type'='bid'")).rows
+       assert.equal(recorded.length,admin().currentBids.length,"each confirmed bid should be archived once")
+       assert.ok(recorded.every(({entry})=>entry.description && Number.isFinite(entry.timestamp)))
+       console.log("PASS confirmed bid replay entries",recorded.length)
+     }
      const beforeTicks=renders
      await sleep(1150)
      assert.ok(admin().countdown.read()<30)
