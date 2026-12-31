@@ -110,3 +110,85 @@
  .hd .mc-nav .ad-btn svg{width:14px;flex:none}
  .hd .mc-nav{gap:5px}
 }
+
+.hd .mc-clock{margin-left:auto;padding:6px 10px;border:1px solid #5dc8c771;border-radius:10px;font-variant-numeric:tabular-nums;background:#169d971a}
+.hd .mc-clock[data-urgent=true]{color:#fff;background:#ac331f;border-color:#ffb19a}
+.hd .mc-pills{display:flex;flex-wrap:wrap;gap:5px;background:#03152c29;border-radius:12px;padding:4px}
+.hd .mc-pills button{font-size:13px;color:inherit;min-height:40px;flex:1 1 60px;cursor:pointer;padding:6px;border-radius:9px;font-weight:750}
+.hd .mc-pills button[aria-pressed=true]{background:linear-gradient(120deg,#acffd6,#59e6d9);color:#062834}
+.hd .mc-pills button:hover{box-shadow:inset 0 0 0 1px #63efd0}
+.hd .mc-strategy{padding:10px;background:#6da3c616;border-radius:12px}
+.hd .mc-strategy summary{font-size:14px;cursor:pointer;font-weight:700}
+.hd .mc-strategy[open] summary{margin-bottom:10px}
+.hd .mc-strategy small{display:block;margin:8px 0}
+.hd .mc-editor{scroll-margin-block:110px;height:auto;aspect-ratio:430/312;width:100%;max-width:410px;margin:auto;display:block;touch-action:none;user-select:none}
+.hd .mc-editor [role=button]{cursor:grab;outline:none}
+.hd .mc-editor [role=button]:is(:focus,:hover) circle:last-of-type{stroke:#ffce70;fill:#803b23}
+.hd .mc-ribbon,.hd .mc-ticker{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:12px;font-size:14px;line-height:1.4;min-width:0}
+.hd .mc-ribbon{grid-column:1/-1;justify-content:space-between;padding:10px 16px;background:linear-gradient(110deg,color-mix(in srgb,var(--tone) 25%,#122137),#051826 60%);border-left:5px solid var(--tone);font-variant-numeric:tabular-nums}
+.hd .mc-ribbon strong{font-size:19px;margin-left:5px}
+.hd .mc-ribbon span,.hd .mc-report small{font-size:11px;text-transform:uppercase;font-weight:800;letter-spacing:.09em}
+.hd .mc-ribbon span{color:#86ffe5}
+.hd .mc-stage[data-tight=true] .mc-ribbon{box-shadow:inset 0 0 0 1px #ff985a}
+.hd .mc-stage[data-tight=true] .mc-ribbon span{color:#ffbd7f}
+.hd .mc-strip .mc-review{background:#a5ffdb;color:#0d2539;padding:10px;font-size:19px;border-radius:8px}
+.hd .mc-ticker{padding:10px 14px;background:#347ebb17;border:1px solid #6093c744}
+.hd .mc-ticker b{padding:4px 9px;background:#8af9e0;color:#092534;border-radius:8px}
+.hd .mc-ticker span{flex:1;min-width:150px}
+.hd .mc-report{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+.hd .mc-report>div{display:grid;align-content:start;gap:8px;border-radius:14px;border:1px solid #84bbcc47;background:linear-gradient(120deg,#5ccced20,#397f9910);padding:16px}
+.hd .mc-report small{display:flex;align-items:center;gap:8px}
+.hd .mc-report svg{height:17px;width:17px}
+.hd .mc-report b{font-size:14px;line-height:1.5}
+.hd .mc-ground{padding-top:36px}
+.hd .mc-ground .mc-camera{top:0;min-height:33px}
+.hd .mc-ground .mc-call[data-runs="6"]{background:#ffdd8b;color:#081829}
+.hd .mc-ground .mc-call[data-runs="4"]{background:#8affdf;color:#081829}
+.hd .mc[data-cinema=true]{position:fixed;inset:0;z-index:500;overflow:auto;overscroll-behavior:contain;display:grid;align-content:start;height:100dvh;width:100%;max-width:none;border:0;border-radius:0;background:#061829;color:#f3fcff;--muted:#aec9e0;--accent:#6df3d9;padding:clamp(10px,2vw,28px) max(12px,calc((100vw - 1440px)/2)) 100px}
+.hd .mc[data-cinema=true] .mc-ground{max-width:min(90vh,830px)}
+.hd .mc[data-cinema=true] header{position:sticky;top:0;z-index:6;padding:10px;border-radius:13px;background:#0d2437}
+.hd .mc[data-cinema=true] header p{display:none}
+.hd .mc[data-cinema=true] header h2{font-size:17px}
+@media(prefers-reduced-motion:no-preference){
+  .hd[data-motion=on] .mc-chasing{animation:field-run var(--flight) ease-out both}
+  .hd[data-motion=on] .mc-call{animation:delivery-call var(--flight) both}
+  .hd[data-motion=on] .mc-ticker,.hd[data-motion=on] .mc-report{animation:ad-enter .18s ease-out both}
+  .hd[data-motion=on] .mc-clock[data-urgent=true]{animation:clock-warn 1s ease-in-out infinite}
+}
+@keyframes delivery-call{0%,55%{opacity:0;scale:.83}75%{opacity:1;scale:1.06}100%{opacity:1;scale:1}}
+@keyframes field-run{0%,34%{transform:translate(0)}88%,100%{transform:var(--chase)}}
+@keyframes clock-warn{50%{box-shadow:0 0 0 5px #ff815333}}
+@media(max-width:620px){
+ .hd .mc-ribbon{padding:8px;font-size:12px;gap:5px}
+ .hd .mc-ribbon span{order:3;width:100%}
+ .hd .mc-stage{padding:8px}
+ .hd .mc-balls b{width:29px;height:29px;font-size:12px}
+ .hd .mc .mc-clock{margin:0}
+ .hd .mc-pills button{font-size:12px;min-width:48px}
+ .hd .mc[data-cinema=true] header{position:static}
+}
+.hd.ad .future .mc[data-cinema=true]{grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);align-items:start;flex-direction:column}
+.hd.ad .future .mc[data-cinema=true]>*{flex-shrink:0}
+.hd.ad .future .mc[data-cinema=true]>.mc-stage{min-height:max-content}
+.hd.ad .future :is(.mc-pills,.match-mode,.mc-pre,.mc-nav) button[aria-pressed=true]{background:linear-gradient(115deg,#b4ffdd,#6cd7ec);color:#062737;box-shadow:none;border-color:#84e6dc}
+.hd.ad .future .mc[data-cinema=true] .desk-tool{display:none}
+.hd.ad .mc-ground>svg{aspect-ratio:430/312;height:auto}
+.hd.ad .mc-ground button.mc-camera{background:#142f47;color:#dbf8ff}
+.hd.ad .mc-ground .mc-call{pointer-events:none}
+.hd.ad .mc .mc-strip{overflow-wrap:break-word}
+.hd.ad .mc[data-cinema=true] .mc-stage{align-self:stretch}
+.hd.ad .mc[data-cinema=true] header{width:100%}
+.hd.ad .mc[data-cinema=true] .mc-clock{color:#f6ffff}
+.hd.ad .future .mc[data-cinema=true] .mc-strip small,.hd.ad .future .mc[data-cinema=true] .mc-ribbon span{color:#9affdf}
+.hd.ad .mc .mc-stage{grid-auto-rows:max-content}
+.hd .mc-tournament .future-hero .future-win h1{margin:0}
+.hd.ad .mc-tournament .mc-stage .mc-ribbon,.hd.ad .mc-tournament .mc-stage .mc-strip{color:#f1f9ff}
+@media(max-width:520px){
+ .hd.ad .mc .match-tasks article{padding:9px}
+ .hd.ad .mc .match-stop .captain-score b{font-size:13px}
+ .hd.ad .mc .match-stop .mc-strategy{padding:6px}
+ .hd.ad .mc .match-stop .mc-pills button{flex-basis:25%;font-size:12px;padding-inline:2px}
+ .hd.ad .mc .match-stop .mc-strategy .mc-pills button{flex-basis:46%}
+ .hd.ad .mc .match-pick select{font-size:13px}
+ .hd.ad .mc .match-stop .match-tasks{grid-template-columns:minmax(0,1fr)}
+}

@@ -121,7 +121,10 @@ async function main(){
    assert(text(view.root).includes("Opening pair"));
    assert(text(view.root).includes("Bowler for over 1"));
    act(()=>buttons("Continue play")[0].props.onClick());render(Tournament);
-   now+=100000;render(Tournament);
+   now+=8000;render(Tournament);
+   if(buttons("Accept wicket").length){
+     act(()=>buttons("Accept wicket")[0].props.onClick());render(Tournament);
+   }
    assert(text(view.root).includes("PLAY PAUSED"));
    assert(text(view.root).includes("Bowler for over 2")||text(view.root).includes("Next batter"));
    act(()=>buttons("Auto-play rest")[0].props.onClick());render(Tournament);
@@ -151,10 +154,20 @@ async function main(){
    await act(async()=>buttons("Confirm XI")[0].props.onClick({currentTarget:{closest:()=>null}}));
    await mount("admin");
    assert(text(view.root).includes("Owner confirmed XI"));
+   act(()=>buttons("Flip coin")[0].props.onClick());
    const t=app.settings.tournament;
+   assert.equal(t.tossRound,0);
+   const {matchSeed,tossWinner,season}=require("@/lib/tournament");
+   const winner=tossWinner(season(t,players).games[0],matchSeed(t.seed,0));
    inbox[t.seed+"/0/xi"][teams[1].id]=t.sides[1];
+   await mount("team_owner",teams.find(f=>f.id!==winner));
+   assert.equal(buttons("Bowl first").length,0);
+   await mount("team_owner",teams.find(f=>f.id===winner));
+   await act(async()=>buttons("Bowl first")[0].props.onClick());
+   await mount("admin");
    await act(async()=>buttons("Start live match")[0].props.onClick());
    assert.equal(Object.keys(app.settings.tournament.plans[0].lineups).length,2);
+   assert.equal(app.settings.tournament.plans[0].decision,"Bowl");
    await mount("spectator");
    assert(!buttons("Lock choice").length&&!buttons("Continue play").length);
    for(const team of teams){
@@ -165,7 +178,21 @@ async function main(){
    }
    await mount("admin");
    assert.equal(app.settings.tournament.live.manageFrom,1);
+   const deadline=now-21000;
+   const ids=t.sides.map(s=>s.id);
+   const lastRows=inbox[t.seed+"/0/"+deadline]={};
+   const rightBowler=t.sides.find(s=>s.id===winner).attack[2];
+   lastRows[winner]={position:0,player:rightBowler,delivery:"Stock"};
+   app.settings.tournament={...app.settings.tournament,played:0,plans:{0:{decision:"Bowl"}},live:{position:0,at:deadline,manageFrom:0,speed:1,paused:false,teams:ids}};
+   await mount("admin");
+   assert.equal(app.settings.tournament.plans[0].bowling[winner][0],rightBowler);
+   console.log("PASS timeout preserves latest submitted bowling choice");
    Object.assign(db,offline);
+   app.settings.tournament={...app.settings.tournament,played:0,plans:{},live:{position:0,at:now-21000,manageFrom:0,speed:1,paused:false}};
+   await mount("admin");
+   assert.equal(app.settings.tournament.live.manageFrom,1);
+   assert.equal(app.settings.tournament.plans[0].overs[0].spots.length,9);
+   console.log("PASS owner-only toss and automatic 20 second fallback");
    console.log("PASS shared captain controls, last-second XI, isolated owners, viewer and automatic resume");
    const {competitionMode}=require("@/lib/stadiumSurface");
    assert.equal(competitionMode(app.settings,"room"),"draft");
@@ -176,7 +203,7 @@ async function main(){
 
    // Compare the compact worker input against full players. A live clock change must not replay the season.
    const {useSeason}=require("@/app/auction/useSeason");
-   const {season}=require("@/lib/tournament");
+
    const replay={...app.settings.tournament,played:6};
    const reference=season(replay,players);
    let called=0,output;

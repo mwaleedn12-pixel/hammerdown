@@ -1,3 +1,4 @@
+import {ContinuePlay} from "@/components/ContinuePlay";
 import {CompetitionModes} from "./CompetitionModes";
 import { palette } from "@/data/initialFranchises";
 import type { CSSProperties } from "react";
@@ -73,9 +74,10 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
           <span className="hd-eyebrow">Cricket manager · Auctions & drafts</span>
           <h1>Outsmart. Outbid. <span>Outplay.</span></h1>
           <p>Build your squad in an auction or draft. Pick your XI and captain the team through a T20 season.</p>
+          <ContinuePlay/>
           <div className="hd-start-actions">
             <button className="hd-cta" onClick={()=>document.getElementById("play")?.focus()}>Choose a mode <ArrowRight size={17}/></button>
-            <a href="/practice" className="hd-try"><Zap size={16}/> Try practice</a>
+            <a href="/practice#quick" className="hd-try"><Zap size={16}/> Quick play</a>
           </div>
           <ul className="hd-promises">
             <li><button onClick={onJoinTeam}><UsersRound size={16}/> Join with invite</button></li>

@@ -39,12 +39,16 @@ begin
       or (select count(distinct id) from jsonb_array_elements_text(choice->'xi') as entry(id))<>11
       or ((roster->'xi'||coalesce(roster->'bench','[]')) @> (choice->'xi')) is not true
       or ((choice->'xi') @> (choice->'attack')) is not true then raise exception 'Choose eleven squad players and five bowlers.';end if;
-    choice:=jsonb_build_object('xi',choice->'xi','captain',choice->'captain','vice',choice->'vice','attack',choice->'attack');
+    choice:=jsonb_build_object('xi',choice->'xi','captain',choice->'captain','vice',choice->'vice','attack',choice->'attack',
+      'toss',case when choice->>'toss' in ('Bat','Bowl') then choice->>'toss' end);
   else
     slot:=(choice->>'position')::int;
     if (t#>'{live,teams}' @> jsonb_build_array(team)) is not true or t#>>'{live,manageFrom}' is null
-      or slot is null or slot not between (t#>>'{live,manageFrom}')::int and 239 then raise insufficient_privilege;end if;
-    choice:=jsonb_build_object('position',slot,'player',choice->>'player','partner',choice->>'partner');
+      or slot is null or slot not between (t#>>'{live,manageFrom}')::int and 240 then raise insufficient_privilege;end if;
+    choice:=jsonb_build_object('position',slot,'player',choice->>'player','partner',choice->>'partner',
+      'intent',case when choice->>'intent' in ('Balanced','Attack','Defend') then choice->>'intent' end,
+      'delivery',case when choice->>'delivery' in ('Stock','Yorker','Swing','Bouncer','Spin') then choice->>'delivery' end,
+      'spots',case when jsonb_typeof(choice->'spots')='array' then choice->'spots' end);
   end if;
   insert into public.hd_match_choices values(r,team,stamp,choice)
     on conflict(room_id,club) do update set stamp=excluded.stamp,selection=excluded.selection;

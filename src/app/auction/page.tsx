@@ -1,5 +1,6 @@
 "use client";
 
+import {rememberRoom} from "@/components/ContinuePlay";
 import { LiveCountdown } from "@/components/LiveCountdown";
 import { playerColors } from "@/components/PlayerIdentity";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -131,6 +132,12 @@ export default function Auction() {
     settings.draft && (requestedTab==="signings"||requestedTab==="trades"&&!mine) ? "room" :
     requestedTab === "dashboard" && !dashboard && !settings.draft ? "room" :
     requestedTab==="xi" && !xiReady ? "squad" : requestedTab;
+  useEffect(()=>{
+    if(authReady&&scoped&&(role==="admin"||role==="team_owner")&&!app.roomUnavailable&&
+       (tab==="tournament"||auctionStatus!=="Completed")){
+      rememberRoom(DEFAULT_ROOM_ID,tab==="tournament"?"Tournament":settings.draft?"Draft":"Auction");
+    }
+  },[authReady,role,tab,settings.draft,auctionStatus,app.roomUnavailable]);
   const [popup, setPopup] = useState<Popup | null>(null);
   const navRef = useRef<HTMLElement>(null);
   const [xiRevision,refreshXI]=useState(0);

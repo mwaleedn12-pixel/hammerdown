@@ -13,6 +13,7 @@ const destinations=[
 ];
 export function GameNav({page,children}:{page:string;children?:React.ReactNode}){
   const {moving,toggleMotion}=useMotionPreference();
+  const [lite,lean]=usePreference("hd.lightweight",false);
   const [bright,light]=usePreference("hammerdown.bright",false);
   const [black,oled]=usePreference("hd.oled",false);
   const [show,set]=useState(false);
@@ -32,7 +33,8 @@ export function GameNav({page,children}:{page:string;children?:React.ReactNode})
     {show&&<section className="future-box game-display">
       <div className="ad-wrap">{["Light","Dark","AMOLED"].map(item=><button className="ad-btn" key={item} aria-pressed={item===current} onClick={()=>{light(item==="Light");oled(item==="AMOLED")}}>{item}</button>)}</div>
       <div className="ad-wrap"><strong>Personal banner</strong>{["Harbour","Ember","Orchid"].map(item=><button className="ad-btn" aria-pressed={banner===item} key={item} onClick={()=>{choose(item);try{localStorage.setItem("hd.banner",item)}catch{}}}>{item}</button>)}</div>
-      <div className="ad-wrap"><button className="ad-btn" aria-pressed={moving} onClick={toggleMotion}><Activity size={16}/> Motion {moving?"on":"off"}</button>
+      <div className="ad-wrap"><button className="ad-btn" aria-pressed={moving} disabled={lite} onClick={toggleMotion}><Activity size={16}/> Motion {moving?"on":"off"}</button>
+        <button className="ad-btn" aria-pressed={lite} onClick={()=>lean(!lite)}>Performance mode · {lite?"On":"Off"}</button>
         <button className="ad-btn ad-go" onClick={()=>set(false)}>Done</button></div>
     </section>}
   </>;

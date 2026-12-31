@@ -46,6 +46,8 @@ for(const [i,mode] of ["mini","world","blind","career","legends","knockout","meg
  const download=page.waitForEvent("download");await click("Download winners poster");assert((await download).suggestedFilename().endsWith(".png"));
  await page.locator(".arena-score").first().click();
  await page.locator(".mc-stage").first().waitFor();
+ // Stadium is the default camera. Verify both directions on every replay.
+ await click("Overhead");
  await click("Stadium");
  await page.locator(".mc details").filter({hasText:/\d+\/\d+ \(/}).first().locator("summary").click();
  await page.getByText("BATTING · RUNS (BALLS)").first().waitFor();

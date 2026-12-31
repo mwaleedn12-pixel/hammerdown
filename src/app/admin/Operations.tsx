@@ -53,7 +53,7 @@ export function Operations(){
       finally{reading=false;if(!stopped)wait(false)}
     }
     void load();
-    const poll=tab==="status"?setInterval(()=>void load(true),30000):undefined;
+    const poll=tab==="status"?setInterval(()=>{if(!document.hidden&&navigator.onLine!==false)void load(true)},30000):undefined;
     return ()=>{stopped=true;clearInterval(poll)};
   },[tab,page,query,revision]);
   async function change(op:string,args:Record<string,unknown>,confirmText:string){

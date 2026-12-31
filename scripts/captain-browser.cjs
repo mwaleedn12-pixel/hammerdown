@@ -23,6 +23,15 @@ require("node:fs").mkdirSync("build",{recursive:true});
     await page.goto(root+"/");
     await button("Choose a mode").waitFor();
     await verify("landing");
+    if(width===1366){
+      const link=page.getByRole("link",{name:/Continue playing/});
+      assert.equal(await link.count(),0);
+      await page.evaluate(()=>sessionStorage.setItem("hd.last.competition",JSON.stringify({id:"qa-preview",type:"Tournament",at:Date.now()})));
+      await page.reload();
+      await link.waitFor();
+      assert.equal(await link.getAttribute("href"),"/auction?auction=qa-preview#tournament");
+      await page.evaluate(()=>sessionStorage.removeItem("hd.last.competition"));
+    }
     await button("Choose a mode").click();
     await page.locator("#play:focus").waitFor();
     await page.goto(root+"/practice#tournament");
@@ -46,14 +55,71 @@ require("node:fs").mkdirSync("build",{recursive:true});
     await verify("decide");
     assert.equal(await stop.locator("select").count(),3);
     await stop.locator("select").first().selectOption({index:2});
+    await button("Attack").click();
+    await stop.locator(".mc-strategy summary").click();
+    const marker=stop.getByRole("button",{name:"Move fielder 1",exact:true});
+    const old=await marker.getAttribute("transform");
+    const editor=stop.locator(".mc-editor");
+    await editor.scrollIntoViewIfNeeded();
+    await verify("editor");
+    assert((await editor.boundingBox()).height>100);
+    await marker.press("ArrowRight");
+    const moved=await marker.getAttribute("transform");
+    assert.notEqual(moved,old);
+    if(width===1366){
+      const rect=await marker.boundingBox();
+      const x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x+6,y+9,{steps:4});
+      await page.mouse.up();
+      assert.notEqual(await marker.getAttribute("transform"),moved);
+    }
+    await stop.locator(".mc-strategy summary").click();
     await button("Continue play").click();
     await button("5×").click();
     await stop.waitFor();
+    if(await button("Accept wicket").count()){
+      await button("Accept wicket").click();
+      await stop.getByText("PLAY PAUSED").waitFor();
+    }
     assert.match(await stop.innerText(),/Bowler for over 2|Next batter/i);
     await button("Auto-play rest").click();
     await button("Instant result").click();
     await page.getByText(/player of the match/i).first().waitFor();
+    await page.locator(".mc-report").waitFor();
     await verify("result");
+    await button("Cinema").click();
+    await page.locator(".mc[data-cinema=true]").waitFor();
+    await verify("cinema");
+    const stage=await page.locator(".mc[data-cinema=true] .mc-stage").boundingBox();
+    const field=await page.locator(".mc[data-cinema=true] .mc-ground").boundingBox();
+    assert(stage.height>250&&field.y+field.height<=stage.y+stage.height+1);
+    await button("Overhead").click();
+    await button("Stadium").click();
+    await button("Exit cinema").click();
+    await page.locator(".mc[data-cinema=false]").waitFor();
+    if(width===390||width===1366){
+      await page.goto(root+"/");
+      await page.getByRole("link",{name:"Quick play",exact:true}).click();
+      await page.getByText("QUICK PLAY · T20",{exact:true}).waitFor();
+      await button("Start live match").waitFor();
+      await button("Display").click();
+      await button(/Performance mode/).click();
+      assert.equal(await page.locator(".hd.ad").first().getAttribute("data-motion"),"off");
+      await button("Done").click();
+      await verify("quick");
+      assert.equal(await page.locator(".playing-selector").count(),1);
+      await button("Flip coin").click();
+      await button("Start live match").click();
+      await stop.waitFor();
+      assert.equal(await stop.getByText(/AI captain · Ready/).count(),1);
+      await button("Auto-play rest").click();
+      await button("Instant result").click();
+      await button("Play again").waitFor();
+      assert.equal(await button("Start live match").count(),0);
+      await verify("quick-result");
+    }
     console.log("PASS",width,"landing, XI, toss, captain choices, result");
    }catch(e){
     await page.screenshot({path:"build/captain-failed.png"});

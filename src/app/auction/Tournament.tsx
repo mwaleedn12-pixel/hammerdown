@@ -21,44 +21,63 @@ const surfaces:Pitch[]=["Balanced","Flat","Green","Spin-friendly"];
 type Props=Pick<ReturnType<typeof useAuction>,"settings"|"players"|"franchises"|"role"|"updateSettings"> &
   Partial<Pick<ReturnType<typeof useAuction>,"activeFranchise"|"serverNow">>;
 
-function MatchSetup({t,fixture,names,clubs,begin,room,owner,admin,min,max,practice}:{room?:string;owner?:string;admin:boolean;min:number;max:number;practice:boolean;t:Competition;fixture:Fixture;names:Map<string,Player>;clubs:Map<string,Franchise>;begin:(plan:Plan,live:boolean,manual:boolean)=>void}){
+type TeamSheet=Lineup&{toss?:"Bat"|"Bowl"};
+function MatchSetup({solo,reveal,t,fixture,names,clubs,begin,room,owner,admin,min,max,practice}:{solo?:string;reveal:()=>void;room?:string;owner?:string;admin:boolean;min:number;max:number;practice:boolean;t:Competition;fixture:Fixture;names:Map<string,Player>;clubs:Map<string,Franchise>;begin:(plan:Plan,live:boolean,manual:boolean)=>void}){
   const [local,change]=useState<Plan>({pitch:t.defaultPitch});
-  const [flipped,toss]=useState(false);
+  const [seen,toss]=useState(false);
+  const flipped=seen||t.tossRound===t.played;
+  const [requireOwners,requireReady]=useState(false);
+  const winner=tossWinner(fixture,matchSeed(t.seed,t.played));
+  const aiToss=!!solo&&solo!==winner;
   const [manual,manage]=useState(practice||!!room&&scoped);
   const ids=[fixture.home,fixture.away];
   const involved=!!owner&&ids.includes(owner);
-  const {data,submit,busy,error,online,latest}=useTeamInputs<Lineup>(room,[t.seed,t.played,"xi"].join("/"),admin,admin||involved);
-  function withLineups(choices:Record<string,Lineup>){
+  const {data,submit,busy,error,online,latest}=useTeamInputs<TeamSheet>(room,[t.seed,t.played,"xi"].join("/"),admin,admin||involved);
+  function withLineups(choices:Record<string,TeamSheet>){
     const plan:Plan={...local,lineups:{...local.lineups},batting:{...local.batting},sub:{...local.sub}};
     for(const id of ids){
       const base=t.sides.find(s=>s.id===id)!;
       if(choices[id]&&validLineup(base,choices[id],names,min,max)){
-        plan.lineups![id]=choices[id];
+        const {xi,attack,captain,vice,toss:call}=choices[id];
+        plan.lineups![id]={xi,attack,captain,vice};
+        if(flipped&&winner===id&&call)plan.decision=call;
         delete plan.batting![id];delete plan.sub![id];
       }
     }
+    if(aiToss)plan.decision=plan.pitch==="Spin-friendly"?"Bat":"Bowl";
     return plan;
   }
   const plan=withLineups(data);
+  const ready=ids.filter(id=>data[id]&&plan.lineups?.[id]);
+  const waiting=online&&requireOwners&&(ready.length!==2||!flipped||!data[winner]?.toss);
   async function startMatch(live:boolean){
     if(!online){begin(plan,live,live&&manual);return}
     // Read once more at kickoff so an XI saved between polls is included.
     const final=await latest();
-    if(final)begin(withLineups(final),live,live&&manual);
+    if(final){
+      const approved=withLineups(final);
+      if(requireOwners&&(!final[winner]?.toss||!ids.every(id=>final[id]&&approved.lineups?.[id])))return;
+      begin(approved,live,live&&manual);
+    }
   }
   if(!admin){
     if(!involved||!online)return <p className="future-box">Waiting for the host to start the next match.</p>;
     const side=t.sides.find(s=>s.id===owner)!;
     return <section className="future-box"><h2>{clubs.get(side.id)?.name} · Match squad</h2>
-      <LineupPicker side={side} names={names} club={clubs.get(side.id)!} min={min} max={max} saved={plan.lineups?.[side.id]} commit={submit} busy={busy}/>
+      {flipped&&<div className="ad-wrap"><span className="mc-coin">{clubs.get(winner)?.shortName}</span><b>{clubs.get(winner)?.name} won the toss</b>
+        {owner===winner&&(["Bat","Bowl"] as const).map(d=><button className="ad-btn" key={d} disabled={busy||!data[winner]} aria-pressed={data[winner]?.toss===d} onClick={()=>submit({...data[winner],toss:d})}>{d} first</button>)}
+        {owner===winner&&!data[winner]&&<small>Confirm your XI to choose.</small>}</div>}
+      <LineupPicker side={side} names={names} club={clubs.get(side.id)!} min={min} max={max} saved={plan.lineups?.[side.id]} commit={sheet=>submit({...sheet,toss:data[side.id]?.toss})} busy={busy}/>
       {error&&<small role="alert">{error}</small>}<p>Confirm your lineup before the host starts. Your saved XI is the default.</p></section>;
   }
-  const winner=tossWinner(fixture,matchSeed(t.seed,t.played));
   return <section className="future-box mc-pre">
     <header className="ad-wrap"><h2 className="ad-grow">Match setup</h2>
       <label>Pitch <select aria-label="Pitch" disabled={flipped} value={plan.pitch??"Balanced"} onChange={e=>change({...plan,pitch:e.target.value as Pitch})}>
         {surfaces.map(p=><option key={p}>{p}</option>)}</select></label>
     </header>
+    {online&&<div className="match-mode"><b>{ready.length}/2 owners ready</b>
+      {ids.map(id=><span key={id}>{clubs.get(id)?.shortName} · {ready.includes(id)?"Ready":"Awaiting XI"}</span>)}
+      <label className="ad-line"><input type="checkbox" checked={requireOwners} style={{width:"auto"}} onChange={e=>requireReady(e.target.checked)}/>Wait for both XIs and toss decision</label></div>}
     <div className="match-mode"><button className="ad-btn" aria-pressed={manual} onClick={()=>manage(true)}>Captain mode</button>
       <button className="ad-btn" aria-pressed={!manual} onClick={()=>manage(false)}>Auto-play</button>
       <p>{manual?"Choose openers, the next batter after a wicket and a bowler for every over.":"Use the saved batting and bowling orders. Pause any time for a tactical change."}</p></div>
@@ -69,12 +88,12 @@ function MatchSetup({t,fixture,names,clubs,begin,room,owner,admin,min,max,practi
       const order=battingOrder(side,plan);
       return <div className="future-box draft-roster" key={id} style={colors(club)}>
         <div className="ad-line"><Crest team={club}/><b>{club.name}</b></div>
-        {data[id]&&plan.lineups?.[id]===data[id]?<small>Owner confirmed XI · {order.map(p=>names.get(p)?.name).join(", ")}</small>:
+        {solo&&id!==solo?<details><summary>AI captain · Starting XI</summary><ol>{order.map(p=><li key={p}>{names.get(p)?.name}</li>)}</ol></details>:ready.includes(id)?<small>Owner confirmed XI · {order.map(p=>names.get(p)?.name).join(", ")}</small>:
           <LineupPicker side={base} club={club} names={names} min={min} max={max} saved={plan.lineups?.[id]} commit={lineup=>{
             const batting={...plan.batting},sub={...plan.sub};delete batting[id];delete sub[id];
             change({...plan,batting,sub,lineups:{...plan.lineups,[id]:lineup}});
           }}/>}
-        {t.detail&&!data[id]&&<details><summary>Phase strategy & tactical substitute</summary>
+        {(!solo||solo===id)&&t.detail&&!data[id]&&<details><summary>Phase strategy & tactical substitute</summary>
           {["Powerplay","Middle","Death"].map((label,i)=><label key={label} className="future-line">{label}
             <select aria-label={club.name+" "+label} value={plan.phases?.[id]?.[i]??"Balanced"} onChange={e=>{
               const phases:Tactic[]=[...(plan.phases?.[id]??["Balanced","Balanced","Balanced"])];
@@ -95,7 +114,7 @@ function MatchSetup({t,fixture,names,clubs,begin,room,owner,admin,min,max,practi
           </label>
           <small>One like-for-like swap. Changing it resets this team's batting and bowling orders.</small>
         </details>}
-        {!data[id]&&<details><summary>Batting order · {names.get(order[0])?.name} opens</summary>
+        {(!solo||solo===id)&&!data[id]&&<details><summary>Batting order · {names.get(order[0])?.name} opens</summary>
           {order.map((player,i)=><label key={i} className="future-line">{i+1}
             <select aria-label={club.name+" batting "+(i+1)} value={player} onChange={e=>change({...plan,batting:{...plan.batting,[id]:swapAt(order,i,order.indexOf(e.target.value))}})}>
               {order.map(p=><option key={p} value={p}>{names.get(p)?.name}</option>)}</select></label>)}
@@ -104,13 +123,13 @@ function MatchSetup({t,fixture,names,clubs,begin,room,owner,admin,min,max,practi
     })}</div>
     <div className="ad-wrap">{flipped?<div className="ad-wrap"><span className="mc-coin">{clubs.get(winner)?.shortName}</span>
       <b>{clubs.get(winner)?.name} won the toss</b>
-      {(["Bat","Bowl"] as const).map(d=><button className="ad-btn" key={d} aria-pressed={(plan.decision??"Bat")===d} onClick={()=>change({...plan,decision:d})}>{d} first</button>)}
-    </div>:<button className="ad-btn" onClick={()=>toss(true)}>Flip coin</button>}
+      {aiToss?<strong>AI chose to {plan.decision?.toLowerCase()} first</strong>:data[winner]?.toss?<strong>Owner chose to {data[winner].toss?.toLowerCase()} first</strong>:(["Bat","Bowl"] as const).map(d=><button className="ad-btn" key={d} disabled={requireOwners} aria-pressed={(plan.decision??"Bat")===d} onClick={()=>change({...plan,decision:d})}>{d} first</button>)}
+    </div>:<button className="ad-btn" onClick={()=>{toss(true);if(online)reveal()}}>Flip coin</button>}
       <span className="ad-grow"/>
-      <button className="ad-btn ad-go" disabled={busy} onClick={()=>startMatch(true)}><Radio/>Start live match</button>
-      <button className="ad-btn" disabled={busy} onClick={()=>startMatch(false)}>Simulate next</button>
+      <button className="ad-btn ad-go" disabled={busy||waiting} onClick={()=>startMatch(true)}><Radio/>Start live match</button>
+      <button className="ad-btn" disabled={busy||waiting} onClick={()=>startMatch(false)}>Simulate next</button>
     </div>
-    {!flipped&&<small>Skip the toss animation to let the winning team bat first.</small>}
+    {!flipped&&<small>Flip the coin to see who decides whether to bat or bowl.</small>}
   </section>;
 }
 
@@ -241,22 +260,23 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const tabs=[["Match centre",Radio],["Fixtures & points",CalendarDays],["Awards",Medal]] as const;
   return <div className="future mc-tournament">
     <header className="future-hero">
-      <div><small>T20 SIMULATION · {results.length} / {total} MATCHES</small>
-        {top?<div className="future-win" style={colors(top)}><Trophy/><Crest team={top}/><h1>{top.name} win the title</h1></div>:
+      <div><small>{t.friendly?"QUICK PLAY · T20":<>{results.length} / {total} MATCHES · T20</>}</small>
+        {top?<div className="future-win" style={colors(top)}><Trophy/><Crest team={top}/><h1>{top.name} {t.friendly?"win the match":"win the title"}</h1></div>:
         next&&<><h1>{teams.get(next.home)} vs {teams.get(next.away)}</h1><p>{active?t.live?.paused?"Strategic timeout":"Live match":"Up next"} · {next.stage}</p></>}
       </div>
-      {admin&&!champion&&!active&&<button className="ad-btn" onClick={()=>run(total)}>Finish all matches</button>}
+      {admin&&!t.friendly&&!champion&&!active&&<button className="ad-btn" onClick={()=>run(total)}>Finish all matches</button>}
       {entered&&<button className="ad-btn" onClick={()=>downloadCard("My tournament XI",fullName(entered.id),entered.xi.map((id,i)=>
         (i+1)+".  "+names.get(id)?.name+(id===entered.captain?" (C)":id===entered.vice?" (VC)":"")+" · "+names.get(id)?.primaryRole))}><Download/>My XI card</button>}
-      {top&&<button className="ad-btn" onClick={()=>downloadCard("Champions",top.name,["T20 · "+total+" matches","Final · "+teams.get(game.home)+" vs "+teams.get(game.away),
+      {top&&t.friendly&&<button className="ad-btn ad-go" onClick={()=>window.location.reload()}>Play again</button>}
+      {top&&!t.friendly&&<button className="ad-btn" onClick={()=>downloadCard("Champions",top.name,["T20 · "+total+" matches","Final · "+teams.get(game.home)+" vs "+teams.get(game.away),
         "MVP · "+names.get(mvp.id)?.name,mvp.runs+" runs · "+mvp.wickets+" wickets"])}><Download/>Champion card</button>}
     </header>
     <nav className="ad-wrap mc-nav" aria-label="Tournament">{tabs.map(([label,Icon])=>
       <button key={label} className="ad-btn" aria-pressed={view===label} onClick={()=>{navigate(label);if(label==="Match centre")select(null)}}><Icon/>{label}</button>)}</nav>
-    {top&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}
+    {top&&!t.friendly&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}
     {active&&t.live&&<div style={{display:view!=="Match centre"||index!==null?"none":undefined}}>
       <MatchCentre key={"live"+t.played} game={active} names={names} clubs={clubs} live={{
-        clock:t.live,sides:matchSides(competition.upcoming?.sides??t.sides,planForMatch,names),plan:planForMatch,now:serverNow,
+        solo:t.friendly?practice?.team:undefined,clock:t.live,sides:matchSides(competition.upcoming?.sides??t.sides,planForMatch,names),plan:planForMatch,now:serverNow,
         room:practice?undefined:settings.id,owner:role==="team_owner"?activeFranchise?.id:undefined,seed:t.seed,match:t.played,
         change:admin?(clock,plan)=>publish({live:clock,plans:{...t.plans,[t.played]:plan}}):undefined,
         finish:admin?()=>run(t.played+1):undefined
@@ -265,11 +285,11 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     {view==="Match centre"&&<>
       {active&&index!==null&&<button className="ad-btn ad-go" onClick={()=>select(null)}>Back to live match</button>}
       {next&&!active&&index===null&&competition.upcoming?.day&&<DayReport day={competition.upcoming.day} names={names}/>}
-      {next&&!active&&index===null&&<MatchSetup key={t.played} t={{...t,sides:competition.upcoming?.sides??t.sides}} fixture={next} names={names} clubs={clubs} begin={begin}
+      {next&&!active&&index===null&&<MatchSetup solo={t.friendly?practice?.team:undefined} reveal={()=>publish({tossRound:t.played})} key={t.played} t={{...t,sides:competition.upcoming?.sides??t.sides}} fixture={next} names={names} clubs={clubs} begin={begin}
         room={practice?undefined:settings.id} owner={role==="team_owner"?activeFranchise?.id:undefined} admin={admin} practice={!!practice}
         min={settings.season==="International"?0:settings.minOverseasPlayingXI??0} max={settings.season==="International"?11:settings.maxOverseasPlayingXI??4}/> }
       {index!==null&&!active&&<button className="ad-btn" onClick={()=>select(null)}>Back to latest match</button>}
-      {game&&(!active||index!==null)&&<MatchCentre key={game.stage+game.home+game.away} game={game} names={names} clubs={clubs}/>}
+      {game&&(!active||index!==null)&&<MatchCentre key={game.stage+game.home+game.away} plan={t.plans?.[index??results.length-1]} game={game} names={names} clubs={clubs}/>}
     </>}
     {view==="Fixtures & points"&&<div className="future-layout">
       <div className="future-box"><h2>Points table</h2><div className="future-table"><table>

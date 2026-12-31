@@ -1,5 +1,13 @@
 # Hammerdown · future branch
 
+## Quick play and match controls
+
+Use [Quick play](http://127.0.0.1:3047/practice#quick) for a single local T20 against an AI captain. Practice resets on reload. Continue playing reopens a recently visited shared competition in the same browser tab for up to a day. Permissions are rechecked on entry.
+
+Reapply [match-controls.sql](supabase/staging/match-controls.sql) to the preview project after updating from the first Captain mode release. It adds toss, bowling, field and review data to the existing owner choice procedure. The host can require two confirmed XIs and the winning owner's toss call. Keep the host connected in the match centre. A 20-second decision clock applies to over changes, new batters and reviews. The host checks for recent owner choices before using defaults.
+
+Bowling and batting plans affect future deliveries. Move fielders with touch, mouse or arrow keys. Two fielders can be outside the ring during the powerplay and five afterwards. Caught and LBW dismissals can be challenged by the batting side. Each innings permits two unsuccessful challenges. Review outcomes, player form, energy and highlights are simulation estimates. Cinema mode supports full screen or an in-page fallback. Display → Performance mode reduces animation on low-end devices.
+
 ## Captain mode
 
 Try [/practice#tournament](http://127.0.0.1:3047/practice#tournament) locally. Confirm the playing XI for each team, then start a live match. Captain mode pauses for opening pairs, new batters and bowling changes. Auto-play rest finishes with the current plan. Instant result skips playback.

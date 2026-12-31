@@ -27,6 +27,10 @@ export function CompetitionModes(){
   return <section id="play" tabIndex={-1} className="hc-modes" ref={ref}>
     <span className="hd-eyebrow">Hammerdown cricket</span><h2>How will you play?</h2>
     <div>{cards.map(([title,kicker,detail,url,Icon],i)=><a key={title} href={url} data-reveal={i*55}>
+      <svg className="mode-art" aria-hidden="true" viewBox="0 0 150 100">
+        <circle cx="95" cy="52" r="45" fill="none" stroke="currentColor" strokeDasharray="2 5"/>
+        <path d="M0 89L72 17 38 90 M56 95L130 6 82 98" fill="currentColor" opacity=".3"/>
+        <g transform="rotate(-12 100 50)"><Icon x="65" y="15" width="68" height="68" strokeWidth="1.2"/></g></svg>
       <span><Icon/><ArrowUpRight/></span><small>{kicker}</small><strong>{title}</strong><p>{detail}</p>
     </a>)}</div>
     <footer><span>{summary??"Find a seat or follow the action"}</span><a href="/arena">Solo games ↗</a><a href="/league">Play online ↗</a><a href="/career">Public rooms ↗</a><a href="/career#rankings">Leaderboard ↗</a></footer>

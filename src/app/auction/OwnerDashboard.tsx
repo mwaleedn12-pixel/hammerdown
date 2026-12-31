@@ -1,3 +1,4 @@
+import {ContinuePlay} from "@/components/ContinuePlay";
 import {PlayShortcuts} from "@/components/PlayShortcuts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Gavel, Shield } from "lucide-react";
@@ -92,6 +93,7 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
         await Promise.all([refreshAuction(), load()]);
       }}/>
     </div>
+    {section==="overview"&&<ContinuePlay rooms={rows.map(r=>r.id)}/>}
     <nav className="ad-switch" aria-label="My dashboard">
       <button aria-pressed={section==="overview"} onClick={()=>show("overview")}>Overview</button>
       <button aria-pressed={section==="rooms"} onClick={() => show("rooms")}><Gavel/> My rooms</button>

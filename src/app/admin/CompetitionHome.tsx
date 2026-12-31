@@ -1,3 +1,4 @@
+import {ContinuePlay} from "@/components/ContinuePlay";
 import {PlayShortcuts} from "@/components/PlayShortcuts";
 import {useEffect,useState} from "react";
 import {ArrowRight,CalendarDays,Crown,Flag,Gavel,Layers,Plus,Shield,Trophy,Users} from "lucide-react";
@@ -53,6 +54,7 @@ export default function CompetitionHome({listing,screen,user,superAdmin,busy,ref
     <nav className="hub-tabs" aria-label="Dashboard">{links.map(([id,label])=><button key={id} className="ad-btn" aria-pressed={id?screen===id:overview} onClick={()=>{search("");select("all");navigate(id)}}>{label}</button>)}
       <PlayShortcuts/>
     </nav>
+    {overview&&<ContinuePlay rooms={listing.map(h=>h.id)}/>}
     {screen==="teams"?<TeamMemberships/>:<>
       <div className="ad-wrap">
         <h2 className="ad-grow">{screen==="tournaments"?"Tournament centre":draft?"PSL drafts":overview?"Competitions":"My rooms"}</h2>
@@ -64,12 +66,14 @@ export default function CompetitionHome({listing,screen,user,superAdmin,busy,ref
       {screen==="tournaments"&&<p>Finish an auction or draft to unlock tournament setup. Select the participating teams, review their XIs and choose match settings.</p>}
       {!overview&&<div className="ad-wrap"><label className="ad-field ad-grow"><input type="search" aria-label="Find competition" placeholder="Find a competition, league or team" value={q} onChange={e=>search(e.target.value)}/></label>
         {!draft&&<label className="ad-field"><select value={filter} aria-label="Room format" onChange={e=>select(e.target.value)}><option value="all">All formats</option><option value="auction">Auction</option><option value="draft">Draft</option></select></label>}</div>}
-      {groups.map(([label,rows,Icon])=>(rows.length>0||overview)&&<section className="hc-list" key={label}>
+      {groups.map(([label,rows,Icon])=>rows.length>0&&<section className="hc-list" key={label}>
         <h3 className="ad-line"><Icon size={17}/>{label} <Badge>{rows.length}</Badge></h3>
-        {!rows.length&&<p>{label==="Completed"?"Finished competitions appear here.":label==="Upcoming"?"No competitions scheduled.":"No live rooms right now."}</p>}
-        {rows.map(h=><div key={h.id}><AuctionCard room={h} open={()=>open(h.id)}/>
+
+        {(overview?rows.slice(0,3):rows).map(h=><div key={h.id}><AuctionCard room={h} open={()=>open(h.id)}/>
           {h.status==="Completed"&&h.shared&&<a className="ad-btn hc-trophy" href={"/auction?auction="+encodeURIComponent(h.id)+"#tournament"}><Trophy/>{h.started?"Match centre":"Tournament setup"}<ArrowRight/></a>}</div>)}
+        {overview&&rows.length>3&&<button className="ad-btn" onClick={()=>navigate("rooms")}>See all rooms <ArrowRight/></button>}
       </section>)}
+      {overview&&!listing.length&&!busy&&<p className="hc-panel">Host your first competition, join with an invitation or <a href="/practice#quick">play a practice match</a>.</p>}
       {!visible.length&&!overview&&<p className="ad-empty">No matching rooms here.</p>}
       {overview&&<>
         {recent.length>0&&<section className="hc-panel"><small>RECENT ACTIVITY</small>

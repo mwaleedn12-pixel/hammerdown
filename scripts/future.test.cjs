@@ -197,6 +197,33 @@ async function main(){
    assert.equal(m.second.team,tossWinner(fixture,seed));
    assert.notDeepEqual(m.first.balls,run({pitch:"Flat",decision:"Bowl"}).first.balls);
    const batting=sides.find(s=>s.id===m.first.team), bowling=sides.find(s=>s.id===m.second.team);
+   const {validField,presetField,legalDelivery,appeal,nextAppeal}=require("@/lib/captain");
+   assert(validField(presetField(true),true));
+   assert(validField(presetField(false),false));
+   assert(!validField(presetField(false),true));
+   assert(!validField(presetField(true).fill([200,200]),true));
+   assert.equal(legalDelivery("Swing","Left arm orthodox"),"Stock");
+   assert.equal(legalDelivery("Spin","Right-arm fast"),"Stock");
+   const outcomes=new Set();
+   for(let sample=0;sample<80&&outcomes.size<2;sample++){
+     const plan={overs:{0:{spots:presetField(true),delivery:"Stock"}}};
+     const day={detail:true,weather:"Clear",changes:[],readiness:{}};
+     const base=playMatch(fixture,sides,pool,sample,plan,day);
+     const at=nextAppeal(base,plan,1,base.first.balls.length);
+     if(!at)continue;
+     const reviewed=playMatch(fixture,sides,pool,sample,{...plan,reviews:{[at]:"Check"}},day);
+     const result=reviewed.first.balls[at-1];
+     assert.deepEqual(reviewed.first.balls.slice(0,at-1),base.first.balls.slice(0,at-1));
+     assert.equal(result.out,result.review==="Upheld");
+     assert(!appeal(reviewed,{reviews:{[at]:"Check"}},at));
+     outcomes.add(result.review);
+   }
+   assert.deepEqual([...outcomes].sort(),["Overturned","Upheld"]);
+   const futureField={6:{spots:presetField(true),delivery:"Stock"}};
+   const tactical=run({overs:futureField});
+   assert.deepEqual(tactical.first.balls.slice(0,6),run({}).first.balls.slice(0,6));
+   assert.deepEqual(run({overs:futureField}),tactical);
+   assertOk(true,"field restrictions, delivery types, retained reviews, overturned calls and replay continuity");
    const {nextDecision,decisionAt,battingOrder}=require("@/lib/tournament");
    let manual={pitch:"Green",decision:"Bowl"}, simulated=run(manual),changes=0,wicketPicks=0;
    for(let at=nextDecision(simulated,0);at<simulated.first.balls.length+simulated.second.balls.length;at=nextDecision(simulated,at+1)){
@@ -364,15 +391,18 @@ async function main(){
    const xi=t.sides.find(team=>team.id===result.champion);
    await login(winner);
    await assert.rejects(decision({...xi,xi:xi.xi.slice(1)}));
-   await decision(xi);
+   await decision({...xi,toss:"Bowl"});
    await login(host);
    assert.deepEqual((await decision()).data[result.champion].xi,xi.xi);
+   assert.equal((await decision()).data[result.champion].toss,"Bowl");
    await writeRoom("Completed",[],{...pause,paused:false,manageFrom:25});
    await login(winner);
    await assert.rejects(decision(xi),/moved on/);
-   await decision({player:xi.attack[0],position:30},"12");
+   const {presetField:fieldLayout}=require("@/lib/captain");
+   await decision({player:xi.attack[0],position:30,delivery:"Yorker",spots:fieldLayout(true)},"12");
    await login(host);
    assert.equal((await decision(null,"12")).data[result.champion].player,xi.attack[0]);
+   assert.deepEqual((await decision(null,"12")).data[result.champion].spots,fieldLayout(true));
    await writeRoom("Completed",[]);
    console.log("PASS per-match XI and over choices, stale match rejection");
    assertOk(true,"auction event recording and access, host and owner tactical permissions and expiry");

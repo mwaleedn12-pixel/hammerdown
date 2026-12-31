@@ -47,7 +47,8 @@ const phrases=[
 ];
 export function commentary(b:Ball,i:number){
   const choices=phrases[b.out?7:b.runs];
-  return (b.extra?b.extra+" + 1 · ":"")+(b.dismissal||choices[(i+b.score+b.wickets)%choices.length]);
+  const context=b.review==="Overturned"?"DRS · overturned, not out":b.review==="Upheld"?"DRS · "+b.dismissal+" confirmed":b.saved?"Cut off in the field · "+(b.runs||"dot ball"):b.dismissal;
+  return (b.delivery&&b.delivery!=="Stock"?b.delivery+" · ":"")+(b.extra?b.extra+" + 1 · ":"")+(context||choices[(i+b.score+b.wickets)%choices.length]);
 }
 
 // Only completed deliveries enter the curve. Never read the simulated winner before full time.
@@ -105,6 +106,10 @@ export function Tactics({room,owner,host,teams,stamp,plan,position,clubs,apply}:
     if(!room||!host||!scoped)return;
     let active=true,timer:ReturnType<typeof setTimeout>;
     async function poll(){
+      if(typeof document!=="undefined"&&document.hidden){
+        timer=setTimeout(poll,3000);
+        return;
+      }
       try{
         const v=await careerApi<Record<string,Tactic>>("hd_match_call",{r:room,stamp});
         if(active){set(v);tell("")}

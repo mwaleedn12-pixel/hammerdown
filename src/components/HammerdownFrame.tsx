@@ -200,6 +200,7 @@ export function Reviews({ all = false }: { all?: boolean }) {
 }
 
 export function useMotionPreference() {
+  const [lightweight,lean]=usePreference("hd.lightweight",false);
   const [motion, setMotion] = usePreference("hammerdown.motion", true);
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -210,9 +211,9 @@ export function useMotionPreference() {
     return () => query.removeEventListener("change", sync);
   }, []);
   return {
-    moving: motion && !reduced,
+    moving: motion && !reduced && !lightweight,
     reduced,
-    toggleMotion: () => setMotion(!motion),
+    toggleMotion: () => {if(lightweight){lean(false);setMotion(true)}else setMotion(!motion)},
   };
 }
 

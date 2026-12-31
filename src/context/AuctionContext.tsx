@@ -1002,7 +1002,16 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
           const reconcile=async()=>{
             if(disposed || document.hidden || (typeof navigator!=="undefined" && navigator.onLine===false))return;
-            if((remoteRoom.current?.settings as AuctionSettings)?.draft){
+            const snapshot=remoteRoom.current;
+            if((snapshot?.settings as AuctionSettings)?.draft){
+              // Resuming a draft should not download every player on every heartbeat.
+              if(scoped && snapshot?.revision!=null && !outstanding && remoteReady.current){
+                const {data,error}=await client.from("hd_rooms").select("revision").eq("room_id",DEFAULT_ROOM_ID).maybeSingle();
+                if(disposed)return;
+                if(!error && data && Number(data.revision)===Number(snapshot.revision)){
+                  lastEvent=Date.now();setQuality("good");return;
+                }
+              }
               if(await refreshRoom())setQuality("good");
               return;
             }
@@ -1014,7 +1023,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
           // A resumed tab often receives online, visibility and subscription events together.
           let activeRead:Promise<void>|undefined;
-          const catchUp=()=>activeRead??(activeRead=reconcile().finally(()=>{activeRead=undefined}));
+          const catchUp=()=>activeRead??(activeRead=reconcile().catch(()=>{if(!disposed)setQuality(navigator.onLine?"slow":"offline")}).finally(()=>{activeRead=undefined}));
           syncDecision.current=async()=>{
             if(disposed)return;
             if(compact.current){
@@ -1025,11 +1034,12 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
           };
           const offline=()=>{setQuality("offline");setIsCloudConnected(false)};
           const online=()=>{setQuality("slow");setIsCloudConnected(subscribed);refreshWhenVisible()};
+          let resumedAt=0;
           const refreshWhenVisible=()=>{
             if(document.hidden)soundEngine.cancelSpeech();
-            if(document.visibilityState==="visible"){
+            if(document.visibilityState==="visible" && navigator.onLine!==false){
               void catchUp();
-              void reloadPrivate.current(false);
+              if(Date.now()-resumedAt>600){resumedAt=Date.now();void reloadPrivate.current(false)}
             }
           };
           document.addEventListener("visibilitychange",refreshWhenVisible);
@@ -1047,7 +1057,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
             try {
               if(compact.current){
                 const current=remoteRoom.current;
-                const busyRoom=current?.auctionStatus==="Live";
+                const busyRoom=current?.auctionStatus==="Live"||!!(current?.settings as AuctionSettings)?.tournament?.live;
                 // Anonymous viewers cannot rely on member-only socket events
                 // to learn that the host has just started the auction.
                 const watchingLobby=viewerLink && current?.auctionStatus==="Ready";
@@ -1099,6 +1109,7 @@ export const AuctionProvider: React.FC<{ children: React.ReactNode }> = ({ child
               },
               (payload) => {
                 if(disposed)return;
+                if(document.hidden){lastEvent=0;return}
                 lastEvent=Date.now();
                 if(compact.current){
                   if(payload.eventType==="DELETE")void refreshRoom();
