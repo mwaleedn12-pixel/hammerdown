@@ -95,3 +95,25 @@ Snapshots require hd_ops.snapshot(). Review saved defaults loads the stored plat
 Run `node scripts/arena.test.cjs` for all eight solo formats and a twelve-season career. Run `node scripts/future.test.cjs` for the local PostgreSQL draft, AI, score and replay tests. Run `node scripts/future-ui.test.cjs` for UI controls, then `node scripts/auction-flow.test.cjs --compact` for shared bids. Repeat the last test with --ipl, --world and --rapid. Use `npm run build` to check the production bundle.
 
 Run `node scripts/auction-flow.test.cjs --future --crowd` to exercise local fanout with the preview SQL installed. Substitute --ipl, --world or --rapid for league and reconnect coverage. This uses an embedded database and simulated clients. Measure real network latency separately on a preview deployment.
+
+## Online game centre
+
+On a **preview** database with the prerequisites above, install [future-draft.sql](supabase/staging/future-draft.sql) first and [arena.sql](supabase/staging/arena.sql) second. If the latest future-draft is already installed, run only arena.sql. Do not paste arena-source.sql into the editor. It is a template. To regenerate the SQL after a catalogue change, run `node scripts/build-arena.cjs`. The online deck samples up to ten players per role per country plus a separate legends pool. SIM values are gameplay estimates.
+
+Go to /league or choose Play online in the dashboard. Private rooms have four teams including the host. A viewer link is public to anyone who has the link. Share each team link only with its intended owner. The host can reset a link, send a friend invitation or transfer control. To take a seat, sign in and claim the team. Each human owner must be ready. Unclaimed seats are AI. Each 35-second round takes one choice per owner. The highest offer claims the player at the offer price, with rotating tie priority. Losing bids get an available replacement. Blind offers stay hidden from rivals. World Cup picks use national pools. The mini format preselects eight slots. Knockout selects all eleven. Online career rematches bring back the first three players. Online scores use squad strength and random variation in two semi-finals and a final.
+
+Visible room pages poll for changes every 1.8 seconds. Timers are based on database deadlines. An owner read advances expired rounds. If all owners leave, expiry settlement waits until an owner returns. With AI cover disabled, an offline owner can hold up the game and receives 15 seconds on return. No external scheduler is installed.
+
+Ranked play requires public nicknames and four human owners. Knockout is private only. Weekly and monthly boards use UTC. AI-covered owners earn zero. A title gives 50 points, second place 20, and other finishes 10. Cosmetic unlocks use cumulative points and do not spend them. Coins have no monetary value.
+
+## Solo careers and match replay
+
+Open /arena and choose Franchise career. Solo saves, personal banners and display choices stay in this browser. Select a sponsor and coaching focus. Play the league, then make one optional equal-role swap within four SIM points before the semi-finals. The results screen also offers an international exhibition separate from league records. Renew up to eight contracts for one to three seasons, subject to retirement at age 38.
+
+New detailed tournaments include phase tactics, like-for-like pre-match substitutions, extras, dismissals and a second stadium camera. Extras are grouped with the legal re-ball. For a rain-shortened chase, the simulation supports a single reduction from 20 to 15 overs before the second innings using the [ICC Standard D/L table](https://images.icc-cricket.com/image/upload/prd/orlbya4cqyhqaceje3b2.pdf#page=8). Other interruptions and professional DLS are outside this model.
+
+## Additional local tests
+
+Run `node scripts/league.test.cjs` to install the generated SQL twice in an embedded database and test eight online modes, invites, ranked scoring and reconnect. Run `node scripts/auction-flow.test.cjs --future --crowd --500` for 500 simulated auction clients. This does not measure internet or hosted database latency.
+
+For browser tests, run a local production build with preview multi-room settings at http://127.0.0.1:3047. Provide Playwright and its Chromium binary, optionally setting PLAYWRIGHT_PATH to the Playwright module directory. Run `node scripts/arena-browser.cjs` and `node scripts/league-browser.cjs`. They intercept remote calls, using fixtures for the clubhouse and embedded PostgreSQL for league games. They do not create live accounts.

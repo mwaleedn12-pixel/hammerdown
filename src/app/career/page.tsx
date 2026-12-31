@@ -1,4 +1,5 @@
 "use client";
+import {GameNav} from "@/components/GameNav";
 import {useEffect,useState} from "react";
 import {ArrowLeft,Award,ChevronRight,Eye,Medal,RefreshCw,Trophy} from "lucide-react";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
@@ -135,6 +136,7 @@ export default function CareerPage(){
     <main className="ad-main future career-page">
       <header className="ad-wrap"><a className="ad-btn" href="/"><ArrowLeft/>Hammerdown</a><div className="ad-grow"/>
         <a className="ad-btn" href="/practice">Solo practice</a><button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/></button></header>
+      <GameNav page="/career"/>
       <a className="ad-btn" href="/arena">Game modes</a>
       <section className="future-hero"><div><small>HAMMERDOWN / CAREER</small><h1>{tab?tabs[tab]:"Career"}</h1></div><Trophy size={56}/></section>
       <nav aria-label="Career" className="ad-wrap">{Object.entries(tabs).map(([key,title])=>

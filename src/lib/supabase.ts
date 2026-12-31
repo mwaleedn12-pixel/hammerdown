@@ -33,7 +33,7 @@ export function visitRoom(id:string,owner=false){
 export async function originalProfile(client:SupabaseClient,userId:string){
   const profile=await client.from("psl_user_roles").select("role,franchise_id,display_name").eq("user_id",userId).maybeSingle();
   if(!multiRoomEnabled || profile.error || profile.data || typeof location==="undefined" ||
-      location.pathname==="/join" || location.pathname==="/career" || new URLSearchParams(location.search).get("role")==="spectator")return profile;
+      location.pathname==="/join" || location.pathname==="/career" || location.pathname==="/arena" || location.pathname==="/league" || new URLSearchParams(location.search).get("role")==="spectator")return profile;
   const seat=await client.from("hd_seats").select("room_id").eq("user_id",userId)
     .eq("role","team_owner").order("joined",{ascending:false}).limit(1).maybeSingle();
   if(seat.error)return {data:null,error:seat.error};

@@ -28,7 +28,7 @@ function Timeout({live,game,position,names}:{live:Control;game:Match;position:nu
         <select value={order[next]} onChange={e=>change?.(clock,{...plan,batting:{...plan.batting,[bat.id]:swapAt(order,next,order.indexOf(e.target.value))}})}>
           {order.slice(next).map(id=><option value={id} key={id}>{names.get(id)?.name}</option>)}
         </select></label>:<p>Batting order locked for this innings.</p>}
-      {over<20?<label>Bowler · over {over+1}
+      {over<(chase&&game.target?15:20)?<label>Bowler · over {over+1}
         <select value={bowlingOrder(field,plan)[over]} onChange={e=>change?.(clock,{...plan,bowling:{...plan.bowling,[field.id]:options.get(e.target.value)!}})}>
           {Array.from(options.keys()).map(id=><option key={id} value={id}>{names.get(id)?.name}</option>)}
         </select></label>:<p>Final over in progress.</p>}
@@ -44,6 +44,7 @@ function Figures({game,names,clubs,position}:Pick<Props,"game"|"names"|"clubs">&
     const {batting,bowling}=figures(delivered);
     return <details className="future-box" key={inning.team}>
       <summary>{clubs.get(inning.team)?.shortName} · {last?.score??0}/{last?.wickets??0} ({overs(delivered.length)})</summary>
+      <small>Extras · {delivered.filter(b=>b.extra).length}</small>
       <small>BATTING · RUNS (BALLS)</small>
       {Array.from(batting).map(([id,a])=><div className="future-line" key={id}>{names.get(id)?.name}<b>{a.runs}{a.out?"":"*"} ({a.balls})</b></div>)}
       <small>BOWLING · WICKETS / RUNS</small>
@@ -116,11 +117,12 @@ export function MatchCentre({game,names,clubs,live}:Props){
         <div className="mc-stats"><div><small>Run rate</small>{rate.toFixed(2)}</div>
           <div><small>Stand</small>{stand} ({standBalls})</div>
           <div><small>{chase?"Required":"Balls left"}</small>{chase?complete?"—":required.toFixed(2):remaining}</div></div>
-        <p>{complete?clubs.get(game.winner)?.name+" won"+(game.tieBreak?" · "+game.tieBreak:""):chase?needed+" needed from "+remaining+" balls · Target "+(game.first.runs+1):"First innings · "+field.shortName+" fielding"}</p>
-        <div className="mc-balls">{lastOver.map((b,i)=><b key={i} data-edge={b.out?"w":b.runs>=4?"b":""}>{b.out?"W":b.runs||"·"}</b>)}</div>
+        <p>{complete?clubs.get(game.winner)?.name+" won"+(game.tieBreak?" · "+game.tieBreak:""):chase?needed+" needed from "+remaining+" balls · Target "+(game.target??game.first.runs+1):"First innings · "+field.shortName+" fielding"}</p>
+        <div className="mc-balls">{lastOver.map((b,i)=><b key={i} data-edge={b.out?"w":b.runs>=4?"b":""} title={b.extra??b.dismissal}>{b.extra?(b.extra==="Wide"?"Wd":"Nb")+"+"+(b.out?"W":b.runs):b.out?"W":b.runs||"·"}</b>)}</div>
         {ball&&<div className="ad-line"><Photo p={names.get(ball.bat)!}/><div><small>LAST DELIVERY</small><b>{names.get(ball.bowl)?.name} to {names.get(ball.bat)?.name}</b></div></div>}
       </div>
     </div>
+    {chase&&game.target&&<p>Rain adjustment · Standard D/L · {game.target} from 15 overs</p>}
     {chase&&<Chances game={game} count={count} complete={complete} clubs={clubs}/>}
     {complete&&game.superOvers?.map((pair,i)=><div key={i} className="future-box">
       <small>SUPER OVER {i+1}</small>{pair.map(innings=><div className="ad-wrap" key={innings.team}>

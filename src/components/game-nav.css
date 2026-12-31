@@ -1,0 +1,30 @@
+.hd .game-nav{display:flex;align-items:center;gap:5px;padding:5px;border:1px solid #7eafcb44;border-radius:17px;background:#13273a;color:#ecf8ff;width:fit-content;max-width:100%}
+.hd .game-nav :is(a,button){display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 16px;border:0;background:transparent;color:inherit;border-radius:12px;font-size:14px;font-weight:750;cursor:pointer;text-decoration:none}
+.hd .game-nav svg{width:18px;height:18px}
+.hd .game-nav [aria-current],.hd .game-nav [aria-expanded=true]{background:#84f4dc;color:#052838}
+.hd .game-nav :is(a,button):hover{box-shadow:inset 0 0 0 1px #41d5bf}
+.hd:has(.game-nav[data-display=AMOLED]),.hd:has(.game-nav[data-display=AMOLED]) .ad-main{background:#000}
+.hd:has(.game-nav[data-display=AMOLED]) :is(.future-box,.game-nav){background:#05080c;border-color:#303841}
+.hd .game-nav[data-banner=Ember]~.future-hero{background:linear-gradient(105deg,#52162a,#a44621);color:white;--muted:#ffdfb4;--accent:#ffca81}
+.hd .game-nav[data-banner=Orchid]~.future-hero{background:linear-gradient(105deg,#281b5c,#6848a2);color:white;--muted:#f5deff;--accent:#efafff}
+.hd .game-nav:not([data-banner=Harbour])~.future-hero :is(h1,h2,p,small){color:inherit}
+.hd .game-display{display:grid;gap:16px}
+.hd .game-display button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.hd .arena :is(select,label){max-width:100%;min-width:0}
+.hd .arena .future-line{flex-wrap:wrap}
+.hd .league .arena-tile[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
+.hd .arena .cup-reveal{padding:24px;background:radial-gradient(ellipse at 85% 10%,#ffd38b33,transparent 60%),#142639;color:#fff;border:1px solid #ffdc8499;border-radius:18px}
+.hd .arena .cup-reveal :is(small,h2,svg){color:#ffe09c}
+@media(prefers-reduced-motion:no-preference){
+ .hd[data-motion=on] .cup-reveal{animation:cup-show .45s ease-out both}
+ .hd[data-motion=on] .game-nav :is(a,button){transition:box-shadow .2s,background .2s}
+}
+@keyframes cup-show{from{opacity:.25;transform:translateY(10px)}}
+@media(max-width:640px){
+ .hd .game-nav{position:fixed;z-index:35;bottom:max(8px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94vw,410px);box-shadow:0 6px 30px #0006}
+ .hd .game-nav :is(a,button){flex:1;flex-direction:column;gap:4px;font-size:11px;padding:6px 0}
+ .hd .ad-main:has(.game-nav){padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+ .hd .game-display{position:fixed;inset:auto 3vw calc(84px + env(safe-area-inset-bottom));z-index:40;background:#12283e;max-height:65vh;overflow:auto;box-shadow:0 0 0 100vmax #0006}
+ .hd[data-theme=bright] .game-display{background:white}
+ .hd .league .league-confirm{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:10;box-shadow:0 0 15px #0006}
+}

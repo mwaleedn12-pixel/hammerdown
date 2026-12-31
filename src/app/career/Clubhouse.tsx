@@ -35,7 +35,7 @@ export default function Clubhouse({signed}:{signed:boolean}){
   const linked=data?.links.find(l=>l.name===profile?.name);
   return <>
     <section className="future-hero"><div><small>WEEKLY CHALLENGE</small><h2>Win on a limited purse</h2>
-      <p>One fixed draw for the week. A new contest starts every Monday UTC.</p></div><a className="ad-btn ad-go" href="/arena#challenge">Play challenge</a></section>
+      <p>One fixed draw for the week. A new contest starts every Monday UTC.</p></div><a className="ad-btn" href="/league">Play online</a><a className="ad-btn ad-go" href="/arena#challenge">Play challenge</a></section>
     <section className="future-box">
       <h2>Find an owner</h2>
       <form className="ad-wrap" onSubmit={e=>{e.preventDefault();action("profile",{name:name.trim()})}}>

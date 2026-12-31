@@ -3,7 +3,7 @@ import {Trophy,Radio,CalendarDays,Medal,Download} from "lucide-react";
 import {useAuction} from "@/context/AuctionContext";
 import {useCompetitionPolicy} from "@/lib/useCompetitionPolicy";
 import {useSeason} from "./useSeason";
-import {makeSide,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
+import {makeSide,matchSides,type Tactic,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
 import {seasonXI} from "@/lib/matchStats";
 import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
@@ -30,10 +30,31 @@ function MatchSetup({t,fixture,names,clubs,begin}:{t:Competition;fixture:Fixture
     </header>
     <p>{plan.pitch==="Green"?"Seamers get extra movement, especially in the powerplay.":plan.pitch==="Spin-friendly"?"Spin bowlers get extra grip.":plan.pitch==="Flat"?"A true bounce favours boundary hitting.":"Even conditions for batters and bowlers."}</p>
     <div className="future-pair">{[fixture.home,fixture.away].map(id=>{
-      const side=t.sides.find(s=>s.id===id)!, club=clubs.get(id)!;
+      const base=t.sides.find(s=>s.id===id)!,side=matchSides([base],plan,names)[0], club=clubs.get(id)!;
       const order=battingOrder(side,plan);
       return <div className="future-box draft-roster" key={id} style={colors(club)}>
         <div className="ad-line"><Crest team={club}/><b>{club.name}</b></div>
+        {t.detail&&<details><summary>Phase strategy & tactical substitute</summary>
+          {["Powerplay","Middle","Death"].map((label,i)=><label key={label} className="future-line">{label}
+            <select aria-label={club.name+" "+label} value={plan.phases?.[id]?.[i]??"Balanced"} onChange={e=>{
+              const phases:Tactic[]=[...(plan.phases?.[id]??["Balanced","Balanced","Balanced"])];
+              phases[i]=e.target.value as Tactic;
+              change({...plan,phases:{...plan.phases,[id]:phases}});
+            }}>{["Balanced","Attack","Defend"].map(v=><option key={v}>{v}</option>)}</select>
+          </label>)}
+          <label className="future-line">Swap
+            <select aria-label={club.name+" substitute"} value={JSON.stringify(plan.sub?.[id]??[])} onChange={e=>{
+              const batting={...plan.batting},bowling={...plan.bowling};
+              delete batting[id];delete bowling[id];
+              change({...plan,batting,bowling,sub:{...plan.sub,[id]:JSON.parse(e.target.value)}});
+            }}>
+              <option value="[]">Keep starting XI</option>
+              {base.xi.flatMap(out=>(base.bench??[]).filter(p=>names.get(p)?.primaryRole===names.get(out)?.primaryRole&&names.get(p)?.isOverseas===names.get(out)?.isOverseas)
+                .map(p=><option key={out+p} value={JSON.stringify([out,p])}>{names.get(out)?.name} → {names.get(p)?.name}</option>))}
+            </select>
+          </label>
+          <small>One like-for-like swap. Changing it resets this team's batting and bowling orders.</small>
+        </details>}
         <details><summary>Batting order · {names.get(order[0])?.name} opens</summary>
           {order.map((player,i)=><label key={i} className="future-line">{i+1}
             <select aria-label={club.name+" batting "+(i+1)} value={player} onChange={e=>change({...plan,batting:{...plan.batting,[id]:swapAt(order,i,order.indexOf(e.target.value))}})}>
@@ -111,7 +132,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     const ready=participating.length>=2 && participating.every(Boolean);
     const start=()=>{
       if(!admin || !ready || !policy.tournaments)return;
-      updateSettings({tournament:{conditions,defaultPitch:pitch,defaultSpeed:pace,seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
+      updateSettings({tournament:{detail:true,conditions,defaultPitch:pitch,defaultSpeed:pace,seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
         sides:(participating as Side[]).map(s=>({...s,attack:plans[s.id]?.every(id=>s.xi.includes(id))?plans[s.id]:s.attack}))}});
     };
     return <div className="future">
@@ -195,7 +216,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     {top&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}
     {active&&t.live&&<div style={{display:view!=="Match centre"||index!==null?"none":undefined}}>
       <MatchCentre key={"live"+t.played} game={active} names={names} clubs={clubs} live={{
-        clock:t.live,sides:competition.upcoming?.sides??t.sides,plan:planForMatch,now:serverNow,
+        clock:t.live,sides:matchSides(competition.upcoming?.sides??t.sides,planForMatch,names),plan:planForMatch,now:serverNow,
         room:practice?undefined:settings.id,owner:role==="team_owner"?activeFranchise?.id:undefined,seed:t.seed,match:t.played,
         change:admin?(clock,plan)=>publish({live:clock,plans:{...t.plans,[t.played]:plan}}):undefined,
         finish:admin?()=>run(t.played+1):undefined

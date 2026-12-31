@@ -5,6 +5,8 @@ export type Side={id:string;xi:string[];captain:string;vice:string;attack:string
 export type Pitch="Balanced"|"Flat"|"Spin-friendly"|"Green";
 export type Tactic="Attack"|"Balanced"|"Defend";
 export type Plan={
+  phases?:Record<string,Tactic[]>;
+  sub?:Record<string,string[]>;
   calls?:{team:string;from:number;choice:Tactic}[];
   pitch?:Pitch;
   decision?:"Bat"|"Bowl";
@@ -13,7 +15,7 @@ export type Plan={
 };
 export type Pace=1|2|5;
 export type MatchClock={at:number;position:number;speed:Pace;paused:boolean;teams?:string[]};
-export type Tournament={conditions?:boolean;defaultPitch?:Pitch;defaultSpeed?:Pace;seed:number;played:number;sides:Side[];plans?:Record<number,Plan>;live?:MatchClock};
+export type Tournament={detail?:boolean;conditions?:boolean;defaultPitch?:Pitch;defaultSpeed?:Pace;seed:number;played:number;sides:Side[];plans?:Record<number,Plan>;live?:MatchClock};
 export const ballMs=1200;
 export const matchSeed=(seed:number,index:number)=>(seed+Math.imul(index+1,2654435761))>>>0;
 export function ballPosition(clock:MatchClock,now:number,length:number){
@@ -48,15 +50,16 @@ export function rotationOptions(side:Side,plan:Plan,at:number){
   return choices;
 }
 export type Fixture={home:string;away:string;stage:string};
-export type Ball={partner:string;bat:string;bowl:string;runs:number;out:boolean;score:number;wickets:number};
+export type Ball={extra?:"Wide"|"No ball";dismissal?:string;partner:string;bat:string;bowl:string;runs:number;out:boolean;score:number;wickets:number};
 export type Innings={team:string;runs:number;wickets:number;balls:Ball[]};
 export type Condition={form:number;fitness:number};
 export type MatchDay={
+  detail?:boolean;
   weather:"Clear"|"Overcast"|"Rain delay";
   changes:{team:string;out:string;replacement:string}[];
   readiness:Record<string,Condition>;
 };
-export type Match=Fixture & {day?:MatchDay;superOvers?:[Innings,Innings][];toss:string;decision:"Bat"|"Bowl";pitch:Pitch;first:Innings;second:Innings;winner:string;tieBreak?:string};
+export type Match=Fixture & {target?:number;day?:MatchDay;superOvers?:[Innings,Innings][];toss:string;decision:"Bat"|"Bowl";pitch:Pitch;first:Innings;second:Innings;winner:string;tieBreak?:string};
 type Line={team:string;played:number;won:number;points:number;nrr:number;runs:number;balls:number;allowed:number;bowled:number};
 
 function rng(seed:number){
@@ -120,7 +123,7 @@ export function prepareMatch(t:Tournament,game:Fixture,pool:Map<string,Player>,i
   const sides=t.sides.filter(s=>s.id===game.home||s.id===game.away);
   if(!t.conditions)return {sides,day:undefined};
   const random=rng(seed^0x70a91be3),weather=random();
-  const day:MatchDay={weather:weather<.16?"Rain delay":weather<.46?"Overcast":"Clear",changes:[],readiness:{}};
+  const day:MatchDay={detail:t.detail,weather:weather<.16?"Rain delay":weather<.46?"Overcast":"Clear",changes:[],readiness:{}};
   return {day,sides:sides.map(side=>{
     const xi=side.xi.slice();
     const attack=side.attack.slice();
@@ -145,19 +148,35 @@ export function prepareMatch(t:Tournament,game:Fixture,pool:Map<string,Player>,i
   })};
 }
 
+// ICC Standard D/L table, 15 and 20 overs left with all wickets in hand.
+// https://images.icc-cricket.com/image/upload/prd/orlbya4cqyhqaceje3b2.pdf#page=12
+export const rainTarget=(runs:number)=>Math.floor(runs*452/566)+1;
+export function matchSides(sides:Side[],plan:Plan,pool:Map<string,Player>){
+  return sides.map(side=>{
+    const [out,sub]=plan.sub?.[side.id]??[];
+    const a=pool.get(out),b=pool.get(sub);
+    if(!a||!b||!side.xi.includes(out)||!side.bench?.includes(sub)||a.primaryRole!==b.primaryRole||a.isOverseas!==b.isOverseas)return side;
+    const swap=(id:string)=>id===out?sub:id;
+    return {...side,xi:side.xi.map(swap),attack:side.attack.map(swap),captain:swap(side.captain),vice:swap(side.vice),bench:side.bench.filter(id=>id!==sub)};
+  });
+}
+
 export function playMatch(game:Fixture,sides:Side[],pool:Map<string,Player>,seed:number,plan:Plan={},day?:MatchDay):Match{
   const rand=rng(seed);
+  sides=matchSides(sides,plan,pool);
+  const detail=day?.detail,wet=detail&&day?.weather==="Rain delay";
   const home=sides.find(t=>t.id===game.home)!,away=sides.find(t=>t.id===game.away)!;
   const toss=rand()<.5?home.id:away.id;
   const decision=plan.decision??"Bat", pitch=plan.pitch??"Balanced";
   const [firstTeam,secondTeam]=(toss===home.id)===(decision==="Bat")?[home,away]:[away,home];
   const calls=plan.calls??[];
-  const tactic=(team:string,at:number)=>{
+  const tactic=(team:string,at:number,i:number)=>{
     for(let i=calls.length-1;i>=0;i--){
       const call=calls[i];
       if(call.team===team&&call.from<=at)return call.choice==="Attack"?1:call.choice==="Defend"?-1:0;
     }
-    return 0;
+    const strategy=plan.phases?.[team]?.[i<36?0:i<96?1:2];
+    return strategy==="Attack"?1:strategy==="Defend"?-1:0;
   };
   const energy=(id:string)=>{
     const state=day?.readiness[id];
@@ -168,7 +187,9 @@ export function playMatch(game:Fixture,sides:Side[],pool:Map<string,Player>,seed
     let runs=0,wickets=0,on=0,off=1;
     const balls:Ball[]=[];
     const order=battingOrder(bat,plan), rotation=bowlingOrder(field,plan);
-    for(let i=0;i<(superOver?6:120) && runs<target && wickets<(superOver?2:10);i++){
+    const limit=superOver?6:wet&&target<Infinity?90:120;
+    const skipper=pool.get(field.captain);
+    for(let i=0;i<limit && runs<target && wickets<(superOver?2:10);i++){
       const partner=order[off];
       const a=pool.get(order[on])!,b=pool.get(rotation[Math.floor(i/6)])!;
       const spin=/spin|break|orthodox|slow|chinaman/i.test(b.bowlingStyle??"");
@@ -176,38 +197,46 @@ export function playMatch(game:Fixture,sides:Side[],pool:Map<string,Player>,seed
         pitch==="Spin-friendly"&&spin?-.044:0;
       const strength=(a.primaryRole==="Bowler"?-.07:.02)+quality(a)*.055+(a.id===bat.captain ? .01 : 0);
       const skill=(b.primaryRole==="Bowler" ? .025 : b.primaryRole==="All-Rounder"?0:-.025)+quality(b)*.05;
-      const attack=superOver || i>=96 || (target<Infinity && (target-runs)/(120-i)>1.7);
+      const attack=superOver || i>=96 || (target<Infinity && (target-runs)/(limit-i)>1.7);
       const ar=ratingsFor(a),br=ratingsFor(b);
-      const intent=tactic(bat.id,offset+i),pressure=tactic(field.id,offset+i);
+      const intent=tactic(bat.id,offset+i,i),pressure=tactic(field.id,offset+i,i);
       const weather=day?.weather==="Overcast"&&!spin&&i<36?-.021:day?.weather==="Rain delay"&&i<12?-.012:0;
-      const edge=energy(a.id)-energy(b.id)+weather+strength-skill+(ar.batting-br.bowling)*.00055+(ar.consistency-br.fielding)*.0003+
+      const left=/left/i.test(a.battingStyle);
+      const opposite=left!==/left/i.test(pool.get(partner)?.battingStyle??"");
+      const matchup=detail?(opposite?.009:0)+(spin&&left?-.009:0)+(i>=96?(ar.power-br.consistency)*.00045:0)
+        -(skipper?(ratingsFor(skipper).consistency-60)*.00028:0):0;
+      const edge=matchup+energy(a.id)-energy(b.id)+weather+strength-skill+(ar.batting-br.bowling)*.00055+(ar.consistency-br.fielding)*.0003+
         (attack?(ar.power-65)*.00065:0)+surface;
-      const out=rand()<.048-edge*.15+(attack ? .023 : 0)+intent*.012+pressure*.009;
+      // Bundle an extra with its legal re-ball, keeping the over and replay clocks aligned.
+      const extra=detail&&runs+1<target&&rand()<.047?(rand()<.7?"Wide" as const:"No ball" as const):undefined;
+      const out=extra!=="No ball"&&rand()<.048-edge*.15+(attack ? .023 : 0)+intent*.012+pressure*.009;
       const roll=rand()+edge+(attack ? .07 : i<36 ? .025 : 0)+intent*.035+pressure*.017;
       const value=out?0:roll<.32?0:roll<.69?1:roll<.805?2:roll<.815?3:roll<.945?4:6;
-      runs+=value;
+      const dismissal=out&&detail?["Caught","Bowled","Caught","Run out","LBW",spin?"Stumped":"Caught"][Math.floor(rand()*6)]:undefined;
+      runs+=value+(extra?1:0);
       if(out){wickets++;on=wickets+1}
       if(value%2)[on,off]=[off,on];
       if(i%6===5)[on,off]=[off,on];
-      balls.push({partner,bat:a.id,bowl:b.id,runs:value,out,score:runs,wickets});
+      balls.push({...(extra?{extra}:{}),...(dismissal?{dismissal}:{}),partner,bat:a.id,bowl:b.id,runs:value,out,score:runs,wickets});
     }
     return {team:bat.id,runs,wickets,balls};
   };
   const first=innings(firstTeam,secondTeam);
   offset=first.balls.length;
-  const second=innings(secondTeam,firstTeam,first.runs+1);
+  const target=wet?rainTarget(first.runs):first.runs+1;
+  const second=innings(secondTeam,firstTeam,target);
   const superOvers:[Innings,Innings][]=[];
-  let a=first,b=second,tieBreak="";
+  let a=wet?{...first,runs:target-1}:first,b=second,tieBreak="";
   for(let i=1;a.runs===b.runs;i++){
     a=innings(firstTeam,secondTeam,Infinity,true);
     b=innings(secondTeam,firstTeam,a.runs+1,true);
     superOvers.push([a,b]);
     tieBreak="Super over "+i+" · "+a.runs+"–"+b.runs;
   }
-  return {...game,day,superOvers,toss,decision,pitch,first,second,winner:a.runs>b.runs?a.team:b.team,tieBreak};
+  return {...game,...(wet?{target}:{}),day,superOvers,toss,decision,pitch,first,second,winner:a.runs>b.runs?a.team:b.team,tieBreak};
 }
 
-export function season(t:Tournament,players:Player[]){
+export function season(t:Tournament,players:Player[],playoffsXI?:Side[]){
   const pool=new Map(players.map(p=>[p.id,p]));
   const games=fixtures(t.sides.map(s=>s.id)), league=games.length, playoffs=t.sides.length>=4;
   const total=league+(playoffs?3:1);
@@ -218,10 +247,10 @@ export function season(t:Tournament,players:Player[]){
   const results:Match[]=[];
   const duration=(x:Innings)=>x.wickets===10?120:x.balls.length;
   for(let i=0;i<Math.min(t.played,total);i++){
-    const prepared=prepareMatch(t,games[i],pool,i,fitness);
+    const prepared=prepareMatch(i>=league&&playoffsXI?{...t,sides:playoffsXI}:t,games[i],pool,i,fitness);
     const m=playMatch(games[i],prepared.sides,pool,matchSeed(t.seed,i),t.plans?.[i]??{pitch:t.defaultPitch},prepared.day);
     const impact=new Map<string,number>();
-    for(const side of prepared.sides)for(const id of side.xi){
+    for(const side of matchSides(prepared.sides,t.plans?.[i]??{},pool))for(const id of side.xi){
       if(!byId.has(id)){
         const entry={id,team:side.id,runs:0,wickets:0};
         stats.push(entry);byId.set(id,entry);
@@ -233,15 +262,17 @@ export function season(t:Tournament,players:Player[]){
       for(const ball of a.balls){
         if(t.conditions){
           impact.set(ball.bat,impact.get(ball.bat)!+ball.runs);
-          if(ball.out)impact.set(ball.bowl,impact.get(ball.bowl)!+25);
+          if(ball.out&&ball.dismissal!=="Run out")impact.set(ball.bowl,impact.get(ball.bowl)!+25);
         }
         byId.get(ball.bat)!.runs+=ball.runs;
-        if(ball.out)byId.get(ball.bowl)!.wickets++;
+        if(ball.out&&ball.dismissal!=="Run out")byId.get(ball.bowl)!.wickets++;
       }
       if(i>=league)continue;
       const line=table.find(l=>l.team===a.team)!;
       line.played++;if(m.winner===a.team){line.won++;line.points+=2}
-      line.runs+=a.runs;line.balls+=duration(a);line.allowed+=b.runs;line.bowled+=duration(b);
+      const adjusted=(inn:Innings)=>m.target&&inn===m.first?m.target-1:inn.runs;
+      const faced=(inn:Innings)=>m.target&&(inn===m.first||inn.wickets===10)?90:duration(inn);
+      line.runs+=adjusted(a);line.balls+=faced(a);line.allowed+=adjusted(b);line.bowled+=faced(b);
       line.nrr=6*(line.runs/line.balls-line.allowed/line.bowled);
     }
     if(t.conditions){

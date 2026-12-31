@@ -47,14 +47,14 @@ const phrases=[
 ];
 export function commentary(b:Ball,i:number){
   const choices=phrases[b.out?7:b.runs];
-  return choices[(i+b.score+b.wickets)%choices.length];
+  return (b.extra?b.extra+" + 1 · ":"")+(b.dismissal||choices[(i+b.score+b.wickets)%choices.length]);
 }
 
 // Only completed deliveries enter the curve. Never read the simulated winner before full time.
 export function Chances({game,count,complete,clubs}:{game:Match;count:number;complete:boolean;clubs:Clubs}){
   if(count<1)return null;
   const estimate=(i:number)=>{
-    const b=game.second.balls[i-1],left=120-i,need=game.first.runs+1-(b?.score??0),wk=10-(b?.wickets??0);
+    const b=game.second.balls[i-1],left=(game.target?90:120)-i,need=(game.target??game.first.runs+1)-(b?.score??0),wk=10-(b?.wickets??0);
     const par=left*(1.32+Math.min(4,wk)*.035)*Math.min(1,wk*16/Math.max(1,left));
     return Math.min(99,Math.max(1,Math.round(100/(1+Math.exp((need-par)/Math.max(3,Math.sqrt(left)*1.6))))));
   };

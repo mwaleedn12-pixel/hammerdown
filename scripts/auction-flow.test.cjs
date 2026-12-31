@@ -24,7 +24,7 @@ const rapid=process.argv.includes("--rapid")
 const compact=world || crowd || ipl || rapid || process.argv.includes("--compact")
 const isolated=compact || process.argv.includes("--isolated")
 const hostIndex=world?19:ipl?10:8, viewerIndex=hostIndex+1
-const clients=viewerIndex+(crowd?205:1)
+const clients=viewerIndex+(crowd?(process.argv.includes("--500")?491:205):1)
 let startSaving=false
 let patches=0, fullReads=0, renders=0
 const users=[], roots=[], sockets=[], times=[]

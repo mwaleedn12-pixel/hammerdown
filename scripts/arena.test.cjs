@@ -56,3 +56,31 @@ for(const mode in modes){
  }
  console.log("PASS",mode,g.year,g.retired.length);
 }
+
+const {contracted,exchanges,finalsTeams,tourGame}=require("@/lib/arena");
+const {rainTarget,makeSide,playMatch,matchSides}=require("@/lib/tournament");
+let club=newGame("career","iu",4398);
+while(slotOf(club)>=0)club=recruit(club,candidates(club)[0].id,Math.min(maxSpend(club),7));
+club.coach="Batting";club.sponsor="Win bonus";
+const initial=simulate(club,true),pair=exchanges(club)[0];
+club=finish({...club,exchange:[pair.give.id,pair.get.id]});
+assert.deepEqual(simulate(club).games.slice(0,6),initial.games);
+assert(finalsTeams(club)[0].some(x=>x.p.id===pair.get.id));
+const tour=tourGame(club);
+assert.equal(new Set(tour.squads.flat().map(x=>x.p.id)).size,44);
+assert.equal(simulate(tour).games.length,9);
+const next=offseason(club);
+const signed=renew(next,next.squads[0].slice(0,4).map(x=>x.p.id),3);
+assert.equal(contracted(signed).length,4);
+assert.throws(()=>renew({...signed,phase:"renew",year:3},[]));
+assert.equal(signed.funds[0],76+club.history[0].bonus);
+const pool=new Map(initial.players.map(p=>[p.id,p]));
+const sides=club.clubs.map(c=>makeSide(c,initial.players,11));
+const a=sides[0],out=a.xi[0],sub="standin";
+pool.set(sub,{...pool.get(out),id:sub});a.bench=[sub];
+const plan={sub:{[a.id]:[out,sub]},phases:{[a.id]:["Attack","Defend","Balanced"]}};
+assert(matchSides(sides,plan,pool)[0].xi.includes(sub));
+const rain=playMatch({home:a.id,away:sides[1].id,stage:"League"},sides,pool,5,plan,{detail:true,weather:"Rain delay",changes:[],readiness:{}});
+assert.equal(rain.target,rainTarget(rain.first.runs));assert(rain.second.balls.length<=90);
+for(const inn of [rain.first,rain.second])assert.equal(inn.runs,inn.balls.reduce((n,b)=>n+b.runs+Number(!!b.extra),0));
+console.log("PASS protected deals, transfer checkpoint, tour, substitution and interrupted chase");

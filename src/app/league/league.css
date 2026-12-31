@@ -1,0 +1,11 @@
+.hd .league :is(.arena-tile[aria-pressed=true],[data-skin]){box-shadow:inset 4px 0 #39c6fb;background-color:#138ec120}
+.hd .league [data-skin=Solar]{box-shadow:inset 4px 0 #ffac35;background-color:#eea12321}
+.hd .league [data-skin=Aurora]{box-shadow:inset 4px 0 #ba90ff;background-color:#975afa22}
+.hd .league .arena-tile[aria-pressed=true]{outline:2px solid var(--accent)}
+.hd .league .future-line{flex-wrap:wrap;padding:12px 14px;border-radius:12px;background-color:var(--wash);justify-content:space-between}
+.hd .league .future-hero>b{font-size:40px;font-variant-numeric:tabular-nums}
+.hd .league .future-box{overflow-wrap:anywhere}
+.hd .league .ad-btn{max-width:100%;white-space:normal;height:auto;min-height:44px}
+.hd .league .arena-tile{padding:12px 16px;gap:5px}
+.hd .league .arena-cards{grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr))}
+@media(max-width:540px){.hd .league .arena-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}

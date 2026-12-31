@@ -13,7 +13,7 @@ export function matchStar(game:Match){
   for(const innings of [game.first,game.second]){
     for(const ball of innings.balls){
       entry(ball.bat,innings.team).runs+=ball.runs;
-      if(ball.out)entry(ball.bowl,innings===game.first?game.second.team:game.first.team).wickets++;
+      if(ball.out&&ball.dismissal!=="Run out")entry(ball.bowl,innings===game.first?game.second.team:game.first.team).wickets++;
     }
   }
   return Array.from(byId.values()).sort((a,b)=>impact(b)-impact(a)||Number(b.team===game.winner)-Number(a.team===game.winner))[0];
@@ -36,10 +36,11 @@ export function readScore(game:Match,position:number){
   const runs=last?.score??0, wickets=last?.wickets??0;
   let standStart=count;
   while(standStart>0&&!innings.balls[standStart-1].out)standStart--;
-  const needed=chase?game.first.runs+1-runs:0;
+  const limit=chase&&game.target?90:120;
+  const needed=chase?Math.max(0,(game.target??game.first.runs+1)-runs):0;
   const complete=chase&&count===innings.balls.length;
-  return {innings,chase,count,last,runs,wickets,needed,complete,remaining:120-count,
-    rate:count?runs*6/count:0,required:chase&&!complete?needed*6/(120-count):0,
+  return {innings,chase,count,last,runs,wickets,needed,complete,remaining:limit-count,
+    rate:count?runs*6/count:0,required:chase&&!complete?needed*6/(limit-count):0,
     stand:runs-(innings.balls[standStart-1]?.score??0),standBalls:count-standStart};
 }
 
@@ -50,7 +51,7 @@ export function figures(balls:Ball[]){
     const a=batting.get(b.bat)??{runs:0,balls:0,out:false};
     const f=bowling.get(b.bowl)??{runs:0,balls:0,wickets:0};
     a.runs+=b.runs;a.balls++;a.out=b.out;
-    f.runs+=b.runs;f.balls++;f.wickets+=Number(b.out);
+    f.runs+=b.runs+(b.extra?1:0);f.balls++;f.wickets+=Number(b.out&&b.dismissal!=="Run out");
     batting.set(b.bat,a);bowling.set(b.bowl,f);
   }
   return {batting,bowling};
