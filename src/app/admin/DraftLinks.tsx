@@ -59,13 +59,13 @@ export function DraftLinks(){
     <div className="ad-wrap"><strong>{assigned.length} of {franchises.length} owners joined</strong>
       <small>One private link per team · Valid for 72 hours · Existing links stay valid when you generate missing ones.</small></div>
     {error&&<div className="ad-wrap" role="alert">{error}<button className="ad-btn" onClick={()=>update()}>Retry</button></div>}
-    <section className="ad-inset ad-wrap draft-viewers"><Eye/><div className="ad-grow"><strong>Viewer dashboard</strong>
+    <section className="ad-inset ad-wrap draft-viewers draft-card"><Eye/><div className="ad-grow"><strong>Viewer dashboard</strong>
       <small>Watch every pick · Read only · Code <b>{settings.roomCode}</b></small></div>
       <a className="ad-btn" target="_blank" rel="noopener noreferrer" href={watch}>Preview</a>
       {copyButton("viewer",watch,"Copy viewer link")}</section>
     <div className="draft-clubs">{franchises.map(t=>{
       const invite=links[t.id];
-      return <article className="ad-themed" style={colors(t)} key={t.id}>
+      return <article className="ad-themed draft-card" style={colors(t)} key={t.id}>
         <header className="ad-line"><Crest team={t}/><div className="ad-grow"><strong>{teamName(t)}</strong>
           <small>{t.isClaimed?t.ownerName||"Owner joined":completed?"Draft complete":invite?"Expires "+stamp(invite.expires):settings.aiOwners?.[t.id]?"AI · "+settings.aiOwners[t.id]:"Open seat"}</small></div></header>
         <div className="ad-wrap">{t.isClaimed?<><strong><Users size={16}/> Joined</strong>

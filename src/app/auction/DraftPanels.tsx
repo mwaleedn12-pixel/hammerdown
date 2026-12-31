@@ -5,6 +5,7 @@ import {useAuction} from "@/context/AuctionContext";
 import {CatalogueRows} from "@/components/CatalogueRows";
 import {draftTier,draftTiers} from "@/lib/franchiseAI";
 import {Crest,Photo,Badge} from "../admin/ui";
+import {playerColors} from "@/components/PlayerIdentity";
 import {colors,stamp} from "../admin/model";
 import {Grades,Shortlist,Rating,Exchanges} from "./DraftExtras";
 import {OwnerDashboard} from "./OwnerDashboard";
@@ -44,7 +45,7 @@ export function DraftPool({setup,saved=false}:{saved?:boolean;setup?:{players:Pl
       {!rows.length&&<p>No players match these filters.</p>}
       <CatalogueRows items={rows} className="hd-list-batch draft-grid" render={p=>{
         const team=franchises.find(t=>t.id===p.soldToFranchiseId);
-        return <div className="future-row" key={p.id}><Photo p={p}/><div className="ad-grow"><b>{p.name}</b>
+        return <div className="future-row draft-card" style={team?colors(team):playerColors(p)} key={p.id}><Photo p={p}/><div className="ad-grow"><b>{p.name}</b>
           <small>{p.category} · {p.primaryRole} · {p.nationality}</small><Rating p={p}/></div>
           {team?<Crest team={team}/>:setup?<button className="ad-btn" disabled={setup.locked} aria-label={"Edit "+p.name} onClick={()=>setup.edit(p)}>Edit</button>:mine&&<button aria-label={"Shortlist "+p.name} aria-pressed={wanted.has(p.id)} className="ad-btn" disabled={wishlistBusy} onClick={()=>app.toggleWatchlist(mine.id,p.id)}>
             <Heart fill={wanted.has(p.id)?"currentColor":"none"}/></button>}
@@ -64,7 +65,7 @@ export default function DraftPanels({tab}:{tab:string}){
   const rules=<section className="future-box"><h2>Round guide</h2>
     <p>{d.snake?"The order reverses each round.":"The draw order repeats each round."} Each team has {d.seconds}s per pick. An expired turn triggers an automatic pick.</p>
     {d.retained&&<p>Round one is reserved for returning players. Live picks begin in round two.</p>}
-    {draftTiers.map(t=><div key={t} className="future-row"><b>{t}</b><span>Rounds {Array.from({length:18},(_,i)=>i+1).filter(r=>draftTier(r)===t).join(", ")}</span></div>)}
+    {draftTiers.map(t=><div key={t} className="future-row draft-card" data-tier={t}><b>{t}</b><span>Rounds {Array.from({length:18},(_,i)=>i+1).filter(r=>draftTier(r)===t).join(", ")}</span></div>)}
     <p>Pick 18 players including 3–6 overseas, at least two local uncapped players and one wicketkeeper. Emerging rounds are for local uncapped players. Supplementary rounds are open.</p>
     <p>If no eligible player remains in the current category, the pool opens to other eligible players. Teams can exchange future picks within the same round.</p>
   </section>;
@@ -87,7 +88,7 @@ export default function DraftPanels({tab}:{tab:string}){
     {!picks.length&&<p>The first selection will appear here.</p>}
     {picks.slice(-limit).reverse().map(({player,team,auto,retained},i)=>{
       const p=byId.get(player), club=franchises.find(t=>t.id===team), num=picks.length-i;
-      return p&&club&&<div className="future-row" key={player}><b>#{num}</b><Photo p={p}/>
+      return p&&club&&<div className="future-row draft-card" style={colors(club)} key={player}><b>#{num}</b><Photo p={p}/>
         <div className="ad-grow"><b>{p.name}</b><small>{club.name} · {retained?'Retained':draftTier(Math.ceil(num/n))}{auto?" · Auto":""}</small></div><Crest team={club}/></div>;
     })}
   </section>;
@@ -99,20 +100,20 @@ export default function DraftPanels({tab}:{tab:string}){
         return p&&pick.team===t.id?[{p,i}]:[];
       });
       return <section id={"draft-club-"+t.id} key={t.id} className="future-box draft-roster" style={colors(t)}>
-        <div className="ad-line"><Crest team={t}/><div className="ad-grow"><h2>{t.name}</h2>
+        <div className="ad-line draft-card"><Crest team={t}/><div className="ad-grow"><h2>{t.name}</h2>
           <small>{t.ownerName||(settings.aiOwners?.[t.id]?"AI · "+settings.aiOwners[t.id]:"Open seat")}</small></div><b>{squad.length}/18</b></div>
         <progress value={squad.length} max={18} aria-label={t.name+" picks"}/>
         <div className="ad-wrap"><Badge>{squad.filter(({p})=>p.isOverseas).length} overseas</Badge>
           <Badge>{squad.filter(({p})=>p.isUncapped&&!p.isOverseas).length} emerging</Badge>
           <Badge>{squad.filter(({p})=>p.primaryRole==="Wicketkeeper").length} keepers</Badge></div>
-        {!compact&&squad.map(({p,i})=><div className="future-row" key={p.id}><Photo p={p}/><div className="ad-grow"><b>{p.name}</b>
+        {!compact&&squad.map(({p,i})=><div className="future-row draft-card" key={p.id}><Photo p={p}/><div className="ad-grow"><b>{p.name}</b>
           <small>#{i+1} · {picks[i].retained?'Retained':draftTier(Math.floor(i/n)+1)} · {p.primaryRole}</small></div><Rating p={p}/></div>)}
       </section>;
     })}
   </div>;
   if(tab==="squad"||tab==="teams")return <div className="future">{squads(tab==="squad"&&!!mine)}</div>;
   return <div className="future">
-    <section className="future-hero"><div><small>{role==="admin"?"HOST DASHBOARD":mine?"OWNER DASHBOARD":"VIEWER DASHBOARD"}</small>
+    <section className="future-hero draft-card" style={mine?colors(mine):undefined}><div><small>{role==="admin"?"HOST DASHBOARD":mine?"OWNER DASHBOARD":"VIEWER DASHBOARD"}</small>
       <h2>{done?"Draft complete":next===picks.length?"Your turn to pick":next>=0?"Your next pick · #"+(next+1):d.order?auctionStatus+" · Round "+(Math.floor(picks.length/n)+1):stamp(settings.scheduledStartTime)}</h2>
       <p>{n} franchises · {picks.length} of {18*n} picks · {d.seconds}s per turn</p></div>
       <div className="ad-wrap">{mine&&<a href="#wishlist" className="ad-btn">My shortlist</a>}<a href="#room" className="ad-btn ad-go">Open draft board →</a></div>

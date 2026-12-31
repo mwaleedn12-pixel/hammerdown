@@ -16,6 +16,7 @@ async function inspect(page,selector,animated) {
       stripes:style.backgroundImage.includes("repeating-linear-gradient"),
       bands:band.backgroundImage.includes("linear-gradient"),
       duration:band.transitionDuration,opacity:band.opacity,translate:band.transform,
+      photo:getComputedStyle(el.querySelector(".ad-face,.ad-crest")||el).transform,
       size:[el.offsetWidth,el.offsetHeight]
     };
   });
@@ -30,6 +31,7 @@ async function inspect(page,selector,animated) {
     assert(hover.duration.includes("0.42s"),selector+" has incorrect timing "+hover.duration);
     assert.notEqual(hover.translate,initial.translate,selector+" sweep did not move");
     assert.equal(hover.opacity,"1");
+    if(selector===".draft-option")assert.notEqual(hover.photo,initial.photo,"draft portrait did not lift");
   }else{
     assert.equal(hover.translate,initial.translate);
     assert.equal(hover.duration,"0s");
@@ -77,6 +79,35 @@ async function inspect(page,selector,animated) {
       await click("Light");
       await click("Done");
       await check("light");
+      await click("Start draft");
+      await page.locator(".draft-option").first().waitFor();
+      await page.locator(".future-turn").filter({hasText:"YOUR PICK"}).waitFor();
+      assert.equal(await page.locator(".future-slot.draft-card").count(),144);
+      if(width>700){
+        await inspect(page,".draft-option",true);
+        await check("draft-hover");
+        await inspect(page,".future-slot:disabled",true);
+        await inspect(page,".future-line.draft-card",true);
+        await page.emulateMedia({reducedMotion:"reduce"});
+        await inspect(page,".draft-option",false);
+      }
+      const option=page.locator(".draft-option").first();
+      const player=await option.locator(".ad-grow b").first().innerText();
+      await option.getByRole("button",{name:/Shortlist/}).click();
+      await page.getByText(/Private shortlist · 1/).click();
+      await page.locator(".future-feed .draft-card").first().waitFor();
+      await option.scrollIntoViewIfNeeded();
+      await check("draft-pool");
+      if(width<700){
+        await option.getByText("Select",{exact:true}).click();
+        const confirm=page.locator(".draft-confirm");
+        assert(await confirm.evaluate(el=>getComputedStyle(el).backgroundImage.includes("repeating-linear-gradient")));
+        assert.equal(await confirm.locator("b").innerText(),player);
+        await click("Pick now");
+      }else await option.getByText("Pick",{exact:true}).click();
+      await page.locator(".pick-reveal.draft-card").filter({hasText:player}).waitFor();
+      await check("draft-pick");
+      await page.emulateMedia({reducedMotion:"no-preference"});
       await page.goto(root+"/arena");
       await page.locator(".arena-tile").first().waitFor();
       await check("solo");

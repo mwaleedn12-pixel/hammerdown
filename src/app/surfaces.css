@@ -81,7 +81,8 @@ body .hd[data-theme] :where(
   .hc-modes>div>a,.hd-grid article,.hd-reviews article,
   .hc-choice,.ad-choices>button,.hd-choice,.hd-opening-tabs>button,
   .training-team,.training-format,.training-resume,.arena-tile,.arena-resume,
-  .arena-score,.rank-options>button,.future-slot,button.future-line,.draft-option,
+  .arena-score,.rank-options>button,.draft-card,
+  .draft-head .ad-tabs>button,.draft-head>.ad-wrap>.ad-btn,.draft-stadium>.ad-wrap>.ad-btn,
   .hd-trade-rules label,.hd-room-summary,.hd-email,.ad-history>summary,.future-box>summary,
   .ad-auction,.ad-task,.ad-pick:not(.hd-sweep),.ad-roles>button
 ){
@@ -104,8 +105,11 @@ body .hd[data-theme] :where(
     transition:var(--hd-sweep-ease,none);
     opacity:.46;
   }
-  &:is(:disabled,[aria-disabled=true])::after{display:none}
-  &:not(:disabled,[aria-disabled=true]):is(:hover,:focus-visible)::after{
+  /* Board cells remain readable to spectators, even when swaps are locked. */
+  &:is(:disabled,[aria-disabled=true]):not(.future-slot)::after{display:none}
+  &:not(:disabled,[aria-disabled=true]):is(:hover,:focus-visible)::after,
+  &.future-slot:hover::after,
+  &.draft-card:has(:focus-visible)::after{
     transform:var(--hd-hover);
     opacity:var(--hd-intensity);
   }
@@ -149,7 +153,7 @@ body .hd[data-theme] :is(.arena-tile,.hd-opening-tabs>button):nth-child(4n){--st
 body .hd[data-theme] .arena-tile-head>svg{
   color:var(--stripe-a);background:#091b31;border-color:color-mix(in srgb,var(--stripe-a) 50%,transparent)
 }
-body .hd[data-theme] :is(.draft-option,button.future-line,.arena-score,.ad-task,.future-slot,.ad-pick:not(.hd-sweep),.hd-trade-rules label){
+body .hd[data-theme] :is(.arena-score,.ad-task,.ad-pick:not(.hd-sweep),.hd-trade-rules label){
   background-image:var(--hd-fine);
 }
 @media(max-width:640px){
@@ -195,7 +199,74 @@ body .hd[data-theme] :is(.training-team,.training-format,.arena-tile,.hc-choice,
 
 @media (hover:none) and (prefers-reduced-motion:no-preference){
   body .hd[data-theme][data-motion=on] :is(.training-team,.training-format,.hc-choice,.hc-modes>div>a,.arena-tile,
-      .arena-resume,.hd-opening-tabs>button,.hd-choice,.ad-auction,.ad-choices>button,.hd-room-summary):active:not(:disabled)::after{
+      .arena-resume,.hd-opening-tabs>button,.hd-choice,.ad-auction,.ad-choices>button,.hd-room-summary,.draft-card):active:not(:disabled)::after{
     transform:translateX(0);opacity:.84;
   }
+}
+
+/* Draft uses the Teams sweep on individual cards, leaving scroll containers,
+   sticky controls and the pick clock in their original positions. */
+body .hd[data-theme] .draft-card{
+  --edge:linear-gradient(90deg,var(--stripe-a) 64%,var(--stripe-b) 64%);
+  --shade:linear-gradient(115deg,var(--glint),transparent 78%);
+  min-width:0;
+  background:var(--hd-fine),var(--shade),var(--hd-fill);
+  border:1px solid color-mix(in srgb,var(--stripe-a) 38%,var(--stroke));
+  border-radius:13px;
+  &>.ad-face,&>.ad-crest,&>header>.ad-crest,&.draft-viewers>svg{
+    transition:var(--hd-sweep-ease,none);
+  }
+  &:is(.future-row,.ad-line,.ad-wrap:not(.draft-live,.draft-viewers),summary){
+    padding:10px 12px;
+    border-inline-start:3px solid var(--stripe-a);
+  }
+  &+.draft-card:where(.future-pool *,.future-feed *,.draft-forecast *){
+    margin-top:6px;
+  }
+  &:is(.future-seat,.future-last,.future-hero,.draft-live,.draft-viewers,.draft-clubs>article,.draft-presence>a,.draft-roster>.ad-line){
+    background:var(--edge) top center / 100% 3px no-repeat,var(--hd-fine),var(--shade),var(--hd-fill);
+  }
+  &:is(.future-last,.future-hero,.draft-clubs>article,.draft-viewers){border-radius:19px}
+  &:is([data-active=true],[data-turn=true],[data-selected=true]){
+    border-color:var(--stripe-a);
+    box-shadow:inset 0 0 0 1px var(--stripe-a),inset 0 0 34px var(--glint);
+  }
+  &.future-slot{
+    min-width:128px;
+    border-left:3px solid var(--stripe-a);
+    border-radius:10px;
+  }
+  &.future-turn::before{inset:0}
+  &.future-turn{border-left:3px solid var(--stripe-a)}
+  &[data-tier=Platinum]{--stripe-a:#79e0ff;--stripe-b:#ccc8ff}
+  &[data-tier=Diamond]{--stripe-a:#ab9fff;--stripe-b:#62b5ff}
+  &[data-tier=Gold]{--stripe-a:#ffcb56;--stripe-b:#ff905e}
+  &[data-tier=Silver]{--stripe-a:#bad0e4;--stripe-b:#829abb}
+  &[data-tier=Emerging]{--stripe-a:#66e994;--stripe-b:#a1eb65}
+  &[data-tier=Supplementary]{--stripe-a:#ff979a;--stripe-b:#ffb761}
+}
+@media (hover:hover) and (pointer:fine){
+  body .hd[data-theme] .draft-card:is(:hover,:focus-visible,:has(:focus-visible)):not(:disabled),
+  body .hd[data-theme] .future-slot.draft-card:disabled:hover{
+    border-color:var(--stripe-a);
+    box-shadow:inset 0 40px 65px -30px var(--glint),0 5px 16px -6px var(--glint);
+    &>.ad-face,&>.ad-crest,&>header>.ad-crest,&.draft-viewers>svg{
+      transform:var(--hd-lift,none);
+    }
+  }
+}
+@media(max-width:640px){
+  body .hd[data-theme] .draft-card:is(.future-row,.ad-line){padding:9px 8px}
+}
+
+/* Keep the sticky selection bar opaque over the scrolling player list. */
+body .hd[data-theme] .draft-stadium .draft-confirm{
+  background:var(--hd-fine),var(--hd-fill);
+  border:1px solid var(--accent);
+  box-shadow:0 5px 15px #0002;
+}
+body .hd[data-theme] .draft-stadium .draft-confirm>b{
+  color:var(--title);
+  min-width:0;
+  overflow-wrap:break-word;
 }

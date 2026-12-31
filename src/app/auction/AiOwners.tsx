@@ -1,3 +1,4 @@
+import {colors} from "../admin/model";
 import { useState } from "react";
 import {personalities} from "@/lib/ratings";
 import { Bot } from "lucide-react";
@@ -25,7 +26,7 @@ export function AiOwners(){
       <div className="ad-wrap"><button className="ad-btn" onClick={()=>edit(fill("Medium"))}>Fill empty seats</button>
         <button className="ad-btn" onClick={()=>edit({})}>Clear all</button></div>
       <label className="ad-line"><input type="checkbox" checked={cover} onChange={e=>allow(e.target.checked)}/> Allow owners to opt into AI cover after 35s offline</label>
-      {franchises.map((t,i)=><div key={t.id} className="ad-wrap">
+      {franchises.map((t,i)=><div key={t.id} className="ad-wrap draft-card" style={colors(t)}>
         <Crest team={t}/><strong className="ad-grow">{t.name}</strong>
         {!free.includes(t)?<small>{t.ownerName||"Team owner"}</small>:
         <span className="ad-field"><select aria-label={t.name+" difficulty"} value={seats[t.id]??""} onChange={e=>{

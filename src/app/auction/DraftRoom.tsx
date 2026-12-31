@@ -7,6 +7,7 @@ import { aiLevel, draftTier, eligibleDraft } from "@/lib/franchiseAI";
 import { CatalogueRows } from "@/components/CatalogueRows";
 import { Crest, Photo } from "../admin/ui";
 import { AiOwners } from "./AiOwners";
+import {playerColors} from "@/components/PlayerIdentity";
 import {colors} from "../admin/model";
 import {recommendations, ratingsFor} from "@/lib/ratings";
 import {Lottery, Grades, Shortlist, Exchanges, Rating} from "./DraftExtras";
@@ -121,7 +122,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
       {host && paused && <p>{swap===null?"Select two unused slots in the same round to exchange picks.":"Choose the second slot, or select the first one again to cancel."}</p>}
       <div className="future-table"><table><tbody>{Array.from({length:18},(_,r)=><tr key={r}>
         <th>{r+1} · {draftTier(r+1)}</th>{board.slice(r*n,r*n+n).map(({team:t,pos,pick:p})=>{
-          return <td key={pos}><button className="future-slot" style={colors(t)} data-selected={pos===swap||pos===k} disabled={busy||!host||!!p||!paused||(swap!==null&&Math.floor(swap/n)!==r)}
+          return <td key={pos}><button className="future-slot draft-card" style={colors(t)} data-selected={pos===swap||pos===k} disabled={busy||!host||!!p||!paused||(swap!==null&&Math.floor(swap/n)!==r)}
             onClick={()=>{if(swap===null)setSwap(pos);else if(swap===pos)setSwap(null);else void command("swap",swap+","+pos)}}>
             <b>{t.shortName}</b>{p?byId.get(p.player)?.name:"Pick "+(pos+1)}</button></td>
         })}</tr>)}</tbody></table></div></section>),[board,n,host,paused,swap,busy,k,byId,d.revision]);
@@ -137,7 +138,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
         <h1>{done?"Draft complete":team ? draftTier(round)+" · Round "+round:settings.name}</h1>
         <p>{k} of {n*18} selected · 18 per squad · 3–6 overseas · 2 local uncapped · 1 keeper minimum</p>
       </div>
-      {team && <div className="future-turn" style={colors(team)}><Crest team={team}/><div><small>{paused?"PAUSED":aiLevel(settings,team)||standIns.includes(team.id)?"AI PICK":team.id===activeFranchise?.id?"YOUR PICK":"ON THE CLOCK"}</small><h2>{team.name}</h2></div>
+      {team && <div className="future-turn draft-card" style={colors(team)}><Crest team={team}/><div><small>{paused?"PAUSED":aiLevel(settings,team)||standIns.includes(team.id)?"AI PICK":team.id===activeFranchise?.id?"YOUR PICK":"ON THE CLOCK"}</small><h2>{team.name}</h2></div>
         {live && <Timer key={d.revision} deadline={d.deadline!} now={serverNow}/>}</div>}
     </header>
     <div className="ad-wrap">
@@ -154,7 +155,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
     </div>
     {error && <p role="alert" className="ad-note">{error}</p>}
     {turns.length>0 && !k && <Lottery teams={turns.slice(0,n).map(id=>club(id)!)}/>}
-    {latest && <div key={k} className="future-last pick-reveal" role="status" style={colors(club(last.team)!)}>
+    {latest && <div key={k} className="future-last pick-reveal draft-card" role="status" style={colors(club(last.team)!)}>
       <Photo p={latest} full/><div className="ad-grow"><small>#{k} · {latest.primaryRole} · {ratingsFor(latest).overall} OVR (est.)</small>
         <h2>{latest.name}</h2>{club(last.team)?.name} {last.retained?"· Retained":last.auto?"· Auto-pick":""}</div><Crest team={club(last.team)!}/></div>}
     {done && <Grades teams={franchises} players={players}/>}
@@ -164,10 +165,10 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
       {!local && <Exchanges d={d} teams={franchises} mine={activeFranchise.id} command={command} busy={busy}/>}
     </>}
     {d.retained&&<details className="future-box"><summary>Season retentions · First round reserved</summary>
-      {franchises.map(t=><div className="future-row" key={t.id}><Crest team={t}/><b className="ad-grow">{t.name}</b>{byId.get(d.retained![t.id])?.name}</div>)}</details>}
+      {franchises.map(t=><div className="future-row draft-card" style={colors(t)} key={t.id}><Crest team={t}/><b className="ad-grow">{t.name}</b>{byId.get(d.retained![t.id])?.name}</div>)}</details>}
     {!d.order && <div className="future-box"><h2>Draft night</h2><p>The opening order is drawn at random. Three rounds each of Platinum, Diamond and Gold precede five Silver, two Emerging and two Supplementary rounds. If a tier runs out, the turn opens to all eligible players.</p>
       <p>Owners can rank players in the Player pool. Automatic picks prioritise eligible shortlisted players, then squad needs.</p>
-      <div className="ad-wrap">{franchises.map(t=><div className="future-seat" key={t.id}><Crest team={t}/>{t.shortName} · {aiLevel(settings,t)?"AI "+aiLevel(settings,t):t.ownerName||"Manual"}</div>)}</div></div>}
+      <div className="ad-wrap">{franchises.map(t=><div className="future-seat draft-card" style={colors(t)} key={t.id}><Crest team={t}/>{t.shortName} · {aiLevel(settings,t)?"AI "+aiLevel(settings,t):t.ownerName||"Manual"}</div>)}</div></div>}
     {team && <div className="future-layout">
       <section className="future-box">
         <div className="ad-wrap"><h2>{pool.open?"Open choice":draftTier(round)} · {rows.length}</h2>
@@ -186,7 +187,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
           {!rows.length && <div className="draft-empty"><p role="status">{!pool.players.length?"No eligible players left.":wish&&!term?"No eligible shortlisted players.":"No matching players."}</p>
             {!!pool.players.length&&<button className="ad-btn" onClick={()=>{filter(false);search("");picker.current?.focus()}}>Show eligible players</button>}</div>}
           <CatalogueRows items={rows} className="hd-list-batch" render={p=>
-            <div key={p.id} className="future-row draft-option" data-active={focus===p.id}><Photo p={p}/><div className="ad-grow">
+            <div key={p.id} className="future-row draft-option draft-card" style={playerColors(p)} data-active={focus===p.id}><Photo p={p}/><div className="ad-grow">
               <b>{p.name}</b><small>{p.primaryRole} · {p.nationality}</small><Rating p={p}/></div>
               {activeFranchise && <button className="ad-btn" aria-label={"Shortlist "+p.name} disabled={app.wishlistBusy} aria-pressed={wanted.has(p.id)}
                 onClick={()=>app.toggleWatchlist(activeFranchise.id,p.id)}><Heart size={16} fill={wanted.has(p.id)?"currentColor":"none"}/></button>}
@@ -196,13 +197,13 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
       </section>
       <aside className="future-box">
         <h2>Suggested for {team.shortName}</h2>
-        {tips.map(({p,reason})=><button key={p.id} className="future-row future-line" onClick={()=>{filter(false);search(p.name);select(p.id);picker.current?.scrollIntoView({block:"center"})}}>
+        {tips.map(({p,reason})=><button key={p.id} className="future-row future-line draft-card" style={playerColors(p)} onClick={()=>{filter(false);search(p.name);select(p.id);picker.current?.scrollIntoView({block:"center"})}}>
           <Photo p={p}/><span className="ad-grow"><b>{p.name}</b><small>{reason}</small></span>↗</button>)}
-        <details className="draft-forecast"><summary>Projected picks</summary>
+        <details className="draft-forecast"><summary className="draft-card">Projected picks</summary>
           <small>Estimates based on eligible players and team balance. Private lists are excluded.</small>
-          {forecasts.map(({id,pick},i)=>pick&&<div key={i} className="ad-line"><Photo p={pick}/><b>{pick.name}</b><small>{club(id)?.shortName}</small></div>)}
+          {forecasts.map(({id,pick},i)=>pick&&<div key={i} className="ad-line draft-card" style={playerColors(pick)}><Photo p={pick}/><b>{pick.name}</b><small>{club(id)?.shortName}</small></div>)}
         </details>
-        <h2>Next up</h2>{turns.slice(k+1,k+5).map((id,i)=><div className="future-row" key={i}>
+        <h2>Next up</h2>{turns.slice(k+1,k+5).map((id,i)=><div className="future-row draft-card" style={colors(club(id)!)} key={i}>
         <Crest team={club(id)!}/><b>{club(id)?.name}</b><small>#{k+i+2}</small></div>)}
         <h2>{team.shortName} · {team.squadCount}/18</h2>
         <small>{["Platinum","Diamond","Gold","Silver","Emerging","Supplementary"].map(t=>t+" "+turns.filter((id,i)=>i>=k&&id===team.id&&draftTier(Math.floor(i/n)+1)===t).length).join(" · ")} left</small>

@@ -52,7 +52,7 @@ export default function DraftHeader({tab}:{tab:string}){
     </div>
     {issue&&<small role="status">{issue}</small>}
     <div className="draft-presence">{franchises.map(t=>
-      <a href="#teams" key={t.id} style={colors(t)} data-turn={turn?.id===t.id}
+      <a className="draft-card" href="#teams" key={t.id} style={colors(t)} data-turn={turn?.id===t.id}
         title={t.name+" · "+(t.ownerName||settings.aiOwners?.[t.id]||"Open seat")} onClick={e=>{
           e.preventDefault();
           if(tab==="teams")document.getElementById("draft-club-"+t.id)?.scrollIntoView({block:"center"});
@@ -61,7 +61,7 @@ export default function DraftHeader({tab}:{tab:string}){
         <Crest team={t}/><div><b>{t.shortName}</b>
         <small data-online={present.has(t.id)}>{ready.has(t.id)?"Ready":present.has(t.id)?"Online":t.isClaimed?"Away":settings.aiOwners?.[t.id]?"AI":"Open"}</small></div>
       </a>)}</div>
-    {turn&&tab!=="room"&&<a className="ad-wrap draft-live" href="#room" style={colors(turn)}>
+    {turn&&tab!=="room"&&<a className="ad-wrap draft-live draft-card" href="#room" style={colors(turn)}>
       <b className="ad-grow">{auctionStatus==="Paused"?"Paused":turn.id===mine?.id?"Your pick":turn.name+" picking"} · Pick {count+1}</b>
       {auctionStatus==="Live"&&draft.deadline&&<Timer deadline={draft.deadline} now={serverNow??Date.now}/>} Open board →
     </a>}

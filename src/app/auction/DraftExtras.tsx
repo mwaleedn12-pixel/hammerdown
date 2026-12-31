@@ -1,13 +1,14 @@
 import {useState} from "react";
 import type {AuctionSettings,Franchise,Player,WatchlistItem} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
+import {playerColors} from "@/components/PlayerIdentity";
 import {colors} from "../admin/model";
 import {draftGrade,ratingsFor} from "@/lib/ratings";
 
 type Draft=NonNullable<AuctionSettings["draft"]>;
 export function Lottery({teams}:{teams:Franchise[]}){
   return <div className="future-box lottery"><small>FIRST ROUND · DRAW ORDER</small>
-    <div className="ad-wrap">{teams.map((t,i)=><div className="future-seat" style={{...colors(t),animationDelay:i*135+"ms"}} key={t.id}>
+    <div className="ad-wrap">{teams.map((t,i)=><div className="future-seat draft-card" style={{...colors(t),animationDelay:i*135+"ms"}} key={t.id}>
       <b>{i+1}</b><Crest team={t}/>{t.shortName}</div>)}</div></div>;
 }
 
@@ -16,7 +17,7 @@ export function Grades({teams,players}:{teams:Franchise[];players:Player[]}){
     <small>Simulation estimate · 80% player strength, 20% role balance</small>
     <div className="future-pair">{teams.map(t=>({t,...draftGrade(players.filter(p=>p.soldToFranchiseId===t.id))}))
       .sort((a,b)=>b.score-a.score).map(({t,grade,score})=>
-        <div className="future-last" style={colors(t)} key={t.id}><Crest team={t}/><b className="ad-grow">{t.name}</b><strong>{score}/100 · {grade}</strong></div>)}</div>
+        <div className="future-last draft-card" style={colors(t)} key={t.id}><Crest team={t}/><b className="ad-grow">{t.name}</b><strong>{score}/100 · {grade}</strong></div>)}</div>
   </section>;
 }
 
@@ -33,7 +34,7 @@ export function Shortlist({items,save,find,busy}:{items:WatchlistItem[];save:(it
     <p>Move favourites into priority order. On timeout the first eligible player is selected.</p>
     <div className="future-feed">{ordered.map((w,i)=>{
       const p=find.get(w.playerId)!;
-      return <div className="future-row" key={w.playerId}>{i+1}<Photo p={p}/><b className="ad-grow">{p.name}</b>
+      return <div className="future-row draft-card" style={playerColors(p)} key={w.playerId}>{i+1}<Photo p={p}/><b className="ad-grow">{p.name}</b>
         {[-1,1].map(delta=><button className="ad-btn" key={delta} disabled={busy||!ordered[i+delta]}
           aria-label={p.name+(delta<0?" up":" down")} onClick={()=>move(i,i+delta)}>{delta<0?"↑":"↓"}</button>)}
       </div>
@@ -44,20 +45,25 @@ export function Shortlist({items,save,find,busy}:{items:WatchlistItem[];save:(it
 export function Exchanges({d,teams,mine,command,busy}:{d:Draft;teams:Franchise[];mine:string;command:(op:string,choice:string)=>Promise<void>;busy:boolean}){
   const [give,set]=useState(-1);
   const k=d.picks?.length??0,order=d.order??[],n=teams.length;
-  const name=(id:string)=>teams.find(t=>t.id===id)?.shortName;
+  const club=(id:string)=>teams.find(t=>t.id===id);
+  const name=(id:string)=>club(id)?.shortName;
+  const offerColors=(id:string)=>{
+    const t=club(id);
+    return t && colors(t);
+  };
   const available=order.map((id,i)=>({id,i})).filter(x=>x.i>k&&!d.offers?.some(o=>o.give===x.i||o.take===x.i));
   const own=available.filter(x=>x.id===mine);
   const incoming=d.offers?.filter(o=>[o.from,o.to].includes(mine))??[];
   return <section className="future-box">
-    {incoming.map(o=><div className="ad-wrap" key={o.give}>
+    {incoming.map(o=><div className="ad-wrap draft-card" style={offerColors(o.from===mine?o.to:o.from)} key={o.give}>
       <strong>{name(o.from)} offers #{o.give+1} for {name(o.to)}’s #{o.take+1}</strong>
       {(mine===o.to?["accept","decline"]:["cancel"]).map(op=><button className={"ad-btn "+(op==="accept"?"ad-go":"")} key={op}
         disabled={busy} onClick={()=>command(op,o.give+","+o.take)}>{op[0].toUpperCase()+op.slice(1)}</button>)}</div>)}
-    <details><summary>Trade a future pick</summary><p>Exchange two unused picks in the same round. Offers expire when either pick goes on the clock.</p>
+    <details><summary className="draft-card">Trade a future pick</summary><p>Exchange two unused picks in the same round. Offers expire when either pick goes on the clock.</p>
       <div className="ad-wrap"><select aria-label="Your slot" value={own.some(x=>x.i===give)?give:-1} onChange={e=>set(+e.target.value)}>
         <option value={-1}>Choose your pick</option>{own.map(x=><option key={x.i} value={x.i}>Round {Math.floor(x.i/n)+1} · #{x.i+1}</option>)}</select>
         {own.some(x=>x.i===give)&&available.filter(x=>x.id!==mine&&Math.floor(x.i/n)===Math.floor(give/n)&&teams.some(t=>t.id===x.id&&(t.isClaimed||t.claimedByUserId))).map(x=>
-          <button key={x.i} disabled={busy} className="ad-btn" onClick={()=>command("offer",give+","+x.i)}>Offer to {name(x.id)} · #{x.i+1}</button>)}
+          <button key={x.i} disabled={busy} className="ad-btn draft-card" style={offerColors(x.id)} onClick={()=>command("offer",give+","+x.i)}>Offer to {name(x.id)} · #{x.i+1}</button>)}
         {!teams.some(t=>t.id!==mine&&(t.isClaimed||t.claimedByUserId))&&<small>Another owner must join to receive offers.</small>}
       </div>
     </details></section>;

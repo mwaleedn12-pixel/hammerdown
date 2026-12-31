@@ -98,6 +98,8 @@ async function test(){
    assert.equal(made.franchises.length,8);
    Object.assign(app,made);
    await mount(()=>React.createElement(DeskContext.Provider,{value:{room:app,active:true,setInvite:()=>{}}},React.createElement(Links)));
+   const cards=()=>view.root.findAll(node=>typeof node.type==="string"&&node.props.className?.split(" ").includes("draft-card"));
+   assert.equal(cards().filter(c=>c.type==="article"&&c.props.style["--tone"]).length,8);
    await click(buttons("Generate missing")[0]);
    assert.equal(buttons("Copy private")[0].props.disabled,false);
    assert.equal(buttons("Copy private").length,8);
@@ -116,6 +118,7 @@ async function test(){
    for(const role of ["admin","spectator","team_owner"]){
      app.role=role;app.activeFranchise=role==="team_owner"?app.franchises[0]:null;
      await mount(Header,{tab:"dashboard"});
+     assert.equal(cards().filter(c=>c.props.href==="#teams"&&c.props.style["--tone"]).length,8);
      assert.equal(text(view.root).includes("Setup & links"),role==="admin");
      assert.equal(!!buttons("My squad").length,role==="team_owner");
      assert.equal(!!buttons("Pick trades").length,role==="team_owner");
@@ -124,7 +127,11 @@ async function test(){
      await mount(Panel,{tab:"teams"});
      assert.equal(view.root.findAllByType("progress").length,8);
      assert(!text(view.root).includes("Purse"));
+     assert.equal(cards().length,8);
+     await mount(Panel,{tab:"rules"});
+     assert.equal(cards().filter(c=>c.props["data-tier"]).length,6);
      await mount(Panel,{tab:"players"});
+     assert(cards().some(c=>c.props.style?.["--tone"]),"player cards carry their colours");
      assert.equal(view.root.findAllByType("button").some(b=>b.props["aria-label"]?.startsWith("Shortlist ")),role==="team_owner");
    }
    console.log("PASS host, viewer and owner navigation, role controls, squads and private pool");
