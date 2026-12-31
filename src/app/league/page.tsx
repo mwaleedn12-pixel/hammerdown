@@ -1,8 +1,9 @@
 "use client";
 import {useSecondsLeft} from "@/components/useSecondsLeft";
+import {CreditOffer} from "@/components/CreditOffer";
 import {GameNav} from "@/components/GameNav";
 import {useEffect,useState,useRef} from "react";
-import {Radio,Wifi,RefreshCw,Minus,Plus,LockKeyhole,Trophy,Users,Check,Copy,Flame,Shield} from "lucide-react";
+import {Radio,Wifi,RefreshCw,LockKeyhole,Trophy,Users,Check,Copy,Flame,Shield} from "lucide-react";
 import {modes,type Mode} from "@/lib/gameModes";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import {getSupabase} from "@/lib/supabase";
@@ -230,12 +231,7 @@ function Online({id}:{id:string}){
       {me.locked&&<div className="ad-wrap league-locked" role="status"><LockKeyhole size={18}/>Selection confirmed · {waiting.length?"Waiting for "+waiting.join(", "):"Finishing the round…"}</div>}
       <details><summary>How this round works</summary><p>{world?"Select a player for your nation.":"Highest offer wins each contested player. Ties rotate by round. A losing offer signs the best remaining card for one credit."} {g.mode==="blind"?"Offers are sealed.":""} {g.cover?"Missed picks use AI.":"An offline owner can hold the round until they rejoin."}</p></details>
       {!me.locked&&<>
-        {!world&&<div className="league-offer">
-          <div className="ad-wrap"><b className="ad-grow">Offer · {price} cr</b><span>Max {max} · {10-g.round} cr reserved</span></div>
-          <div className="league-adjust"><button aria-label="Reduce offer" className="ad-btn" disabled={busy||price<=1} onClick={()=>bid(price-1)}><Minus size={16}/></button>
-            <input aria-label="Offer in credits" type="range" disabled={busy} min={1} max={max} value={price} onChange={e=>bid(+e.target.value)}/>
-            <button aria-label="Increase offer" className="ad-btn" disabled={busy||price>=max} onClick={()=>bid(price+1)}><Plus size={16}/></button></div>
-        </div>}
+        {!world&&<CreditOffer title="Offer" value={price} maximum={max} reserve={10-g.round} disabled={busy} onChange={bid}/>}
         <div className="arena-cards">{g.cards.map(p=><button className="arena-tile future-box" key={p.id} disabled={busy} aria-pressed={card===p.id} onClick={()=>pick(p.id)}>
           <div className="league-rating"><strong>{p.skill}</strong> SIM {card===p.id&&<Check size={16}/>}</div>
           <b>{p.player}</b><small>{p.country}</small></button>)}</div>

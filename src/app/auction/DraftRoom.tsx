@@ -1,6 +1,6 @@
 import {useSecondsLeft} from "@/components/useSecondsLeft";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Heart, Shuffle, Undo2 } from "lucide-react";
+import { Clock, Heart, Shuffle, Undo2, Search, X } from "lucide-react";
 import { useAuction } from "@/context/AuctionContext";
 import { getSupabase } from "@/lib/supabase";
 import { aiLevel, draftTier, eligibleDraft } from "@/lib/franchiseAI";
@@ -66,13 +66,13 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
   const pool=useMemo(()=>eligibleDraft(players,team?.id??"",round),[players,team?.id,round]);
   const [focus,select]=useState("");
   const picker=useRef<HTMLInputElement>(null);
-  const tips=useMemo(()=>team?recommendations(pool.players,players,team.id).slice(0,3):[],[team?.id,pool,players]);
+  const tips=useMemo(()=>team?recommendations(pool.players,players,team.id,undefined,3):[],[team?.id,pool,players]);
   const forecasts=useMemo(()=>{
     if(!team)return [];
     let remaining=players;
     return turns.slice(k,k+3).map((id,i)=>{
       const choices=i===0?pool.players:eligibleDraft(remaining,id,Math.floor((k+i)/n)+1).players;
-      const pick=recommendations(choices,remaining,id,settings.aiStyles?.[id])[0]?.p;
+      const pick=recommendations(choices,remaining,id,settings.aiStyles?.[id],1)[0]?.p;
       if(pick)remaining=remaining.map(p=>p.id===pick.id?{...p,status:"sold" as const,soldToFranchiseId:id}:p);
       return {id,pick};
     });
@@ -91,9 +91,16 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
     },600);
     return ()=>clearTimeout(handle);
   },[nextTier,tier,live,settings.id]);
-  const rows=useMemo(()=>pool.players.filter(p=>(!wish || wanted.has(p.id)) &&
-    (p.name+" "+p.primaryRole+" "+p.nationality).toLowerCase().includes(query.toLowerCase().trim())),[query,wish,wanted,pool]);
-  useEffect(()=>{search("");filter(false);select("");setSwap(null);warn("")},[k,team?.id]);
+  const index=useMemo(()=>pool.players.map(p=>({p,text:(p.name+" "+p.primaryRole+" "+p.nationality).toLowerCase()})),[pool]);
+  const term=query.toLowerCase().trim();
+  const rows=useMemo(()=>!wish&&!term?pool.players:index
+    .filter(({p,text})=>(!wish||wanted.has(p.id))&&text.includes(term))
+    .map(({p})=>p),[term,wish,wanted,index,pool]);
+  useEffect(()=>{
+    // A new turn must clear pending choices, without erasing a search mid-keystroke.
+    if(!picker.current || document.activeElement!==picker.current)search("");
+    filter(false);select("");setSwap(null);warn("");
+  },[k,team?.id]);
   const command=async(op:string,choice?:string)=>{
     if(busy)return;
     setBusy(true);warn("");
@@ -165,11 +172,19 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
       <section className="future-box">
         <div className="ad-wrap"><h2>{pool.open?"Open choice":draftTier(round)} · {rows.length}</h2>
           {activeFranchise && <button className="ad-btn" aria-pressed={wish} onClick={()=>filter(!wish)}><Heart/> Wishlist</button>}</div>
-        <input ref={picker} type="search" value={query} placeholder="Name, role or country" aria-label="Find draft players" onChange={e=>search(e.target.value)}/>
+        <div className="draft-search"><Search size={18} aria-hidden="true"/><input ref={picker} type="search" value={query} placeholder="Name, role or country" aria-label="Find draft players"
+            onFocus={e=>{
+              const field=e.currentTarget;
+              if(window.innerWidth<=640 && field.getBoundingClientRect().bottom>window.innerHeight-106)
+                field.scrollIntoView({block:"center",behavior:"instant"});
+            }} onChange={e=>search(e.target.value)}/>
+          {query&&<button className="ad-btn" type="button" aria-label="Clear draft search" onClick={()=>{search("");picker.current?.focus()}}><X size={16}/></button>}
+        </div>
         {canPick && focused && <div className="future-row draft-confirm"><b>{focused.name}</b>
           <button disabled={busy} className="ad-btn ad-go" onClick={()=>command("pick",focused.id)}>Pick now</button></div>}
         <div className="future-pool" key={k+"-"+wish}>
-          {!rows.length && <p>No matches. Try another filter.</p>}
+          {!rows.length && <div className="draft-empty"><p role="status">{!pool.players.length?"No eligible players left.":wish&&!term?"No eligible shortlisted players.":"No matching players."}</p>
+            {!!pool.players.length&&<button className="ad-btn" onClick={()=>{filter(false);search("");picker.current?.focus()}}>Show eligible players</button>}</div>}
           <CatalogueRows items={rows} className="hd-list-batch" render={p=>
             <div key={p.id} className="future-row draft-option" data-active={focus===p.id}><Photo p={p}/><div className="ad-grow">
               <b>{p.name}</b><small>{p.primaryRole} · {p.nationality}</small><Rating p={p}/></div>

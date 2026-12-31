@@ -16,6 +16,15 @@ const {eligibleDraft}=require("@/lib/franchiseAI");
 const Draft=require("@/app/auction/DraftRoom").default,Tournament=require("@/app/auction/Tournament").default;
 const {act}=renderer;
 const players=platformCatalogue(baseline).map(p=>({...p})),teams=INITIAL_FRANCHISES.slice(0,2).map(t=>({...t,isClaimed:true}));
+const {recommendations,personalities}=require("@/lib/ratings");
+for(const style of personalities){
+  const squad=players.slice(0,8).map(p=>({...p,soldToFranchiseId:teams[0].id}));
+  const pool=players.slice(8);
+  const all=recommendations(pool,squad,teams[0].id,style);
+  for(const n of [0,1,2,3,4,12]){
+    assert.deepEqual(recommendations(pool,squad,teams[0].id,style,n),all.slice(0,n));
+  }
+}
 const order=Array.from({length:18},()=>teams.map(t=>t.id)).flat();
 const draft={order,seconds:30,revision:1,deadline:Date.now()+30000,picks:[]};
 app={players,franchises:teams,role:"admin",auctionStatus:"Live",settings:{draft,id:"mock",season:"HBL PSL 2027"},
@@ -226,6 +235,41 @@ async function main(){
    assert.equal(called,1);
    assert.deepEqual(output,reference);
    delete global.Worker;
+   {
+     const {useSecondsLeft}=require("@/components/useSecondsLeft");
+     let current=500000,deadline=0,listener;
+     const now=()=>current;
+     const shown=[];
+     function Stage(){
+       shown.push(useSecondsLeft(deadline,now));
+       return null;
+     }
+     global.document={hidden:false,
+       addEventListener(name,fn){if(name==="visibilitychange")listener=fn},
+       removeEventListener(name,fn){if(fn===listener)listener=undefined}
+     };
+     render(Stage);
+     assert.equal(listener,undefined);
+     current+=90000;
+     deadline=current+18000;
+     render(Stage);
+     assert.equal(shown[1],18,"The first active render must use the new deadline");
+     global.document.hidden=true;
+     act(()=>listener());
+     current+=14000;
+     global.document.hidden=false;
+     act(()=>listener());
+     assert.equal(shown.at(-1),4);
+     deadline=current+30000;
+     render(Stage);
+     assert.equal(shown.at(-1),30,"A fresh bid restores the clock");
+     deadline=0;
+     render(Stage);
+     assert.equal(shown.at(-1),0);
+     assert.equal(listener,undefined);
+     delete global.document;
+     console.log("PASS idle clock, RTM deadline, hidden tab, reset and cleanup");
+   }
    const {ProxyBid}=require("@/app/auction/AuctionTools");
    require("@/app/admin/model").useDesk=()=>({room:{settings:app.settings}});
    const bids=[];

@@ -29,6 +29,14 @@ fs.mkdirSync("build",{recursive:true});
         assert(await page.locator(".training-row label").evaluate(el=>el.clientHeight<=el.querySelector("select").offsetHeight+1));
         assert.equal(await page.locator(".training-team[aria-pressed=true]").count(),1);
         await verify("training");
+        const heroTop=()=>page.locator(".training-hero").evaluate(node=>node.getBoundingClientRect().top);
+        const before=await heroTop();
+        await click("Display");
+        await verify("display");
+        assert(Math.abs(await heroTop()-before)<2,"Display shifted the play area");
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator(".game-display").count(),0);
+        assert(await page.locator(".game-nav button").evaluate(b=>document.activeElement===b));
         await click("Display");
         await click("Light");
         await back();
@@ -42,6 +50,14 @@ fs.mkdirSync("build",{recursive:true});
           for(const mode of ["draft","auction"]){
             await click("Start "+mode);
             await page.getByText("Leave practice").first().waitFor();
+            if(mode==="draft"){
+              const field=page.getByRole("searchbox",{name:"Find draft players"});
+              await field.fill("ZZZ no match");
+              await page.getByText("No matching players.").waitFor();
+              await click("Clear draft search");
+              assert.equal(await field.inputValue(),"");
+              await page.locator(".draft-option").first().waitFor();
+            }
             await back();
             await page.locator(".training-resume").click();
             await page.getByText("Leave practice").first().waitFor();

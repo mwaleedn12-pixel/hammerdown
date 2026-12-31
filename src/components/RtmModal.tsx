@@ -1,5 +1,6 @@
 "use client";
 
+import { useSecondsLeft } from "./useSecondsLeft";
 import { PlayerPortrait } from "./PlayerPortrait";
 import { useEffect, useRef, useState } from "react";
 import { Clock, Shield, ArrowUpRight } from "lucide-react";
@@ -36,7 +37,6 @@ export function RtmModal() {
     respondRtm,
   } = useAuction();
   const ref = useRef<HTMLDialogElement>(null);
-  const [now, tick] = useState(serverNow);
   const [error, report] = useState("");
   const [sending, send] = useState(false);
   const [price, edit] = useState("");
@@ -44,7 +44,7 @@ export function RtmModal() {
   const acting = raising ? r?.highestBidderFranchiseId : r?.originalFranchiseId;
   const eligible = !!r?.active && !!acting && role === "team_owner" &&
     activeFranchise?.id === acting && !r.answer && auctionStatus === "Live";
-  const seconds = Math.max(0, Math.ceil(((r?.expiresAt ?? 0) - now) / 1000));
+  const seconds = useSecondsLeft(eligible ? r?.expiresAt ?? 0 : 0,serverNow);
   const visible = eligible && seconds > 0;
   useEffect(() => {
     const dialog = ref.current;
@@ -56,12 +56,6 @@ export function RtmModal() {
     if (!eligible) return;
     report("");
     edit("");
-    tick(serverNow());
-    const interval = setInterval(() => {
-      tick(serverNow());
-      if (serverNow() >= (r?.expiresAt ?? 0)) clearInterval(interval);
-    }, 250);
-    return () => clearInterval(interval);
   }, [eligible, r?.expiresAt, r?.stage, serverNow]);
   if (!r || !visible) return null;
   const old = franchises.find((f) => f.id === r.originalFranchiseId);

@@ -260,8 +260,9 @@ export function Pool() {
     show,
     locked,
   } = useDesk();
+  const hidden=useMemo(()=>new Set(defaults?.hidden),[defaults?.hidden]);
   const players=useMemo(()=>allPlayers.filter(p=>visibleInAuction(p) &&
-    (p.status!=="upcoming" || !defaults?.hidden.includes(p.id))),[allPlayers,defaults]);
+    (p.status!=="upcoming" || !hidden.has(p.id))),[allPlayers,hidden]);
   return (
     <>
       {!draft&&<HistoryPanel />}

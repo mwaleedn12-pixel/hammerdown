@@ -21,9 +21,21 @@ export function CountdownLabel({ from }: { from?: number }) {
   const {serverNow=Date.now}=useAuction();
   const [now, tick] = useState(serverNow);
   useEffect(() => {
-    const handle = setInterval(() => tick(serverNow()), 1000);
-    return () => clearInterval(handle);
-  }, [serverNow]);
+    let handle:ReturnType<typeof setTimeout>;
+    const refresh=()=>{
+      clearTimeout(handle);
+      if(typeof document!=="undefined"&&document.hidden)return;
+      const current=serverNow();
+      tick(current);
+      handle=setTimeout(refresh,1002-((current-(from??0))%1000));
+    };
+    refresh();
+    if(typeof document!=="undefined")document.addEventListener("visibilitychange",refresh);
+    return ()=>{
+      clearTimeout(handle);
+      if(typeof document!=="undefined")document.removeEventListener("visibilitychange",refresh);
+    };
+  }, [serverNow,from]);
   return (
     <span>
       {from
@@ -163,7 +175,9 @@ export function RoomSettings({ close }: { close: () => void }) {
   const [postTrades, setPostTrades] = useState(!!settings.allowTradesAfterAuction);
   const missingFormat=postTrades && !validTradeRules({...tradeRules(settings),allowTradesAfterAuction:true});
   const [delay, setDelay] = useState(settings.openingDelaySeconds ?? 5);
-  const [seconds, change] = useState(settings.defaultTimerSeconds || 30);
+  const [duration, change] = useState(String(settings.defaultTimerSeconds || 30));
+  const seconds=Number(duration);
+  const invalidTime=!Number.isInteger(seconds)||seconds<5||seconds>180;
   const toggle = (label:string,enabled: boolean, set: (value: boolean) => void, yesNo = false) => (
     <button
       type="button"
@@ -205,10 +219,17 @@ export function RoomSettings({ close }: { close: () => void }) {
           type="number"
           min={5}
           max={180}
-          value={seconds}
-          onChange={(e) => change(+e.target.value)}
+          inputMode="numeric"
+          value={duration}
+          aria-invalid={invalidTime}
+          onChange={(e) => change(e.target.value)}
         />
+        {invalidTime&&<small role="alert">Enter a whole number from 5 to 180 seconds.</small>}
       </label>
+      <div className="timer-presets" role="group" aria-label="Bidding time presets">
+        {[10,15,30,60].map(n=><button key={n} className="ad-btn" type="button"
+          aria-pressed={seconds===n} onClick={()=>change(String(n))}>{n} s</button>)}
+      </div>
       <section className="ad-inset ad-wrap hd-auto">
         <Gavel />
         <div className="ad-grow">
@@ -260,7 +281,7 @@ export function RoomSettings({ close }: { close: () => void }) {
         </button>
         <button
           className="ad-btn ad-go"
-          disabled={missingFormat || !Number.isInteger(seconds) || seconds < 5 || seconds > 180}
+          disabled={missingFormat || invalidTime}
           onClick={() => {
             updateSettings({
               defaultTimerSeconds: seconds,

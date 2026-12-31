@@ -30,7 +30,8 @@ type GridProps = {
 export function PlayerGrid(props:GridProps) {
   const {players,watched}=props;
   const {reload}=useDesk();
-  const [view,setView]=useState(props.wishlist?"Wishlist":"All players");
+  const [localView,setView]=useState("All players");
+  const view=props.wishlist===undefined?localView:props.wishlist?"Wishlist":"All players";
   const select=(label:string)=>{
     if(props.wishlist!==undefined){location.hash=label==="Wishlist"?"wishlist":"players";return}
     setView(label);
@@ -76,7 +77,7 @@ export function PlayerGrid(props:GridProps) {
 function FilteredGrid({players,mine,history=false,action,liveId,plans}:GridProps) {
   const {room:{settings, franchises}}=useDesk();
   const [expanded, expand] = useState(false);
-  const money=useMemo(()=>leagueMoney(settings),[settings.season]);
+  const money=useMemo(()=>leagueMoney(settings),[settings.season,settings.currency]);
   const local=isIPL(settings)?"Indian":"Pakistani";
   const world=isInternational(settings);
   const [query, search] = useState(""),

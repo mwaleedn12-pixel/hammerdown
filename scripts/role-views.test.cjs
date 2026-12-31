@@ -540,6 +540,10 @@ console.log("PASS 8 previous-team RTM themes, owner-only decisions, audio-only s
   assert.equal(cards().length,1);
   press("All players");
   assert.equal(cards().length,4);
+  for(const wishlist of [false,true,false]){
+    renderer.act(()=>tree.update(React.createElement(PlayerGrid,{players,watched:new Set([second.id]),wishlist})));
+    assert.equal(cards().length,wishlist?1:4,"Owner tab follows URL without remount");
+  }
   renderer.act(()=>tree.unmount());
   model.useDesk = originalDesk;
   console.log("PASS live lot, sold prices, availability, wishlist and reset filters");
@@ -672,6 +676,26 @@ async function testOverview(){
 }
 async function testControls(){
   const renderer=require("react-test-renderer");
+  const {RoomSettings}=require("../src/app/auction/RoomPanels");
+  const previous=app;
+  let settings,editor;
+  app={...room,settings:{...room.settings,allowTradesAfterAuction:false},updateSettings:patch=>settings=patch};
+  try{
+    renderer.act(()=>{editor=renderer.create(React.createElement(RoomSettings,{close:()=>{}}))});
+    const duration=()=>editor.root.findByProps({type:"number"});
+    const save=()=>editor.root.findByProps({className:"ad-btn ad-go"});
+    for(const value of ["","4","180.1","181"]){
+      renderer.act(()=>duration().props.onChange({target:{value}}));
+      assert(save().props.disabled);
+      assert(duration().props["aria-invalid"]);
+    }
+    const presets=editor.root.findByProps({"aria-label":"Bidding time presets"}).findAllByType("button");
+    renderer.act(()=>presets[1].props.onClick());
+    assert.equal(duration().props.value,"15");
+    assert(!save().props.disabled);
+    renderer.act(()=>save().props.onClick());
+    assert.equal(settings.defaultTimerSeconds,15);
+  } finally { renderer.act(()=>editor?.unmount()); app=previous }
   const {TabRefresh}=require("../src/components/TabRefresh");
   const {PauseRequests}=require("../src/components/PauseRequests");
   let tree,calls=0;

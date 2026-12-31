@@ -198,22 +198,28 @@ export function PlayerList({
     }
     return {prices:Array.from(prices).sort((a,b)=>b[0]-a[0]),roles,overseas,uncapped};
   },[manage,pool]);
-  const priceLabels=useMemo(()=>mode?Array.from(new Set(players.map(p=>money(p.basePrice)))):[],[players,editing,mode,money]);
+  const priceLabels=useMemo(()=>mode?Array.from(new Set(players.map(p=>p.basePrice)),money):[],[players,mode,money]);
   const needle=q.trim().toLowerCase();
-  const matches = useMemo(()=>
-    view === 1
-      ? queued
-      : pool.filter(
-          (p) =>
-            (!needle || (p.name + " " + p.nationality)
-              .toLowerCase()
-              .includes(needle)) &&
-            (!filter[0] || filter[0] === p.primaryRole) &&
-            (!filter[1] || filter[1] === money(p.basePrice)) &&
-            (!filter[2] || filter[2] === (world ? playerCountry(p) : p.isOverseas ? "Overseas" : local)) &&
-            (!filter[3] ||
-              filter[3] === (p.isUncapped ? "Uncapped" : "Capped")),
-        ),[view,queued,pool,needle,filter,local,money,world]);
+  const searchRows=useMemo(()=>{
+    if(!mode||view===1)return [];
+    const prices=new Map<number,string>();
+    return pool.map(p=>{
+      if(!prices.has(p.basePrice))prices.set(p.basePrice,money(p.basePrice));
+      return {p,text:(p.name+" "+p.nationality).toLowerCase(),price:prices.get(p.basePrice),
+        origin:world?playerCountry(p):p.isOverseas?"Overseas":local};
+    });
+  },[pool,view,mode,world,local,money]);
+  const matches=useMemo(()=>{
+    if(view===1)return queued;
+    if(!needle&&!filter.some(Boolean))return pool;
+    return searchRows.filter(({p,text,origin,price})=>
+      (!needle||text.includes(needle))&&
+      (!filter[0]||filter[0]===p.primaryRole)&&
+      (!filter[1]||filter[1]===price)&&
+      (!filter[2]||filter[2]===origin)&&
+      (!filter[3]||filter[3]===(p.isUncapped?"Uncapped":"Capped"))
+    ).map(row=>row.p);
+  },[view,queued,pool,needle,filter,searchRows]);
   const start = (ids: string[]) => {
     if (!canOpen || !ids.length) return;
     openRun(ids);

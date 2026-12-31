@@ -34,6 +34,19 @@ for(const [i,mode] of ["mini","world","blind","career","legends","knockout","meg
    await page.locator(".arena-tile").first().waitFor();
    assert(!await page.getByText(/Back to viewer access/).count());
    await verify("start",true);
+   if(mode==="mini"||mode==="blind"){
+     const slider=page.getByRole("slider",{name:"Offer in credits"});
+     const start=Number(await slider.inputValue());
+     await click("Increase offer");
+     assert.equal(Number(await slider.inputValue()),start+1);
+     await click("Reduce offer");
+     assert.equal(Number(await slider.inputValue()),start);
+     await slider.press("End");
+     assert(await page.getByRole("button",{name:"Increase offer"}).isDisabled());
+     await slider.press("Home");
+     assert(await page.getByRole("button",{name:"Reduce offer"}).isDisabled());
+     await slider.fill(String(start));
+   }
    await page.locator(".arena-tile").first().click();
    await page.reload();
    await click(/Resume/);

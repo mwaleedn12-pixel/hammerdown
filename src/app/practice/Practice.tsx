@@ -1,13 +1,14 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import {ArrowUpRight,Check,ChevronRight,Gavel,History,Layers,Trophy,Zap} from "lucide-react";
+import {useSecondsLeft} from "@/components/useSecondsLeft";
 import {GameNav} from "@/components/GameNav";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import dynamic from "next/dynamic";
 import {useAuction,type AuctionSetup} from "@/context/AuctionContext";
 import {newDraft,teams,colors,code,teamName,leagueMoney,limits} from "../admin/model";
 import {Crest,Photo} from "../admin/ui";
-import {DraftView} from "../auction/DraftRoom";
+
 import {baseline,platformCatalogue} from "@/lib/platform";
 import {eligibleDraft,pickBidder} from "@/lib/franchiseAI";
 import {personalities,recommendations} from "@/lib/ratings";
@@ -18,7 +19,9 @@ import "../auction/room.css";
 import "../admin/desk-refresh.css";
 import "../auction/future.css";
 
-const LocalCup=dynamic(()=>import("../auction/Tournament").then(m=>m.TournamentView),{loading:()=> <p>Opening match centre…</p>});
+const DraftView=dynamic(()=>import("../auction/DraftRoom").then(m=>m.DraftView),{loading:()=> <p role="status">Opening draft board…</p>});
+const loadCup=()=>import("../auction/Tournament").then(m=>m.TournamentView);
+const LocalCup=dynamic(loadCup,{loading:()=> <p>Opening match centre…</p>});
 function shuffle<T>(list:T[]){
   const a=list.slice();
   for(let i=a.length-1;i>0;i--){
@@ -47,8 +50,8 @@ function draftPick(g:Game,items:WatchlistItem[],id?:string):Game{
   const pool=eligibleDraft(g.players,team,Math.floor(picks.length/g.franchises.length)+1).players;
   const ai=g.settings.aiOwners?.[team];
   const wanted=team===g.mine && items.map(w=>pool.find(p=>p.id===w.playerId)).find(Boolean);
-  const best=recommendations(pool,g.players,team,g.settings.aiStyles?.[team]);
   const offset=ai==="Easy"?4:ai==="Medium"?2:1;
+  const best=id||wanted?[]:recommendations(pool,g.players,team,g.settings.aiStyles?.[team],offset);
   const p=id?pool.find(p=>p.id===id):wanted||best[Math.floor(Math.random()*Math.min(best.length,offset))]?.p;
   if(!p)return {...g,result:"No eligible players remain. Start a new practice session."};
   return {...g,settings:{...g.settings,draft:{...d,revision:d.revision+1,deadline:Date.now()+d.seconds*1000,
@@ -96,9 +99,8 @@ function pass(g:Game,p:Player){
   return closeLot(state,p);
 }
 function Countdown({end}:{end:number}){
-  const [now,set]=useState(Date.now);
-  useEffect(()=>{const timer=setInterval(()=>set(Date.now()),250);return ()=>clearInterval(timer)},[]);
-  return <b>{Math.max(0,Math.ceil((end-now)/1000))}s</b>;
+  const seconds=useSecondsLeft(end);
+  return <b data-urgent={seconds<=5}>{seconds}s</b>;
 }
 
 export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:string};leave?:()=>void}={}){
@@ -154,13 +156,18 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
   },[]);
   async function preview(quick=false){
     const run=++previewRun.current;
+    // Fetch the match view while drafting, without blocking the next paint.
+    void loadCup().catch(()=>{});
+    progress(1);
+    let nextYield=performance.now()+8;
     let g=start(settings,mine,level,true);
     const total=g.settings.draft!.order!.length;
     for(let i=0;i<total;i++){
-      if(i%12===0){
+      if(performance.now()>=nextYield){
         progress(i+1);
-        await new Promise(resolve=>setTimeout(resolve,10));
+        await new Promise(resolve=>setTimeout(resolve,0));
         if(previewRun.current!==run)return;
+        nextYield=performance.now()+8;
       }
       g=draftPick(g,[]);
       if(g.result)break;
@@ -211,7 +218,7 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
       <button className="ad-btn" onClick={()=>{if(leave)return leave();play(undefined);list([]);openCup(false)}}>Leave practice</button>
       </>}
     </GameNav>
-    {building>0?<section className="future"><div className="future-box"><h2>Drafting practice squads…</h2><progress max="144" value={building}/></div></section>
+    {building>0?<section className="future"><div className="future-box"><h2 role="status">Drafting practice squads…</h2><progress aria-label="Players drafted" max="144" value={building}/></div></section>
     :game&&cup?<LocalCup practice={{team:mine,start:fresh=>{list([]);markSquad(false);play(nextPractice(fresh,mine));openCup(false);window.scrollTo(0,0)}}} app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
       updateSettings:patch=>play(current=>current&&({...current,settings:{...current.settings,...patch}}))}}/>
     :!game||!me?<section className="future training" style={colors(chosen)}>

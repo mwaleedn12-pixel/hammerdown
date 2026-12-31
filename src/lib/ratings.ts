@@ -25,7 +25,7 @@ export function ratingsFor(p:Player):Ratings {
   return result;
 }
 
-export function recommendations(pool:Player[],players:Player[],team:string,style:Personality="Balanced"){
+export function recommendations(pool:Player[],players:Player[],team:string,style:Personality="Balanced",take=Infinity){
   const squad=players.filter(p=>p.soldToFranchiseId===team);
   const counts=new Map<string,number>();
   for(const p of squad)counts.set(p.primaryRole,(counts.get(p.primaryRole)||0)+1);
@@ -33,7 +33,13 @@ export function recommendations(pool:Player[],players:Player[],team:string,style
   const foreign=squad.filter(p=>p.isOverseas).length<3;
   const supply=new Map<string,number>();
   for(const p of pool)supply.set(p.primaryRole,(supply.get(p.primaryRole)||0)+1);
-  return pool.map(p=>{
+  type Suggestion={p:Player;score:number;reason:string};
+  const best:Suggestion[]=[];
+  const compare=(a:Suggestion,b:Suggestion)=>b.score-a.score||a.p.id.localeCompare(b.p.id);
+  // Forecasts need one name, draft tips three. Preserve the full sort's stable tie order.
+  const bounded=take<=8;
+  if(take<=0)return best;
+  for(const p of pool){
     const n=counts.get(p.primaryRole)||0, r=ratingsFor(p);
     const rookie=p.isUncapped&&!p.isOverseas;
     const keeper=p.primaryRole==="Wicketkeeper"&&!n;
@@ -41,9 +47,16 @@ export function recommendations(pool:Player[],players:Player[],team:string,style
     const bonus=style==="Aggressive"?r.overall*.65+Math.min(16,(p.lastPSLPrice||0)/4e6):
       style==="Youth Focused" && rookie?30:style==="Defensive"?r.bowling*.36:
       style==="Tactical"?35/(supply.get(p.primaryRole)||1):gap*2;
-    return {p,score:r.overall+bonus+gap*2+(keeper?22:0)+(short&&rookie?12:0)+(foreign&&p.isOverseas?8:0),
+    const entry={p,score:r.overall+bonus+gap*2+(keeper?22:0)+(short&&rookie?12:0)+(foreign&&p.isOverseas?8:0),
       reason:keeper?"First keeper":short&&rookie?"Emerging slot":foreign&&p.isOverseas?"Overseas minimum":gap?"Role depth":"Top rating"};
-  }).sort((a,b)=>b.score-a.score||a.p.id.localeCompare(b.p.id));
+    if(!bounded){best.push(entry);continue}
+    if(best.length===take && compare(entry,best[take-1])>=0)continue;
+    let i=best.length;
+    while(i>0 && compare(entry,best[i-1])<0)i--;
+    best.splice(i,0,entry);
+    if(best.length>take)best.pop();
+  }
+  return bounded?best:best.sort(compare).slice(0,take);
 }
 
 export function draftGrade(squad:Player[]){

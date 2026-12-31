@@ -1,6 +1,7 @@
 "use client";
 import {useBackStep} from "@/components/StepBack";
 import {MatchRewards} from "@/components/MatchRewards";
+import {CreditOffer} from "@/components/CreditOffer";
 import {GameNav} from "@/components/GameNav";
 import {useEffect,useMemo,useState} from "react";
 import dynamic from "next/dynamic";
@@ -158,9 +159,8 @@ function Desk({g,save}:Props){
         <div className="ad-wrap"><h2 className="ad-grow">{draft?"Draft":"Recruit"} {target(g)==="All-Rounder"?"an":"a"} {target(g)?.toLowerCase()}</h2>
         {career&&<button className="ad-btn" aria-pressed={young} onClick={()=>scout(!young)}>Scout under 24s</button>}</div>
         <p>{draft?"Choose from your national pool. Rivals draft from their own countries.":blind?"Pay your exact offer if you win. Rival offers appear after you submit. Ties go to the rival.":"Set a ceiling. Pay one credit above the best rival offer if you win. You need one credit per open slot."}</p>
-        {!draft&&<label className="arena-range">{blind?"Sealed offer":"Bid ceiling"} · {price} / {cap}
-          <input aria-label="Credits" type="range" min={1} max={cap} value={price} onChange={e=>offer(+e.target.value)}/></label>}
-
+        {!draft&&<CreditOffer title={blind?"Sealed offer":"Bid ceiling"} value={price} maximum={cap}
+          reserve={g.funds[0]-cap} onChange={offer}/>}
         <small>SIM ratings{career?" and ages":""} are gameplay estimates.</small>
       </section>
       <div className="arena-live ad-wrap" role="status">

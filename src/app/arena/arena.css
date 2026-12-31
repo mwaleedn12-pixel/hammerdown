@@ -11,7 +11,6 @@
 .hd .arena .arena-tile:hover{border-color:var(--accent)}
 .hd .arena .arena-score{display:flex;justify-content:space-between;flex-wrap:wrap;height:auto;white-space:normal;min-height:48px;gap:10px}
 .hd .arena select,.hd .arena progress,.hd .arena input[type=range]{width:100%;accent-color:#13aa94;min-width:0}
-.hd .arena .arena-range{display:grid;gap:12px;font-weight:700}
 .hd .arena summary{cursor:pointer;font-weight:700}
 @media(prefers-reduced-motion:no-preference){
 .hd[data-motion=on] .arena-tile{transition:transform .18s ease,border-color .18s ease}

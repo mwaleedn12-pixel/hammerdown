@@ -29,11 +29,6 @@
 .hd .league .league-clock{color:var(--accent);letter-spacing:-.045em}
 .hd .league .league-clock[data-urgent=true]{color:#ffab81}
 .hd[data-theme=bright] .league .league-clock[data-urgent=true]{color:#9b3011}
-.hd .league .league-offer{display:grid;gap:6px;max-width:660px}
-.hd .league .league-offer span{font-size:13px}
-.hd .league .league-adjust{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:12px}
-.hd .league .league-adjust button{padding:0;justify-content:center}
-.hd .league .league-adjust input{margin:0;cursor:pointer}
 .hd .league .league-rating{display:flex;gap:5px;align-items:center;letter-spacing:.08em;font-size:10px;font-weight:800;color:var(--accent)}
 .hd .league .league-rating strong{font-size:22px;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
 .hd .league .league-rating svg{margin-left:auto}
