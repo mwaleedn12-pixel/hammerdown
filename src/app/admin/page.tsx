@@ -1,9 +1,10 @@
 "use client";
+import {StepBack,useTabTrail,previousPage} from "@/components/StepBack";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useMotionPreference, usePreference } from "@/components/HammerdownFrame";
 import { useAuction, type AuctionSetup } from "@/context/AuctionContext";
 import type { AdminUser, Franchise } from "@/types/auction";
@@ -159,7 +160,8 @@ function Workspace({user}:{user:AdminUser}){
     return ()=>window.removeEventListener("hashchange",sync);
   },[user.id]);
   const navigate=(id="")=>{
-    window.history.pushState(null,"",id?"#"+id:"/admin");
+    if(id===screen){close();return}
+    window.history.pushState({hdInternal:true},"",id?"#"+id:"/admin");
     setScreen(id);setTab(tabs.find(t=>t===sessionStorage.getItem(user.id+":"+location.hash))||"Teams");close();window.scrollTo({top:0,behavior:"instant"});
   };
   const refreshDesk=async()=>{
@@ -292,11 +294,11 @@ function Workspace({user}:{user:AdminUser}){
     const target=franchises.find(t=>t.id===popup?.team?.id);
     close();proceed(next,target);
   };
-  const changeTab=(t:Tab)=>{
+  const changeTab=useTabTrail(tab,(t:Tab)=>{
     sessionStorage.setItem(user.id+":"+location.hash,t);
     setTab(t);
     requestAnimationFrame(()=>document.getElementById("ad-tabs")?.scrollIntoView({block:"start"}));
-  };
+  },solo?"practice":screen);
   const setInvite=(team:string,url:string)=>setInvites(old=>({...old,[team]:url}));
   const liveId = active && running ? app.currentPlayer?.id : undefined;
   const visiblePlayers = useMemo(() => {
@@ -311,13 +313,13 @@ function Workspace({user}:{user:AdminUser}){
     {!room.settings.draft&&<PauseRequests/>}
     {app.roomIssue && <p className="ad-note" role="status">{app.roomIssue} <button onClick={()=>location.reload()}>Retry</button></p>}
     {platformIssue && <p className="ad-note" role="status">{platformIssue} <button onClick={()=>retry(a=>a+1)}>Retry</button></p>}
-    {creating || screen==="platform" || screen==="teams" || selected ? <button className="ad-back" onClick={()=>navigate(selected?.settings.draft?"drafts":"")}><ArrowLeft/> Back to dashboard</button> : null}
+    {!creating&&<StepBack className="desk-previous" disabled={busy} fallback={screen?"/admin":"/#home"}/>}
     {screen==="platform" && user.email.trim().toLowerCase()===SUPPORT ? (
       platform?.elevated ? <PanelRecovery><Platform data={platform} update={setPlatform}/></PanelRecovery> :
       <section className="ad-empty" role="status"><h1>Super Admin</h1>
         {platformIssue ? "Use Retry above to reconnect." : platform ? "Access could not be verified." : "Verifying access…"}</section>
     ) :
-    creating&&!platform&&!platformIssue ? <DeskLoading label="Loading league settings…"/> : creating ? <CompetitionWizard key={screen} entry={screen} create={create} busy={busy} exit={()=>navigate()}/> :
+    creating&&!platform&&!platformIssue ? <DeskLoading label="Loading league settings…"/> : creating ? <CompetitionWizard key={screen} entry={screen} create={create} busy={busy} exit={()=>previousPage("/admin")}/> :
     selected ? <PanelRecovery key={screen}><AuctionDesk tab={tab}/></PanelRecovery> :
       <CompetitionHome user={user.name} superAdmin={user.email.trim().toLowerCase()===SUPPORT}
         screen={screen} listing={listing} navigate={navigate} busy={busy} refresh={refreshDesk}

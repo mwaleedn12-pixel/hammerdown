@@ -36,7 +36,7 @@ export default function LandingPage() {
 
   // If already authenticated, redirect appropriately
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || location.hash==="#home") return;
     if (adminUser) {
       const intent = new URLSearchParams(window.location.search).get("mode");
       router.replace(intent==="draft"?"/admin#create-draft":intent==="auction"?"/admin#create-auction":intent==="tournament"?"/admin#tournaments":"/admin");
@@ -79,7 +79,7 @@ export default function LandingPage() {
 
   const navigateTo = (screen: HammerdownAuthMode) => {
     const url = "#" + screen;
-    window.history.pushState(null, "", url);
+    if(location.hash!==url)window.history.pushState({hdInternal:true}, "", url);
     openScreen(screen);
   };
 

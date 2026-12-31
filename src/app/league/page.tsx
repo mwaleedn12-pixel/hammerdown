@@ -2,7 +2,7 @@
 import {useSecondsLeft} from "@/components/useSecondsLeft";
 import {GameNav} from "@/components/GameNav";
 import {useEffect,useState,useRef} from "react";
-import {ArrowLeft,Radio,Wifi,RefreshCw,Minus,Plus,LockKeyhole,Trophy,Users,Check,Copy,Flame,Shield} from "lucide-react";
+import {Radio,Wifi,RefreshCw,Minus,Plus,LockKeyhole,Trophy,Users,Check,Copy,Flame,Shield} from "lucide-react";
 import {modes,type Mode} from "@/lib/gameModes";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import {getSupabase} from "@/lib/supabase";
@@ -277,7 +277,7 @@ export default function League(){
   useEffect(()=>set(new URLSearchParams(location.search).get("room")||""),[]);
   return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-mode="career" data-motion={moving?"on":"off"}>
     <main className="ad-main future arena league">
-      <GameNav page="/league">{room?<a className="ad-btn" href="/league"><ArrowLeft/>My rooms</a>:null}</GameNav>
+      <GameNav page="/league" fallback={room?"/league":"/"}/>
       {room===undefined?null:room?<Online id={room}/>:<Hub/>}
     </main>
   </div>;

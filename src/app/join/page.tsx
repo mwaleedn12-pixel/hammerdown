@@ -1,4 +1,6 @@
 "use client";
+import {StepBack} from "@/components/StepBack";
+
 
 import { Ticket, ArrowRight } from "lucide-react";
 import React, { useState } from "react";
@@ -190,7 +192,7 @@ export default function JoinAuctionPage() {
               {(error || invite.code || (!scoped && settings.deleted)) && <p role="alert" className="hd-message">{settings.deleted && !scoped ? "No active auction." : error || "This team is no longer available."}</p>}
               <button className="hd-cta" disabled={!scoped && settings.deleted}>Continue <ArrowRight size={18} /></button>
             </form>
-            <div className="hd-links"><Link href="/">← Back to sign in</Link></div>
+            <div className="hd-links"><StepBack fallback="/#login"/></div>
           </section>
         </main>
       </HammerdownFrame>
@@ -199,7 +201,7 @@ export default function JoinAuctionPage() {
     return (
       <main className="hd ad-empty">
         <div>
-          <Link className="ad-back" href={role==="admin"?"/admin":settings.draft?squadUrl.replace("#squad","#dashboard"):squadUrl}>← Back to dashboard</Link>
+          <StepBack fallback={role==="admin"?"/admin":settings.draft?squadUrl.replace("#squad","#dashboard"):squadUrl}/>
           {authenticatedFranchiseId === invite.team ? (
             <Link
               href={settings.draft?squadUrl.replace("#squad","#dashboard"):squadUrl}

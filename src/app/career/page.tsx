@@ -140,7 +140,7 @@ export default function CareerPage(){
   const reload=()=>update(v=>v+1);
   return <div className="hd ad stadium" data-mode="career" data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}>
     <main className="ad-main future career-page">
-      <GameNav page="/career"/>
+      <GameNav page="/career" fallback={tab&&tab!=="rooms"?"/career":"/"}/>
       <section className="future-hero"><div><small>HAMMERDOWN / CAREER</small><h1>{tab?tabs[tab]:"Career"}</h1></div>
         <button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/> Refresh</button></section>
       <label className="career-picker"><small>Career menu</small>

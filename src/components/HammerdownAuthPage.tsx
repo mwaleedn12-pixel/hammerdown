@@ -1,4 +1,5 @@
 import { type FormEventHandler, type InputHTMLAttributes, useState } from "react";
+import {StepBack} from "./StepBack";
 import { InfoLink } from "./HammerdownFrame";
 import { HammerdownArtwork } from "@/components/HammerdownArtwork";
 import Link from "next/link";
@@ -81,10 +82,8 @@ export function HammerdownAuthPage(props: HammerdownAuthPageProps) {
 
       <section className="hd-access" aria-labelledby="hd-title">
         <div key={mode} className="hd-card">
-          <button className="hp-access-back" type="button" disabled={loading}
-            onClick={()=>login || props.invitedTeam && signup ? props.onBack?.() : setMode("login")}>
-            ← Back to {props.invitedTeam && (signup||login)?props.publicSeat?"public rooms":"invitation":login?"home":"sign in"}
-          </button>
+          <StepBack className="hp-access-back" disabled={loading} fallback="/#home"
+            onBack={props.invitedTeam?login?props.onBack:()=>setMode("login"):undefined}/>
           <div className="hd-pass"><span><Zap size={19} strokeWidth={1.8} /></span>
             {props.invitedTeam && (login || signup) ? props.publicSeat?"OPEN TEAM":"TEAM INVITATION" : signup ? "CREATE ACCOUNT" : login ? "ACCOUNT ACCESS" : "ACCOUNT RECOVERY"}
           </div>

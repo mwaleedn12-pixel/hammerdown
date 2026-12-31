@@ -1,7 +1,9 @@
 "use client";
+import {StepBack} from "@/components/StepBack";
+
 
 import {useEffect,useState} from "react";
-import {Gamepad2,Medal,Radio,Sun,Moon,Settings2,LayoutDashboard,Target,Activity} from "lucide-react";
+import {Gamepad2,Medal,Radio,Sun,Moon,Settings2,Target,Activity} from "lucide-react";
 import {Brand,useMotionPreference,usePreference} from "./HammerdownFrame";
 import "./game-nav.css";
 
@@ -11,7 +13,7 @@ const destinations=[
   {href:"/league",label:"Online",Icon:Radio},
   {href:"/career",label:"Career",Icon:Medal},
 ];
-export function GameNav({page,children}:{page:string;children?:React.ReactNode}){
+export function GameNav({page,children,onBack,fallback}:{page:string;onBack?:()=>void;fallback?:string;children?:React.ReactNode}){
   const {moving,toggleMotion}=useMotionPreference();
   const [lite,lean]=usePreference("hd.lightweight",false);
   const [bright,light]=usePreference("hammerdown.bright",false);
@@ -27,7 +29,7 @@ export function GameNav({page,children}:{page:string;children?:React.ReactNode})
       {destinations.map(({href,label,Icon})=><a key={href} href={href} aria-current={page===href?"page":undefined}><Icon/>{label}</a>)}
       <button onClick={()=>set(!show)} aria-expanded={show}>{bright?<Sun/>:black?<Moon/>:<Settings2/>}Display</button>
       </nav>
-      <a className="ad-btn game-home" href="/admin"><LayoutDashboard size={16}/> Dashboard</a>
+      <StepBack className="game-home" overlay={show?()=>set(false):undefined} onBack={onBack} fallback={fallback}/>
     </header>
     {children&&<div className="game-tools">{children}</div>}
     {show&&<section className="future-box game-display">

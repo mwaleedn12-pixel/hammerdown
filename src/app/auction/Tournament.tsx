@@ -1,4 +1,4 @@
-import {useMemo,useState} from "react";
+import {useTabTrail} from "@/components/StepBack";import {useMemo,useState} from "react";
 import {Trophy,Radio,CalendarDays,Medal,Download} from "lucide-react";
 import {scoped} from "@/lib/supabase";
 import {useAuction} from "@/context/AuctionContext";
@@ -141,8 +141,12 @@ export default function Tournament(){
 export function TournamentView({app,practice}:{app:Props;practice?:PracticeCareer}){
   const {settings,franchises,players,role,activeFranchise,updateSettings,serverNow=Date.now}=app;
   const t=settings.tournament,admin=role==="admin";
-  const [view,navigate]=useState("Match centre");
-  const [index,select]=useState<number|null>(null);
+  const [panel,setPanel]=useState<{view:string;index:number|null}>({view:"Match centre",index:null});
+  const {view,index}=panel;
+  const step=useTabTrail(panel,setPanel,String(t?.seed));
+  function showPanel(view:string,index:number|null=null){
+    if(view!==panel.view||index!==panel.index)step({view,index});
+  }
   const [pitch,surface]=useState<Pitch>("Balanced");
   const [pace,speed]=useState<Pace>(1);
   const [conditions,enable]=useState(true);
@@ -227,12 +231,12 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const publish=(patch:Partial<Competition>)=>{if(admin)updateSettings({tournament:{...t,...patch}})};
   const run=(played:number,p?:Plan)=>{
     if(!admin)return;
-    select(null);navigate("Match centre");
+    setPanel({view:"Match centre",index:null});
     publish({played,live:undefined,plans:p?{...t.plans,[t.played]:p}:t.plans});
   };
   const begin=(plan:Plan,live:boolean,manual:boolean)=>{
     if(!live){run(t.played+1,plan);return}
-    select(null);
+    setPanel({view:"Match centre",index:null});
     if(!next)return;
     const delay=competition.upcoming?.day?.weather==="Rain delay"?6000:0;
     publish({plans:{...t.plans,[t.played]:plan},live:{manageFrom:manual?0:undefined,at:serverNow()+delay,position:0,teams:[next.home,next.away],paused:false,speed:t.defaultSpeed??1}});
@@ -259,7 +263,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     {practice&&results.length>0&&<MatchRewards keepOpen={!champion} id={"practice/"+t.seed} team={practice.team} name={fullName(practice.team)}
       games={results} champion={t.friendly?undefined:champion}/>}
     <nav className="ad-wrap mc-nav" aria-label="Tournament">{tabs.map(([label,Icon])=>
-      <button key={label} className="ad-btn" aria-pressed={view===label} onClick={()=>{navigate(label);if(label==="Match centre")select(null)}}><Icon/>{label}</button>)}</nav>
+      <button key={label} className="ad-btn" aria-pressed={view===label} onClick={()=>showPanel(label)}><Icon/>{label}</button>)}</nav>
     {top&&!t.friendly&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}
     {active&&t.live&&<div style={{display:view!=="Match centre"||index!==null?"none":undefined}}>
       <MatchCentre key={"live"+t.played} game={active} names={names} clubs={clubs} live={{
@@ -270,12 +274,12 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
       }}/>
     </div>}
     {view==="Match centre"&&<>
-      {active&&index!==null&&<button className="ad-btn ad-go" onClick={()=>select(null)}>Back to live match</button>}
+      {active&&index!==null&&<button className="ad-btn ad-go" onClick={()=>showPanel("Match centre")}>Back to live match</button>}
       {next&&!active&&index===null&&competition.upcoming?.day&&<DayReport day={competition.upcoming.day} names={names}/>}
       {next&&!active&&index===null&&<MatchSetup solo={t.friendly?practice?.team:undefined} reveal={()=>publish({tossRound:t.played})} key={t.played} t={{...t,sides:competition.upcoming?.sides??t.sides}} fixture={next} names={names} clubs={clubs} begin={begin}
         room={practice?undefined:settings.id} owner={role==="team_owner"?activeFranchise?.id:undefined} admin={admin} practice={!!practice}
         min={settings.season==="International"?0:settings.minOverseasPlayingXI??0} max={settings.season==="International"?11:settings.maxOverseasPlayingXI??4}/> }
-      {index!==null&&!active&&<button className="ad-btn" onClick={()=>select(null)}>Back to latest match</button>}
+      {index!==null&&!active&&<button className="ad-btn" onClick={()=>showPanel("Match centre")}>Back to latest match</button>}
       {game&&(!active||index!==null)&&<MatchCentre key={game.stage+game.home+game.away} plan={t.plans?.[index??results.length-1]} game={game} names={names} clubs={clubs}/>}
     </>}
     {view==="Fixtures & points"&&<div className="future-layout">
@@ -284,7 +288,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
         <tbody>{table.map((l,i)=><tr className="mc-rank" key={l.team+l.played} style={{animationDelay:i*22+"ms"}}><th>{i+1} · {teams.get(l.team)}</th><td>{l.played}</td><td>{l.won}</td><td>{l.played-l.won}</td><td>{l.nrr.toFixed(3)}</td><td><b>{l.points}</b></td></tr>)}</tbody>
       </table></div></div>
       <div className="future-box"><h2>Fixtures</h2><div className="future-feed">{games.map((g,i)=><button className="future-line" key={i} disabled={!results[i]&&i!==t.played}
-        onClick={()=>{select(i===t.played?null:i);navigate("Match centre")}}>
+        onClick={()=>showPanel("Match centre",i===t.played?null:i)}>
         <span>{g.stage} · {teams.get(g.home)} v {teams.get(g.away)}</span><b>{results[i]?teams.get(results[i].winner)+" won":i===t.played?active?"Live":"Next":"—"}</b></button>)}</div></div>
     </div>}
     {view==="Awards"&&<>

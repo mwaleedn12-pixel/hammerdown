@@ -1,4 +1,6 @@
 "use client";
+import {StepBack} from "@/components/StepBack";
+
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -183,7 +185,7 @@ export default function ResetPasswordPage() {
           </form>
         )}
 
-        <Link href="/" className="mt-6 block text-center text-xs font-semibold text-[#b7ccff] underline underline-offset-4 hover:text-white">Back to sign in</Link>
+        <StepBack className="mt-6" fallback="/#login"/>
       </section>
     </main>
   );

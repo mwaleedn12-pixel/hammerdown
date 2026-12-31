@@ -1,3 +1,4 @@
+import {StepBack} from "@/components/StepBack";
 import {useSecondsLeft} from "@/components/useSecondsLeft";
 import { aiLevel } from "@/lib/franchiseAI";
 import { CatalogueRows } from "@/components/CatalogueRows";
@@ -1058,9 +1059,10 @@ export function Room({
         <span role="alert">{feedback}</span> ×
       </button>}
       <header className="hd-scorebar">
-        {(admin || mine) && <a className="ad-btn hd-room-home" href={admin ? "/admin" : "#dashboard"}>
+        <div className="hd-room-home room-return"><StepBack fallback={admin?"/admin":mine?"#dashboard":"/"}/>
+        {(admin || mine) && <a className="ad-btn" href={admin ? "/admin" : "#dashboard"}>
           <LayoutGrid/> Dashboard
-        </a>}
+        </a>}</div>
         <div className="hd-room-row">
           <h2 className="ad-grow hd-room-name">
             <img src={leagueLogo(settings)} alt={settings.season} />

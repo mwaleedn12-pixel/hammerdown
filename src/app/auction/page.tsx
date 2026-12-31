@@ -1,4 +1,6 @@
 "use client";
+import {StepBack} from "@/components/StepBack";
+
 
 import {rememberRoom} from "@/components/ContinuePlay";
 import { LiveCountdown } from "@/components/LiveCountdown";
@@ -207,6 +209,7 @@ export default function Auction() {
   if (!authReady)
     return (
       <main className="hd ad ad-empty" data-motion={moving?"on":"off"} data-theme={bright?"bright":"dark"}>
+        {slow&&<StepBack/>}
         {slow ? (
           <button className="ad-btn" onClick={() => location.reload()}>
             Slow connection · Retry
@@ -225,6 +228,7 @@ export default function Auction() {
           <h2>{settings.deleted && !app.roomUnavailable ? "This auction has been removed" : "We couldn’t open this auction"}</h2>
           <p>{app.roomUnavailable ? "Check your connection or reopen the original invitation. We’ll keep trying." : "Open another auction or check the link with your host."}</p>
           <div className="ad-wrap">
+            <StepBack/>
             <button className="ad-btn ad-go" onClick={()=>location.reload()}>Try again</button>
             <a className="ad-btn" href={admin ? "/admin?legacy=1" : role==="team_owner"?"/account":"/#home"}>{admin?"Dashboard":role==="team_owner"?"My account":"Back to Hammerdown"}</a>
             {!admin && <a className="ad-btn" href="/join">Use an invitation</a>}
@@ -317,6 +321,7 @@ export default function Auction() {
           {!compact && (
             <AccountBar room>
               <div className="room-links">
+              <StepBack fallback={admin?"/admin":role==="team_owner"&&!dashboard?"#dashboard":"/"}/>
               {dashboard && <a href="#room" className="ad-btn"><Gavel/> Auction room</a>}
               <span className="ad-grow" />
               <span className="hd-indicator" data-lit={auctionStatus === "Live"}>{locked ? auctionStatus : "Lobby"}</span>

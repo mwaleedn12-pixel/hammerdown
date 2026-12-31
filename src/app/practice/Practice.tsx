@@ -1,10 +1,11 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {ArrowUpRight,Check,ChevronRight,Gavel,History,Layers,Trophy,Zap} from "lucide-react";
 import {GameNav} from "@/components/GameNav";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import dynamic from "next/dynamic";
 import {useAuction,type AuctionSetup} from "@/context/AuctionContext";
-import {newDraft,teams,colors,leagueMoney,limits} from "../admin/model";
+import {newDraft,teams,colors,code,teamName,leagueMoney,limits} from "../admin/model";
 import {Crest,Photo} from "../admin/ui";
 import {DraftView} from "../auction/DraftRoom";
 import {baseline,platformCatalogue} from "@/lib/platform";
@@ -113,6 +114,37 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
   const [fast,speed]=useState(false);
   const [cup,openCup]=useState(false);
   const [building,progress]=useState(0);
+  const [paused,park]=useState<{game:Game;cup:boolean;at:number;level:typeof level;items:typeof items}>();
+  const [fromSquad,markSquad]=useState(false);
+  const chosen=teams.find(team=>team.id===mine)??teams[0];
+  const previewRun=useRef(0);
+  function back(){
+    previewRun.current++;
+    progress(0);
+    if(cup&&fromSquad){openCup(false);return}
+    if(leave){leave();return}
+    if(game)park({game,cup,at:Date.now(),level,items});
+    play(undefined);openCup(false);list([]);markSquad(false);
+    if(location.hash)history.replaceState(history.state,"",location.pathname+location.search);
+    window.scrollTo(0,0);
+  }
+  function resume(){
+    if(!paused)return;
+    const game=paused.game,elapsed=Date.now()-paused.at;
+    const {draft,tournament}=game.settings;
+    const live=tournament?.live;
+    const settings={...game.settings};
+    if(draft?.deadline)settings.draft={...draft,deadline:draft.deadline+elapsed};
+    if(tournament&&live)settings.tournament={...tournament,live:{...live,at:live.at+elapsed}};
+    choose(game.mine);difficulty(paused.level);list(paused.items);openCup(paused.cup);
+    play({...game,settings,deadline:game.deadline+elapsed});park(undefined);
+  }
+  function launch(kind:string){
+    park(undefined);
+    if(kind==="draft"||kind==="auction")play(start(settings,mine,level,kind==="draft"));
+    else void preview(kind==="quick");
+    window.scrollTo(0,0);
+  }
   const opened=useRef(false);
   useEffect(()=>{
     if(!initial&&!opened.current&&["#tournament","#quick"].includes(location.hash)){
@@ -121,12 +153,14 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
     }
   },[]);
   async function preview(quick=false){
+    const run=++previewRun.current;
     let g=start(settings,mine,level,true);
     const total=g.settings.draft!.order!.length;
     for(let i=0;i<total;i++){
       if(i%12===0){
         progress(i+1);
         await new Promise(resolve=>setTimeout(resolve,10));
+        if(previewRun.current!==run)return;
       }
       g=draftPick(g,[]);
       if(g.result)break;
@@ -140,6 +174,7 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
       });
       if(sides[0]&&sides[1])g={...g,settings:{...g.settings,tournament:{friendly:true,seed:crypto.getRandomValues(new Uint32Array(1))[0],detail:true,conditions:true,played:0,defaultSpeed:2,sides:[sides[0],sides[1]]}}};
     }
+    if(previewRun.current!==run)return;
     progress(0);play(g);openCup(!g.result);
   }
   const d=game?.settings.draft;
@@ -167,26 +202,50 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
   const bid=game&&me&&p&&!d&&!completed?validateBid(nextPrice(game),p,me,game.amount||null,game.players,
     game.settings.minSquadSize,game.settings.maxSquadSize,limits(game.settings).tiers[0].price,game.settings):null;
   return <div className="hd ad stadium" data-mode={cup?"tournament":"practice"} data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}><main className="ad-main">
-    <GameNav page="/practice">
+    <GameNav page="/practice" onBack={game||building?back:undefined}>
+      {game&&<>
       <strong className="ad-grow">{cup?game?.settings.tournament?.friendly?"QUICK MATCH":"TOURNAMENT":"SOLO PRACTICE"} · {game?.settings.season??"PSL"}{game?.settings.careerNumber?" · S"+game.settings.careerNumber:""}</strong>
-      {!game&&<a className="ad-btn" href="/career#practice">Practice history</a>}
-      {game&&<>{!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}
-      {completed&&!cup&&<button className="ad-btn ad-go" onClick={()=>openCup(true)}>Open tournament</button>}
-      <button className="ad-btn" onClick={()=>{if(leave)return leave();play(undefined);list([]);openCup(false)}}>Leave practice</button></>}
+
+      {!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}
+      {completed&&!cup&&<button className="ad-btn ad-go" onClick={()=>{markSquad(true);openCup(true)}}>Open tournament</button>}
+      <button className="ad-btn" onClick={()=>{if(leave)return leave();play(undefined);list([]);openCup(false)}}>Leave practice</button>
+      </>}
     </GameNav>
     {building>0?<section className="future"><div className="future-box"><h2>Drafting practice squads…</h2><progress max="144" value={building}/></div></section>
-    :game&&cup?<LocalCup practice={{team:mine,start:fresh=>{list([]);play(nextPractice(fresh,mine));openCup(false);window.scrollTo(0,0)}}} app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
+    :game&&cup?<LocalCup practice={{team:mine,start:fresh=>{list([]);markSquad(false);play(nextPractice(fresh,mine));openCup(false);window.scrollTo(0,0)}}} app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
       updateSettings:patch=>play(current=>current&&({...current,settings:{...current.settings,...patch}}))}}/>
-    :!game||!me?<section className="future">
-      <div className="future-hero"><div><small>TRAINING GROUND · 7 AI OWNERS</small><h1>Pick your franchise</h1>
-      <p>Play a draft, host an auction or jump into a T20 tournament. Refreshing resets this practice session.</p></div></div>
-      <div className="practice-sides">{teams.map(t=><button key={t.id} style={colors(t)} aria-pressed={mine===t.id} className="future-seat" onClick={()=>choose(t.id)}>
-        <Crest team={t}/><strong>{t.name}</strong></button>)}</div>
-      <div className="game-tools practice-actions"><label className="ad-grow">AI difficulty <select aria-label="Difficulty" value={level} onChange={e=>difficulty(e.target.value as typeof level)}>{["Easy","Medium","Hard"].map(l=><option key={l}>{l}</option>)}</select></label>
-      <button className="ad-btn ad-go" onClick={()=>play(start(settings,mine,level,true))}>Start draft</button>
-      <button className="ad-btn" onClick={()=>play(start(settings,mine,level,false))}>Start auction</button>
-      <button className="ad-btn" onClick={()=>preview(true)}>Quick match</button>
-      <button className="ad-btn" onClick={()=>preview()}>Tournament preview · Auto-draft 8 teams</button></div>
+    :!game||!me?<section className="future training" style={colors(chosen)}>
+      <header className="training-hero">
+        <div><small>PSL &nbsp; / &nbsp; SOLO PRACTICE</small><h1>Pick your franchise</h1>
+          <p>Take on seven AI owners. Choose your team, then pick a format.</p>
+        </div>
+        <a className="ad-btn" href="/career#practice"><History/>Practice history</a>
+      </header>
+      {paused&&<button className="training-resume" onClick={resume}>
+        <Crest team={paused.game.franchises.find(t=>t.id===paused.game.mine)!}/>
+        <strong>Resume {paused.cup?"match centre":paused.game.settings.draft?"draft":"auction"}</strong><ChevronRight/>
+      </button>}
+      <div className="practice-sides" role="group" aria-label="Choose a franchise">{teams.map(t=>
+        <button key={t.id} style={colors(t)} aria-pressed={mine===t.id} aria-label={teamName(t)} className="training-team" onClick={()=>choose(t.id)}>
+          <span className="training-code">{code(t)}</span>
+          <span className="training-check">{mine===t.id&&<Check/>}</span>
+          <Crest team={t}/><strong>{teamName(t)}</strong>
+        </button>)}</div>
+      <section className="training-setup">
+        <div className="training-row"><h2>Choose a format</h2>
+          <label>AI difficulty <select aria-label="Difficulty" value={level} onChange={e=>difficulty(e.target.value as typeof level)}>{["Easy","Medium","Hard"].map(l=><option key={l}>{l}</option>)}</select></label>
+        </div>
+        <div className="training-formats">{([
+          ["draft",Layers,"Start draft","Take turns picking players."],
+          ["auction",Gavel,"Start auction","Bid for your squad."],
+          ["quick",Zap,"Quick match","Play a single T20."],
+          ["cup",Trophy,"Tournament preview","Auto-draft eight teams."]
+        ] as const).map(([kind,Icon,title,description])=>
+          <button key={kind} aria-label={title} className="training-format" onClick={()=>launch(kind)}>
+            <span><Icon/><ArrowUpRight/></span><strong>{title}</strong><p>{description}</p>
+          </button>)}</div>
+        <p>Practice stays in this tab. Refreshing clears the session.</p>
+      </section>
     </section>:d?<>{game.result&&<p role="alert">{game.result}</p>}<DraftView app={{...game,activeFranchise:me,auctionStatus:completed?"Completed":"Live",role:"team_owner",
       watchlists:items,standIns:[],wishlistBusy:false,wishlistIssue:"",refreshAuction:async()=>{},saveWishlist:async next=>{
         list(next.slice().sort((a,b)=>(a.rank??99999)-(b.rank??99999)));return true},

@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react";
+import {useTabTrail} from "@/components/StepBack";import {useMemo, useState} from "react";
 import { TabRefresh } from "@/components/TabRefresh";
 import { CatalogueRows } from "@/components/CatalogueRows";
 import {Camera, Check, Crown, KeyRound, Plus, RotateCcw, Save, Search} from "lucide-react";
@@ -22,7 +22,8 @@ const iplIds=new Set(iplPlayers.map(p=>p.id));
 const missing=(p:{id:string;photoUrl:string})=>!p.photoUrl;
 export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData)=>void}){
   const desk=useDesk();
-  const [view,selectView]=useState("Overview");
+  const [view,setView]=useState("Overview");
+  const selectView=useTabTrail(view,setView);
   const [draft,set]=useState(data.config);
   const [rating,rate]=useState<{name:string;key:string;values:ReturnType<typeof ratingsFor>}>();
   const [popup,show]=useState<Popup|null>(null);

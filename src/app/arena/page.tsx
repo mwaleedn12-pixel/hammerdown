@@ -1,9 +1,10 @@
 "use client";
+import {useBackStep} from "@/components/StepBack";
 import {MatchRewards} from "@/components/MatchRewards";
 import {GameNav} from "@/components/GameNav";
 import {useEffect,useMemo,useState} from "react";
 import dynamic from "next/dynamic";
-import {ArrowLeft,ArrowRight,Trophy,Shield,Gavel,Globe,EyeOff,Star,Calendar,Target,Users} from "lucide-react";
+import {ArrowRight,Trophy,Shield,Gavel,Globe,EyeOff,Star,Calendar,Target,Users} from "lucide-react";
 import {usePreference,useMotionPreference} from "@/components/HammerdownFrame";
 import {INITIAL_FRANCHISES} from "@/data/initialFranchises";
 import {contracted,exchanges,finalsTeams,tourGame,candidates,finish,maxSpend,modes,nations,newGame,offers,offseason,recruit,renew,simulate,slotOf,target,weekOf,type Arena,type Mode} from "@/lib/arena";
@@ -94,6 +95,7 @@ function LeagueBreak({g,save}:Props){
 function Results({g,save}:Props){
   const {games,players}=useMemo(()=>simulate(g),[g]);
   const [match,pick]=useState<number>();
+  useBackStep(match!==undefined,()=>pick(undefined));
   const clubs=new Map(g.clubs.map(c=>[c.id,c])),names=new Map(players.map(p=>[p.id,p]));
   const winner=g.history.at(-1)!.winner;
   return <>
@@ -202,7 +204,7 @@ export default function ArenaPage(){
   }
   return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-mode="career" data-motion={moving?"on":"off"}>
     <main className="ad-main future arena">
-      <GameNav page="/arena">{mode?<button className="ad-btn" onClick={()=>open()}><ArrowLeft/>Game modes</button>:null}</GameNav>
+      <GameNav page="/arena" onBack={g?()=>{play(undefined);window.scrollTo(0,0)}:mode?()=>open():undefined}/>
       {note&&<p role="alert">{note}</p>}
       {g?<Desk g={g} save={save}/>:mode?<section className="future-box">
         <small>SOLO · {mode==="challenge"?"WEEK "+weekOf()+" · "+(55+5*(weekOf()%4))+" CREDITS":"3 AI RIVALS"}</small>

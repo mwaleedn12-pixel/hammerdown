@@ -1,3 +1,4 @@
+import {StepBack} from "@/components/StepBack";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Radio, Link2 } from "lucide-react";
@@ -47,7 +48,7 @@ export function ViewerEntry({ settings, issue }: { settings: AuctionSettings; is
           {issue ? <button type="button" className="hd-cta" onClick={()=>location.reload()}>Reconnect</button> :
             <button className="hd-cta">Enter as spectator <ArrowRight size={18}/></button>}
         </form>
-        <div className="hd-links"><Link href="/">← Back to sign in</Link><Link href="/join">Join a team →</Link></div>
+        <div className="hd-links"><StepBack fallback="/#login"/><Link href="/join">Join a team →</Link></div>
       </section>
     </main>
   </HammerdownFrame>;

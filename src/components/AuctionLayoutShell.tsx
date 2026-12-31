@@ -1,4 +1,6 @@
 "use client";
+import {StepBack,useInternalHistory} from "@/components/StepBack";
+
 
 import Link from "next/link";
 import React from "react";
@@ -41,6 +43,7 @@ function useServiceStatus(){
 export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, activeFranchise, themeMode, authIssue, logoutToSpectator } = useAuction();
   const pathname = usePathname();
+  useInternalHistory();
   const isDark = themeMode === "broadcast_dark";
   const service=useServiceStatus();
 
@@ -49,7 +52,7 @@ export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ ch
 
   if(authIssue && pathname!=="/reset-password")return <main className="min-h-screen bg-slate-950 text-white grid place-items-center">
     <div role="alert" className="p-8 rounded-2xl bg-slate-900">{authIssue}
-    <div className="flex gap-6 mt-5"><button onClick={()=>location.reload()}>Retry</button>
+    <div className="flex gap-6 mt-5"><StepBack/><button onClick={()=>location.reload()}>Retry</button>
     <button onClick={logoutToSpectator}>Sign out</button></div></div></main>;
 
   if (isLandingPage) {
@@ -59,7 +62,7 @@ export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ ch
         <section className="max-w-lg p-8 rounded-2xl bg-slate-900" role="alert">
           <h1 className="text-2xl font-bold">{service.suspended?"Auction access suspended":"Maintenance in progress"}</h1>
           <p className="my-4">{service.suspended?"Contact support.hammerdown@gmail.com to review your account.":service.announcement||"Please check back soon."}</p>
-          <div className="flex gap-6"><Link href="/">Home</Link><button onClick={()=>location.reload()}>Retry</button>
+          <div className="flex gap-6"><StepBack/><Link href="/">Home</Link><button onClick={()=>location.reload()}>Retry</button>
             <button onClick={logoutToSpectator}>Sign out</button></div>
         </section>
       </main>;
@@ -80,9 +83,7 @@ export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ ch
     >
       <Navbar />
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5">
-        <Link className="mb-4 inline-flex items-center gap-2 rounded-xl border border-current/20 px-4 py-2 text-sm font-semibold hover:bg-sky-400/15" href={role==="admin"?"/admin":role==="team_owner"?"/auction#squad":"/auction?role=spectator"}>
-          ← Back to {role==="spectator"?"viewer access":"dashboard"}
-        </Link>
+        <StepBack className="desk-previous" fallback={role==="admin"?"/admin":role==="team_owner"?"/auction#squad":"/"}/>
         {children}
       </main>
       <footer

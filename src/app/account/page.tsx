@@ -1,4 +1,6 @@
 "use client";
+import {StepBack} from "@/components/StepBack";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Check } from "lucide-react";
@@ -87,11 +89,11 @@ export default function Account() {
       live = false;
     };
   }, [app.authReady, app.role, router]);
-  const home = () =>
-    router.push(app.role === "admin" ? "/admin" : "/auction#squad");
+
   if (problem)
     return (
       <main className="hd ad ad-empty">
+        <StepBack/>
         <button onClick={() => location.reload()}>
           Connection lost · Retry
         </button>
@@ -109,9 +111,7 @@ export default function Account() {
       <AccountBar />
       <main className="ad-main">
         <div className="hd-settings">
-          <button className="ad-back" onClick={home}>
-            ← Back to dashboard
-          </button>
+          <StepBack fallback={app.role==="admin"?"/admin":"/auction#squad"}/>
           <h1>Account</h1>
           <strong>{saved}</strong>
           <small>{email}</small>

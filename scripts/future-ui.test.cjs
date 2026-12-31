@@ -92,7 +92,8 @@ async function main(){
    act(()=>buttons("Match centre")[0].props.onClick());
    let now=10000;
    app.serverNow=()=>now;
-   app.settings.tournament={...app.settings.tournament,played:0};
+   // This series asserts elapsed balls at fixed timestamps. Keep rain delays out of that clock.
+   app.settings.tournament={...app.settings.tournament,played:0,seed:12345};
    render(Tournament);
    act(()=>buttons("Flip coin")[0].props.onClick());
    act(()=>buttons("Bowl first")[0].props.onClick());
