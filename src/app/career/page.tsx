@@ -134,13 +134,11 @@ export default function CareerPage(){
   const reload=()=>update(v=>v+1);
   return <div className="hd ad stadium" data-mode="career" data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}>
     <main className="ad-main future career-page">
-      <header className="ad-wrap"><a className="ad-btn" href="/"><ArrowLeft/>Hammerdown</a><div className="ad-grow"/>
-        <a className="ad-btn" href="/practice">Solo practice</a><button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/></button></header>
       <GameNav page="/career"/>
-      <a className="ad-btn" href="/arena">Game modes</a>
-      <section className="future-hero"><div><small>HAMMERDOWN / CAREER</small><h1>{tab?tabs[tab]:"Career"}</h1></div><Trophy size={56}/></section>
-      <nav aria-label="Career" className="ad-wrap">{Object.entries(tabs).map(([key,title])=>
-        <a key={key} className={"ad-btn"+(tab===key?" ad-go":"")} aria-current={tab===key?"page":undefined} href={"#"+key}>{title}</a>)}</nav>
+      <section className="future-hero"><div><small>HAMMERDOWN / CAREER</small><h1>{tab?tabs[tab]:"Career"}</h1></div>
+        <button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/> Refresh</button></section>
+      <nav aria-label="Career" className="career-menu">{[["My record","profile","achievements","history","practice"],["Community","rooms","rankings","social"]].map(([group,...items])=>
+        <div key={group}><small>{group}</small>{items.map(key=><a key={key} className={"ad-btn"+(tab===key?" ad-go":"")} aria-current={tab===key?"page":undefined} href={"#"+key}>{tabs[key as keyof typeof tabs]}</a>)}</div>)}</nav>
       {error?<div role="alert" className="future-box"><p>{error}</p><div><button className="ad-btn" onClick={reload}>Try again</button></div></div>:
         tab==="practice"?<History records={local} local awards={false}/>:
         tab==="rooms"&&rooms?<Rooms rooms={rooms}/>:

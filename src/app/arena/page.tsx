@@ -200,9 +200,7 @@ export default function ArenaPage(){
   }
   return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-mode="career" data-motion={moving?"on":"off"}>
     <main className="ad-main future arena">
-      <header className="ad-wrap">{mode?<button className="ad-btn" onClick={()=>open()}><ArrowLeft/>Game modes</button>:<a className="ad-btn" href="/practice"><ArrowLeft/>Practice</a>}
-        <div className="ad-grow"/><a className="ad-btn" href="/career#social">Clubhouse</a><a className="ad-btn" href="/admin">Dashboard</a></header>
-      <GameNav page="/arena"/>
+      <GameNav page="/arena">{mode?<button className="ad-btn" onClick={()=>open()}><ArrowLeft/>Game modes</button>:null}</GameNav>
       {note&&<p role="alert">{note}</p>}
       {g?<Desk g={g} save={save}/>:mode?<section className="future-box">
         <small>SOLO · {mode==="challenge"?"WEEK "+weekOf()+" · "+(55+5*(weekOf()%4))+" CREDITS":"3 AI RIVALS"}</small>

@@ -197,6 +197,30 @@ async function main(){
    assert.equal(m.second.team,tossWinner(fixture,seed));
    assert.notDeepEqual(m.first.balls,run({pitch:"Flat",decision:"Bowl"}).first.balls);
    const batting=sides.find(s=>s.id===m.first.team), bowling=sides.find(s=>s.id===m.second.team);
+   const {nextDecision,decisionAt,battingOrder}=require("@/lib/tournament");
+   let manual={pitch:"Green",decision:"Bowl"}, simulated=run(manual),changes=0,wicketPicks=0;
+   for(let at=nextDecision(simulated,0);at<simulated.first.balls.length+simulated.second.balls.length;at=nextDecision(simulated,at+1)){
+     const turn=decisionAt(simulated,at);
+     const bat=sides.find(s=>s.id===turn.bat),field=sides.find(s=>s.id===turn.field);
+     if(turn.batter>=0&&turn.batter<10){
+       const list=battingOrder(bat,manual);
+       manual.batting={...manual.batting,[bat.id]:swapAt(list,turn.batter,10)};
+       if(turn.batter)wicketPicks++;
+     }
+     if(turn.over>=0){
+       const rotations=rotationOptions(field,manual,turn.over);
+       assert(rotations.size>0);
+       const next=Array.from(rotations.values()).pop();
+       assert(legalRotation(next,field.attack));
+       manual.bowling={...manual.bowling,[field.id]:next};
+     }
+     const updated=run(manual),past=g=>g.first.balls.concat(g.second.balls).slice(0,at);
+     assert.deepEqual(past(updated),past(simulated));
+     simulated=updated;changes++;
+   }
+   assert(changes>=20&&wicketPicks>0);
+   assert.deepEqual(season({...t,played:1,plans:{0:manual}},final.players).results[0],simulated);
+   assertOk(true,"manual choices across both innings retain every completed delivery and replay");
    const choices=rotationOptions(bowling,{},3);
    assert(choices.size>=2);
    for(const lineup of choices.values())assert(legalRotation(lineup,bowling.attack));
@@ -335,6 +359,22 @@ async function main(){
    assert.equal((await call()).data[result.champion],"Attack");
    await writeRoom("Completed",[]);
    await assert.rejects(call(),/Timeout ended/);
+   await db.exec(fs.readFileSync("supabase/staging/match-controls.sql","utf8"));
+   const decision=(value=null,stamp="xi")=>query("select hd_match_choices_for($1,$2,$3) data",saleId,t.seed+"/31/"+stamp,value?JSON.stringify(value):null);
+   const xi=t.sides.find(team=>team.id===result.champion);
+   await login(winner);
+   await assert.rejects(decision({...xi,xi:xi.xi.slice(1)}));
+   await decision(xi);
+   await login(host);
+   assert.deepEqual((await decision()).data[result.champion].xi,xi.xi);
+   await writeRoom("Completed",[],{...pause,paused:false,manageFrom:25});
+   await login(winner);
+   await assert.rejects(decision(xi),/moved on/);
+   await decision({player:xi.attack[0],position:30},"12");
+   await login(host);
+   assert.equal((await decision(null,"12")).data[result.champion].player,xi.attack[0]);
+   await writeRoom("Completed",[]);
+   console.log("PASS per-match XI and over choices, stale match rejection");
    assertOk(true,"auction event recording and access, host and owner tactical permissions and expiry");
    await query("select hd_archive($1,$2)",saleId,JSON.stringify(makeReport(auction,result)));
    const sales=nextSeason(auction,result,"2031-03-01","New auction");

@@ -711,3 +711,30 @@ body:has(.ad-dialog[open]) {overflow:hidden}
 @media(prefers-reduced-motion:no-preference){
   .hd:not([data-motion=off]) .hd-desk-loading i {animation:hd-desk-shimmer 1.8s ease-in-out infinite}
 }
+
+.hd .hub-tabs,.hd .hub-welcome,.hd .play-shortcuts nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.hd .hub-tabs,.hd .hub-welcome{background:#5496c416;padding:9px;border-radius:18px;border:1px solid #77b3d840}
+.hd .hub-welcome{padding:clamp(14px,2vw,26px)}
+.hd .hub-tabs>.ad-btn{flex:1 1 auto;border-radius:11px}
+.hd .play-shortcuts{min-width:0;max-width:100%}
+.hd .play-shortcuts[open]{flex-basis:100%}
+.hd .play-shortcuts summary,.hd .play-shortcuts a{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px;padding:10px;border-radius:10px;min-height:42px}
+.hd .play-shortcuts summary::-webkit-details-marker{display:none}
+.hd .play-shortcuts[open] summary svg:last-child{rotate:180deg}
+.hd .play-shortcuts a{color:inherit;text-decoration:none;background:#519ccd18;flex:1 1 125px;justify-content:center;border:1px solid #70b1da42}
+.hd .play-shortcuts svg{width:17px;height:17px}
+.hd .play-shortcuts :is(a,summary):hover{background:#50d7dd30}
+.hd .hp-nav{align-items:stretch;gap:6px;padding:8px;border-radius:16px}
+.hd .hp-nav button{justify-content:center;min-height:44px}
+@media(prefers-reduced-motion:no-preference){
+ .ad[data-motion=on] :is(.future-hero,.hc-banner,.match-stop,.play-shortcuts[open] nav,.game-display,.playing-selector[open] .xi-select-list){animation:ad-enter .24s ease-out}
+ .ad[data-motion=on] :is(.hub-tabs,.match-mode,.game-display,.mc-pre) button[aria-pressed=true]{animation:ad-select .2s ease-out}
+ .ad[data-motion=on] :is(.hc-banner,.hub-welcome,.match-stop){position:relative;isolation:isolate;overflow:hidden}
+ .ad[data-motion=on] :is(.hc-banner,.hub-welcome,.match-stop)::before{content:"";position:absolute;left:75%;top:-8px;z-index:-1;width:38%;height:160%;transform-origin:50% 0;background:linear-gradient(#a3ecff24,transparent);clip-path:polygon(48% 0,52% 0,100% 100%,0 100%);pointer-events:none;animation:ad-sweep 4.6s ease-in-out -.8s infinite alternate}
+ .ad[data-motion=on] :is(.play-shortcuts a,.xi-select-list label,.match-tasks article,.game-nav a,.game-nav button){transition:translate .18s,background-color .18s,box-shadow .18s}
+}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .ad[data-motion=on] :is(.play-shortcuts a,.game-nav a,.game-nav button):hover{translate:0 -2px;box-shadow:0 6px 16px #07243332}
+ .ad[data-motion=on] .xi-select-list label:hover{background:#55ccee14;translate:2px}
+}
+@media(max-width:560px){.hd .hub-tabs .ad-btn{padding-inline:9px;min-height:42px;font-size:12px}.hd .hub-welcome .ad-grow{flex-basis:100%}}

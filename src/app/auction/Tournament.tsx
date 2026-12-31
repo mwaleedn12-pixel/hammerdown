@@ -1,9 +1,11 @@
 import {useMemo,useState} from "react";
 import {Trophy,Radio,CalendarDays,Medal,Download} from "lucide-react";
+import {scoped} from "@/lib/supabase";
 import {useAuction} from "@/context/AuctionContext";
 import {useCompetitionPolicy} from "@/lib/useCompetitionPolicy";
 import {useSeason} from "./useSeason";
-import {makeSide,matchSides,type Tactic,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
+import {LineupPicker,useTeamInputs} from "./MatchDecisions";
+import {type Lineup,validLineup,makeSide,matchSides,type Tactic,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
 import {seasonXI} from "@/lib/matchStats";
 import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
@@ -19,22 +21,60 @@ const surfaces:Pitch[]=["Balanced","Flat","Green","Spin-friendly"];
 type Props=Pick<ReturnType<typeof useAuction>,"settings"|"players"|"franchises"|"role"|"updateSettings"> &
   Partial<Pick<ReturnType<typeof useAuction>,"activeFranchise"|"serverNow">>;
 
-function MatchSetup({t,fixture,names,clubs,begin}:{t:Competition;fixture:Fixture;names:Map<string,Player>;clubs:Map<string,Franchise>;begin:(plan:Plan,live:boolean)=>void}){
-  const [plan,change]=useState<Plan>({pitch:t.defaultPitch});
+function MatchSetup({t,fixture,names,clubs,begin,room,owner,admin,min,max,practice}:{room?:string;owner?:string;admin:boolean;min:number;max:number;practice:boolean;t:Competition;fixture:Fixture;names:Map<string,Player>;clubs:Map<string,Franchise>;begin:(plan:Plan,live:boolean,manual:boolean)=>void}){
+  const [local,change]=useState<Plan>({pitch:t.defaultPitch});
   const [flipped,toss]=useState(false);
+  const [manual,manage]=useState(practice||!!room&&scoped);
+  const ids=[fixture.home,fixture.away];
+  const involved=!!owner&&ids.includes(owner);
+  const {data,submit,busy,error,online,latest}=useTeamInputs<Lineup>(room,[t.seed,t.played,"xi"].join("/"),admin,admin||involved);
+  function withLineups(choices:Record<string,Lineup>){
+    const plan:Plan={...local,lineups:{...local.lineups},batting:{...local.batting},sub:{...local.sub}};
+    for(const id of ids){
+      const base=t.sides.find(s=>s.id===id)!;
+      if(choices[id]&&validLineup(base,choices[id],names,min,max)){
+        plan.lineups![id]=choices[id];
+        delete plan.batting![id];delete plan.sub![id];
+      }
+    }
+    return plan;
+  }
+  const plan=withLineups(data);
+  async function startMatch(live:boolean){
+    if(!online){begin(plan,live,live&&manual);return}
+    // Read once more at kickoff so an XI saved between polls is included.
+    const final=await latest();
+    if(final)begin(withLineups(final),live,live&&manual);
+  }
+  if(!admin){
+    if(!involved||!online)return <p className="future-box">Waiting for the host to start the next match.</p>;
+    const side=t.sides.find(s=>s.id===owner)!;
+    return <section className="future-box"><h2>{clubs.get(side.id)?.name} · Match squad</h2>
+      <LineupPicker side={side} names={names} club={clubs.get(side.id)!} min={min} max={max} saved={plan.lineups?.[side.id]} commit={submit} busy={busy}/>
+      {error&&<small role="alert">{error}</small>}<p>Confirm your lineup before the host starts. Your saved XI is the default.</p></section>;
+  }
   const winner=tossWinner(fixture,matchSeed(t.seed,t.played));
   return <section className="future-box mc-pre">
     <header className="ad-wrap"><h2 className="ad-grow">Match setup</h2>
       <label>Pitch <select aria-label="Pitch" disabled={flipped} value={plan.pitch??"Balanced"} onChange={e=>change({...plan,pitch:e.target.value as Pitch})}>
         {surfaces.map(p=><option key={p}>{p}</option>)}</select></label>
     </header>
+    <div className="match-mode"><button className="ad-btn" aria-pressed={manual} onClick={()=>manage(true)}>Captain mode</button>
+      <button className="ad-btn" aria-pressed={!manual} onClick={()=>manage(false)}>Auto-play</button>
+      <p>{manual?"Choose openers, the next batter after a wicket and a bowler for every over.":"Use the saved batting and bowling orders. Pause any time for a tactical change."}</p></div>
+    {error&&<small role="alert">{error}</small>}
     <p>{plan.pitch==="Green"?"Seamers get extra movement, especially in the powerplay.":plan.pitch==="Spin-friendly"?"Spin bowlers get extra grip.":plan.pitch==="Flat"?"A true bounce favours boundary hitting.":"Even conditions for batters and bowlers."}</p>
-    <div className="future-pair">{[fixture.home,fixture.away].map(id=>{
+    <div className="future-pair match-sheets">{[fixture.home,fixture.away].map(id=>{
       const base=t.sides.find(s=>s.id===id)!,side=matchSides([base],plan,names)[0], club=clubs.get(id)!;
       const order=battingOrder(side,plan);
       return <div className="future-box draft-roster" key={id} style={colors(club)}>
         <div className="ad-line"><Crest team={club}/><b>{club.name}</b></div>
-        {t.detail&&<details><summary>Phase strategy & tactical substitute</summary>
+        {data[id]&&plan.lineups?.[id]===data[id]?<small>Owner confirmed XI · {order.map(p=>names.get(p)?.name).join(", ")}</small>:
+          <LineupPicker side={base} club={club} names={names} min={min} max={max} saved={plan.lineups?.[id]} commit={lineup=>{
+            const batting={...plan.batting},sub={...plan.sub};delete batting[id];delete sub[id];
+            change({...plan,batting,sub,lineups:{...plan.lineups,[id]:lineup}});
+          }}/>}
+        {t.detail&&!data[id]&&<details><summary>Phase strategy & tactical substitute</summary>
           {["Powerplay","Middle","Death"].map((label,i)=><label key={label} className="future-line">{label}
             <select aria-label={club.name+" "+label} value={plan.phases?.[id]?.[i]??"Balanced"} onChange={e=>{
               const phases:Tactic[]=[...(plan.phases?.[id]??["Balanced","Balanced","Balanced"])];
@@ -55,11 +95,11 @@ function MatchSetup({t,fixture,names,clubs,begin}:{t:Competition;fixture:Fixture
           </label>
           <small>One like-for-like swap. Changing it resets this team's batting and bowling orders.</small>
         </details>}
-        <details><summary>Batting order · {names.get(order[0])?.name} opens</summary>
+        {!data[id]&&<details><summary>Batting order · {names.get(order[0])?.name} opens</summary>
           {order.map((player,i)=><label key={i} className="future-line">{i+1}
             <select aria-label={club.name+" batting "+(i+1)} value={player} onChange={e=>change({...plan,batting:{...plan.batting,[id]:swapAt(order,i,order.indexOf(e.target.value))}})}>
               {order.map(p=><option key={p} value={p}>{names.get(p)?.name}</option>)}</select></label>)}
-        </details>
+        </details>}
       </div>;
     })}</div>
     <div className="ad-wrap">{flipped?<div className="ad-wrap"><span className="mc-coin">{clubs.get(winner)?.shortName}</span>
@@ -67,8 +107,8 @@ function MatchSetup({t,fixture,names,clubs,begin}:{t:Competition;fixture:Fixture
       {(["Bat","Bowl"] as const).map(d=><button className="ad-btn" key={d} aria-pressed={(plan.decision??"Bat")===d} onClick={()=>change({...plan,decision:d})}>{d} first</button>)}
     </div>:<button className="ad-btn" onClick={()=>toss(true)}>Flip coin</button>}
       <span className="ad-grow"/>
-      <button className="ad-btn ad-go" onClick={()=>begin(plan,true)}><Radio/>Start live match</button>
-      <button className="ad-btn" onClick={()=>begin(plan,false)}>Simulate next</button>
+      <button className="ad-btn ad-go" disabled={busy} onClick={()=>startMatch(true)}><Radio/>Start live match</button>
+      <button className="ad-btn" disabled={busy} onClick={()=>startMatch(false)}>Simulate next</button>
     </div>
     {!flipped&&<small>Skip the toss animation to let the winning team bat first.</small>}
   </section>;
@@ -115,10 +155,10 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const policy=useCompetitionPolicy(admin&&!t&&!practice);
 
   const sides=useMemo(()=>t?[]:franchises.map(f=>{
-    const side=makeSide(f,players,settings.maxOverseasPlayingXI??4,settings.season==="International"?0:settings.minOverseasPlayingXI??0);
+    const side=makeSide(f,players,settings.season==="International"?11:settings.maxOverseasPlayingXI??4,settings.season==="International"?0:settings.minOverseasPlayingXI??0);
     const selected=f.xiSlots?.some(Boolean)?f.xiSlots:f.playingXI;
     if(!side||strict&&!side.xi.every(id=>selected?.includes(id)))return null;
-    return {...side,bench:conditions?players.filter(p=>p.soldToFranchiseId===f.id&&!side.xi.includes(p.id)).map(p=>p.id):undefined};
+    return {...side,bench:players.filter(p=>p.soldToFranchiseId===f.id&&!side.xi.includes(p.id)).map(p=>p.id)};
   }),[franchises,players,settings,strict,conditions]);
   const next=competition?.games[t?.played??0];
   const planForMatch=t?.plans?.[t.played]??defaultPlan;
@@ -136,9 +176,9 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
         sides:(participating as Side[]).map(s=>({...s,attack:plans[s.id]?.every(id=>s.xi.includes(id))?plans[s.id]:s.attack}))}});
     };
     return <div className="future">
-      <header className="future-hero"><div><small>20 OVERS · ROUND ROBIN · PLAYOFFS</small><h1>Tournament setup</h1>
-        <p>Check the batting order before starting. Empty spots are filled from each squad. The XI is locked when you start. You can change the batting order and bowling rotation for each match.</p>
-        <p>Simulated results use estimated ratings, pitch conditions and a shared random draw.</p></div>
+      <header className="future-hero"><div><small>T20   /   ROUND ROBIN   /   PLAYOFFS</small><h1>Tournament setup</h1>
+        <p>Set the teams and match defaults. Each side can select a different XI before every match.</p>
+</div>
         {activeFranchise && <a className="ad-btn" href="#xi">Edit my XI</a>}
         {admin&&!policy.tournaments&&<p>New tournaments are paused.</p>}
         {admin && <button className="ad-btn ad-go" disabled={!ready||!policy.tournaments} onClick={start}>Start tournament · {participating.length} teams</button>}
@@ -154,27 +194,27 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
         </div>
         <label className="ad-line"><input type="checkbox" checked={conditions} onChange={e=>enable(e.target.checked)}/> Match conditions · weather, form, fatigue and injury cover</label>
         <small>Injured players sit out one match if a same-role reserve with the same overseas status is available.</small>
-        <p>Each team plays every other team once. You can override the pitch before the toss and change speed during a live match.</p>
+
         <div className="ad-wrap">
           <button className="ad-btn" disabled={!excluded.length} onClick={()=>exclude([])}>Select all</button>
           <button className="ad-btn" disabled={sides.every(Boolean)} onClick={()=>exclude(franchises.filter((_,i)=>!sides[i]).map(f=>f.id))}>Ready teams only</button>
         </div>
       </section>}
       {admin && !ready && <p role="status">Select at least two teams. Exclude any incomplete squads or finish their XI before starting.</p>}
-      <div className="future-pair">{franchises.map((team,i)=>{
+      <div className="future-pair setup-sides">{franchises.map((team,i)=>{
         const side=sides[i];
-        return <section className="future-box" key={team.id}><div className="ad-line"><Crest team={team}/><h2>{team.name}</h2>
+        return <section className="future-box" key={team.id} style={colors(team)}><div className="ad-line"><Crest team={team}/><h2 className="ad-grow">{team.name}</h2>
           {admin && <label className="ad-line"><input type="checkbox" style={{width:"auto"}} checked={!excluded.includes(team.id)}
             onChange={e=>exclude(e.target.checked?excluded.filter(id=>id!==team.id):[...excluded,team.id])}/> Play</label>}</div>
           {side?<><details><summary>Playing XI · {names.get(side.captain)?.name} (C)</summary><ol>{side.xi.map(id=><li key={id}>{names.get(id)?.name} {side.captain===id?"· C":side.vice===id?"· VC":""}</li>)}</ol></details>
-            <small>Bowling rotation · 4 overs each</small>
+            <details><summary>Bowling rotation · 4 overs each</summary>
             {(plans[team.id]?.every(id=>side.xi.includes(id))?plans[team.id]:side.attack).map((id,j)=><label className="future-line" key={j}>{j+1}
               <select aria-label={team.name+" bowler "+(j+1)} value={id} disabled={!admin||excluded.includes(team.id)} onChange={e=>{
                 const next=(plans[team.id]?.every(id=>side.xi.includes(id))?plans[team.id]:side.attack).slice(),idx=next.indexOf(e.target.value);
                 if(idx!==-1)next[idx]=id;
                 next[j]=e.target.value;plan({...plans,[team.id]:next});
               }}>{side.xi.filter(p=>names.get(p)?.primaryRole!=="Wicketkeeper").map(p=><option key={p} value={p}>{names.get(p)?.name}</option>)}</select>
-            </label>)}</>:<p role="alert">{strict?"Save a full XI first. ":""}Needs a valid XI with a keeper, five bowling options and the required overseas balance.</p>}
+            </label>)}</details></>:<p role="alert">{strict?"Save a full XI first. ":""}Needs a valid XI with a keeper, five bowling options and the required overseas balance.</p>}
         </section>
       })}</div>
     </div>
@@ -187,12 +227,12 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     select(null);navigate("Match centre");
     publish({played,live:undefined,plans:p?{...t.plans,[t.played]:p}:t.plans});
   };
-  const begin=(plan:Plan,live:boolean)=>{
+  const begin=(plan:Plan,live:boolean,manual:boolean)=>{
     if(!live){run(t.played+1,plan);return}
     select(null);
     if(!next)return;
     const delay=competition.upcoming?.day?.weather==="Rain delay"?6000:0;
-    publish({plans:{...t.plans,[t.played]:plan},live:{at:serverNow()+delay,position:0,teams:[next.home,next.away],paused:false,speed:t.defaultSpeed??1}});
+    publish({plans:{...t.plans,[t.played]:plan},live:{manageFrom:manual?0:undefined,at:serverNow()+delay,position:0,teams:[next.home,next.away],paused:false,speed:t.defaultSpeed??1}});
   };
   const best=champion?seasonXI(stats,names):[];
   const fullName=(id:string)=>clubs.get(id)?.name??id;
@@ -225,8 +265,9 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     {view==="Match centre"&&<>
       {active&&index!==null&&<button className="ad-btn ad-go" onClick={()=>select(null)}>Back to live match</button>}
       {next&&!active&&index===null&&competition.upcoming?.day&&<DayReport day={competition.upcoming.day} names={names}/>}
-      {next&&!active&&index===null&&(admin?<MatchSetup key={t.played} t={{...t,sides:competition.upcoming?.sides??t.sides}} fixture={next} names={names} clubs={clubs} begin={begin}/>:
-        <p className="future-box">Waiting for the host to start the next match.</p>)}
+      {next&&!active&&index===null&&<MatchSetup key={t.played} t={{...t,sides:competition.upcoming?.sides??t.sides}} fixture={next} names={names} clubs={clubs} begin={begin}
+        room={practice?undefined:settings.id} owner={role==="team_owner"?activeFranchise?.id:undefined} admin={admin} practice={!!practice}
+        min={settings.season==="International"?0:settings.minOverseasPlayingXI??0} max={settings.season==="International"?11:settings.maxOverseasPlayingXI??4}/> }
       {index!==null&&!active&&<button className="ad-btn" onClick={()=>select(null)}>Back to latest match</button>}
       {game&&(!active||index!==null)&&<MatchCentre key={game.stage+game.home+game.away} game={game} names={names} clubs={clubs}/>}
     </>}

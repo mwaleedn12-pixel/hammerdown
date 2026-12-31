@@ -1,7 +1,7 @@
 import {CompetitionModes} from "./CompetitionModes";
 import { palette } from "@/data/initialFranchises";
 import type { CSSProperties } from "react";
-import { ArrowRight, BookCopy, Check, FileKey, FileSpreadsheet, Gavel, LayoutGrid, Mail, Pencil, Signal, Trophy, UserRound, UsersRound, Zap, type LucideIcon } from "lucide-react";
+import { ArrowRight, BookCopy, FileKey, FileSpreadsheet, Gavel, LayoutGrid, Mail, Pencil, Signal, Trophy, UserRound, UsersRound, Zap, type LucideIcon } from "lucide-react";
 import type { Franchise } from "@/types/auction";
 import { HammerdownArtwork } from "./HammerdownArtwork";
 import { InfoLink, Reviews, contactEmail, composeMail } from "./HammerdownFrame";
@@ -70,14 +70,17 @@ export function HammerdownLandingPage({ franchises, onSignUp, onJoinTeam, onWatc
     <main className="hd-content" ref={main}>
       <section className="hd-hero">
         <div className="hd-copy">
-          <span className="hd-eyebrow">The Power of the Bid.</span>
+          <span className="hd-eyebrow">Cricket manager · Auctions & drafts</span>
           <h1>Outsmart. Outbid. <span>Outplay.</span></h1>
-          <p>Bring in the players, hand each team to its owner, and run the room on the big screen while owners bid from their phones.</p>
-          <button className="hd-cta" onClick={onSignUp}>Sign up free <ArrowRight size={17} /></button>
+          <p>Build your squad in an auction or draft. Pick your XI and captain the team through a T20 season.</p>
+          <div className="hd-start-actions">
+            <button className="hd-cta" onClick={()=>document.getElementById("play")?.focus()}>Choose a mode <ArrowRight size={17}/></button>
+            <a href="/practice" className="hd-try"><Zap size={16}/> Try practice</a>
+          </div>
           <ul className="hd-promises">
-            <li><a className="hd-rooms-link" href="/career"><Check size={15}/> Public rooms & rankings</a></li>
-            <li><button onClick={onJoinTeam} title="Join as team owner"><Check size={15} /> Join a PSL or IPL team</button></li>
-            <li><button onClick={onWatchLive} title="Watch live as spectator"><Check size={15} /> Any phone, live</button></li>
+            <li><button onClick={onJoinTeam}><UsersRound size={16}/> Join with invite</button></li>
+            <li><button onClick={onWatchLive}><Signal size={16}/> Watch live</button></li>
+            <li><button onClick={onSignUp}><UserRound size={16}/> Sign up free</button></li>
           </ul>
         </div>
         <div className="hd-hero-art"><HammerdownArtwork /></div>

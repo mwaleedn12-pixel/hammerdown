@@ -76,7 +76,7 @@ async function main(){
    assert.equal(app.settings.tournament.defaultSpeed,2);
    assert.equal(view.root.findByProps({"aria-label":"Pitch"}).props.value,"Green");
    console.log("PASS saved XI enforcement and host tournament defaults");
-   act(()=>buttons("Simulate next")[0].props.onClick());render(Tournament);
+   await act(async()=>buttons("Simulate next")[0].props.onClick());render(Tournament);
    assert.equal(app.settings.tournament.played,1);
    act(()=>buttons("Finish all")[0].props.onClick());render(Tournament);
    assert(text(view.root).includes("win the title"));
@@ -96,7 +96,8 @@ async function main(){
    render(Tournament);
    act(()=>buttons("Flip coin")[0].props.onClick());
    act(()=>buttons("Bowl first")[0].props.onClick());
-   act(()=>buttons("Start live match")[0].props.onClick());render(Tournament);
+   act(()=>buttons("Auto-play")[0].props.onClick());
+   await act(async()=>buttons("Start live match")[0].props.onClick());render(Tournament);
    assert.equal(app.settings.tournament.plans[0].decision,"Bowl");
    act(()=>buttons("5×")[0].props.onClick());render(Tournament);
    now+=1200;
@@ -113,6 +114,59 @@ async function main(){
    assert.equal(app.settings.tournament.played,1);
    assert(text(view.root).includes("PLAYER OF THE MATCH"));
    console.log("PASS live match speed, timeout, viewer controls, result, standings and awards");
+   app.settings.tournament={...app.settings.tournament,played:0,live:undefined};
+   render(Tournament);
+   act(()=>buttons("Captain mode")[0].props.onClick());
+   await act(async()=>buttons("Start live match")[0].props.onClick());render(Tournament);
+   assert(text(view.root).includes("Opening pair"));
+   assert(text(view.root).includes("Bowler for over 1"));
+   act(()=>buttons("Continue play")[0].props.onClick());render(Tournament);
+   now+=100000;render(Tournament);
+   assert(text(view.root).includes("PLAY PAUSED"));
+   assert(text(view.root).includes("Bowler for over 2")||text(view.root).includes("Next batter"));
+   act(()=>buttons("Auto-play rest")[0].props.onClick());render(Tournament);
+   assert.equal(app.settings.tournament.live.manageFrom,undefined);
+   act(()=>buttons("Instant result")[0].props.onClick());render(Tournament);
+   assert.equal(app.settings.tournament.played,1);
+   console.log("PASS captain mode opening pair, first over, next decision and auto-play");
+   const db=require("@/lib/supabase"),offline={...db},inbox={};
+   Object.assign(db,{scoped:true,multiRoomEnabled:true,getSupabase:()=>({rpc:(name,{stamp,choice})=>{
+     assert.equal(name,"hd_match_choices_for");
+     const rows=inbox[stamp]??={};
+     const id=app.activeFranchise?.id;
+     if(choice)rows[id]=choice;
+     const result=Promise.resolve({data:id?{[id]:rows[id]}:{...rows}});
+     result.abortSignal=()=>result;
+     return result;
+   }})});
+   const mount=async(role,team)=>{
+     act(()=>view.unmount());view=null;
+     app.role=role;app.activeFranchise=team;
+     await act(async()=>{view=renderer.create(React.createElement(Tournament))});
+   };
+   app.settings.tournament={...app.settings.tournament,played:0,plans:{},conditions:false};
+   await mount("team_owner",teams[0]);
+   assert.equal(buttons("Confirm XI").length,1);
+   assert(!buttons("Start live match").length);
+   await act(async()=>buttons("Confirm XI")[0].props.onClick({currentTarget:{closest:()=>null}}));
+   await mount("admin");
+   assert(text(view.root).includes("Owner confirmed XI"));
+   const t=app.settings.tournament;
+   inbox[t.seed+"/0/xi"][teams[1].id]=t.sides[1];
+   await act(async()=>buttons("Start live match")[0].props.onClick());
+   assert.equal(Object.keys(app.settings.tournament.plans[0].lineups).length,2);
+   await mount("spectator");
+   assert(!buttons("Lock choice").length&&!buttons("Continue play").length);
+   for(const team of teams){
+     await mount("team_owner",team);
+     assert.equal(buttons("Lock choice").length,1);
+     await act(async()=>{await buttons("Lock choice")[0].props.onClick()});
+     assert(!buttons("Lock choice").length);
+   }
+   await mount("admin");
+   assert.equal(app.settings.tournament.live.manageFrom,1);
+   Object.assign(db,offline);
+   console.log("PASS shared captain controls, last-second XI, isolated owners, viewer and automatic resume");
    const {competitionMode}=require("@/lib/stadiumSurface");
    assert.equal(competitionMode(app.settings,"room"),"draft");
    assert.equal(competitionMode(app.settings,"tournament"),"tournament");

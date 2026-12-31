@@ -1,7 +1,8 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {FastForward,Pause,Play} from "lucide-react";
 import type {Franchise,Player} from "@/types/auction";
-import {ballMs,ballPosition,battingOrder,bowlingOrder,rotationOptions,swapAt,type Match,type MatchClock,type Pace,type Plan,type Side} from "@/lib/tournament";
+import {MatchDecision} from "./MatchDecisions";
+import {nextDecision,ballMs,ballPosition,battingOrder,bowlingOrder,rotationOptions,swapAt,type Match,type MatchClock,type Pace,type Plan,type Side} from "@/lib/tournament";
 import {figures,matchStar,overs,readScore} from "@/lib/matchStats";
 import {Crest,Photo} from "../admin/ui";
 import {colors} from "../admin/model";
@@ -70,9 +71,11 @@ export function MatchCentre({game,names,clubs,live}:Props){
   const [highlights,filter]=useState(false);
   const clock=live?.clock??replay, now=live?.now??Date.now;
   const [,refresh]=useState(0);
-  const position=ballPosition(clock,now(),length);
+  const stop=useMemo(()=>clock.manageFrom===undefined?length:nextDecision(game,clock.manageFrom),[game,clock.manageFrom,length]);
+  const position=ballPosition(clock,now(),stop);
   const {innings,chase,count,runs,wickets,needed,rate,required,stand,standBalls,remaining,complete}=readScore(game,position);
   const rain=!!live&&!clock.paused&&clock.at>now()&&game.day?.weather==="Rain delay";
+  const deciding=!!live&&!rain&&position===stop&&stop<length;
   const finish=live?.finish;
   const saved=useRef(false);
   useEffect(()=>{
@@ -80,13 +83,13 @@ export function MatchCentre({game,names,clubs,live}:Props){
       if(finish&&!saved.current){saved.current=true;finish()}
       return;
     }
-    if(clock.paused)return;
+    if(clock.paused||deciding)return;
     const due=rain?clock.at:clock.at+(position+1-clock.position)*ballMs/clock.speed;
     const timer=setTimeout(()=>refresh(i=>i+1),Math.max(5,due-now()+2));
     return ()=>clearTimeout(timer);
-  },[clock,position,complete,finish,now,rain]);
+  },[clock,position,complete,finish,now,rain,deciding]);
   const move=(paused:boolean,speed=clock.speed,start=ballPosition(clock,now(),length))=>{
-    const next={...clock,at:now(),position:start,speed,paused};
+    const next={...clock,at:now(),position:Math.min(start,stop),speed,paused};
     if(live)live.change?.(next,live.plan);
     else setReplay(next);
   };
@@ -108,23 +111,26 @@ export function MatchCentre({game,names,clubs,live}:Props){
   },[position,balls,all,highlights]);
   return <section className="future-box mc" aria-label="Match centre">
     <header className="ad-wrap">
-      <div className="ad-grow"><small>{live?clock.paused?"TIMEOUT":"LIVE SIMULATION":"REPLAY"} · {game.stage} · {game.pitch} pitch</small>
+      <div className="ad-grow"><small>{live?deciding?"CAPTAIN DECISION":clock.paused?"TIMEOUT":"LIVE SIMULATION":"REPLAY"} · {game.stage} · {game.pitch} pitch</small>
         <h2>{clubs.get(game.home)?.name} vs {clubs.get(game.away)?.name}</h2>
         <p>{clubs.get(game.toss)?.shortName} won the toss and chose to {game.decision.toLowerCase()}.</p></div>
-      <Crowd ball={ball} position={position} playing={!clock.paused}/>
+      <Crowd ball={ball} position={position} playing={!clock.paused&&!deciding}/>
       {rain&&<div className="mc-rain" role="status">Rain delay · Covers on. Play starts automatically.</div>}
-      {!rain&&(!live||live.change)&&<div className="ad-wrap">
+      {!rain&&!deciding&&(!live||live.change)&&<div className="ad-wrap">
         <button className="ad-btn ad-go" onClick={()=>move(!clock.paused&&!complete,clock.speed,complete?0:ballPosition(clock,now(),length))}>
           {clock.paused||complete?<Play/>:<Pause/>}{live?clock.paused?"Resume":"Strategic timeout":complete?"Replay":clock.paused?"Play":"Pause"}</button>
         {([1,2,5] as Pace[]).map(n=><button key={n} className="ad-btn" aria-pressed={clock.speed===n} onClick={()=>move(clock.paused,n)}>{n}×</button>)}
         <button className="ad-btn" onClick={()=>live?finish?.():move(true,clock.speed,length)}><FastForward/>{live?"Instant result":"Full score"}</button>
       </div>}
     </header>
+    {live&&deciding&&<MatchDecision key={live.match+"-"+position} game={game} position={position} sides={live.sides} plan={live.plan} names={names} clubs={clubs}
+      owner={live.owner} room={live.room} stamp={[live.seed,live.match,clock.at].join("/")}
+      resume={live.change?(plan,automatic)=>live.change?.({...clock,at:Math.max(clock.at+1,live.now()),position,paused:false,manageFrom:automatic?undefined:position+1},plan):undefined}/>}
     {game.day&&<DayReport day={game.day} names={names}/>}
-    {live&&clock.paused&&!complete&&<Tactics key={clock.at} host={!!live.change} room={live.room} owner={live.owner}
+    {live&&!deciding&&clock.paused&&!complete&&<Tactics key={clock.at} host={!!live.change} room={live.room} owner={live.owner}
       teams={[game.home,game.away]} stamp={[live.seed,live.match,clock.at,position].join("/")}
       plan={live.plan} position={position} clubs={clubs} apply={plan=>live.change?.(clock,plan)}/>}
-    {live?.change&&clock.paused&&!complete&&<Timeout live={live} game={game} position={position} names={names}/>}
+    {live?.change&&!deciding&&clock.paused&&!complete&&<Timeout live={live} game={game} position={position} names={names}/>}
     <div className="mc-stage" style={colors(bat)}>
       <MatchGround bat={bat} field={field} ball={ball} position={position} ms={ballMs/clock.speed}/>
       <div className="mc-strip">

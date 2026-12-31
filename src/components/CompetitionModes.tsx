@@ -24,11 +24,11 @@ export function CompetitionModes(){
     observer.observe(ref.current);
     return ()=>{alive=false;observer.disconnect()};
   },[]);
-  return <section className="hc-modes" ref={ref}>
+  return <section id="play" tabIndex={-1} className="hc-modes" ref={ref}>
     <span className="hd-eyebrow">Hammerdown cricket</span><h2>How will you play?</h2>
     <div>{cards.map(([title,kicker,detail,url,Icon],i)=><a key={title} href={url} data-reveal={i*55}>
       <span><Icon/><ArrowUpRight/></span><small>{kicker}</small><strong>{title}</strong><p>{detail}</p>
     </a>)}</div>
-    <footer><span>{summary??"Find a seat or follow the action"}</span><a href="/career">Public rooms ↗</a><a href="/career#rankings">Leaderboard ↗</a></footer>
+    <footer><span>{summary??"Find a seat or follow the action"}</span><a href="/arena">Solo games ↗</a><a href="/league">Play online ↗</a><a href="/career">Public rooms ↗</a><a href="/career#rankings">Leaderboard ↗</a></footer>
   </section>;
 }

@@ -4,7 +4,9 @@ import type {Franchise,Player} from "@/types/auction";
 export type Side={id:string;xi:string[];captain:string;vice:string;attack:string[];bench?:string[]};
 export type Pitch="Balanced"|"Flat"|"Spin-friendly"|"Green";
 export type Tactic="Attack"|"Balanced"|"Defend";
+export type Lineup=Pick<Side,"xi"|"attack"|"captain"|"vice">;
 export type Plan={
+  lineups?:Record<string,Lineup>;
   phases?:Record<string,Tactic[]>;
   sub?:Record<string,string[]>;
   calls?:{team:string;from:number;choice:Tactic}[];
@@ -14,7 +16,7 @@ export type Plan={
   bowling?:Record<string,string[]>;
 };
 export type Pace=1|2|5;
-export type MatchClock={at:number;position:number;speed:Pace;paused:boolean;teams?:string[]};
+export type MatchClock={manageFrom?:number;at:number;position:number;speed:Pace;paused:boolean;teams?:string[]};
 export type Tournament={detail?:boolean;conditions?:boolean;defaultPitch?:Pitch;defaultSpeed?:Pace;seed:number;played:number;sides:Side[];plans?:Record<number,Plan>;live?:MatchClock};
 export const ballMs=1200;
 export const matchSeed=(seed:number,index:number)=>(seed+Math.imul(index+1,2654435761))>>>0;
@@ -46,6 +48,18 @@ export function rotationOptions(side:Side,plan:Plan,at:number){
   for(let i=at;i<order.length;i++){
     const next=swapAt(order,at,i);
     if(!choices.has(order[i])&&legalRotation(next,side.attack))choices.set(order[i],next);
+  }
+  // A simple swap can fail even when rebuilding the unplayed overs is legal.
+  for(const id of side.attack){
+    if(choices.has(id)||order[at-1]===id||!order.includes(id,at))continue;
+    const next=[...order.slice(0,at),id];
+    const left=side.attack.map(player=>({player,n:4-next.filter(p=>p===player).length}));
+    while(next.length<20){
+      const best=left.sort((a,b)=>b.n-a.n).find(p=>p.n>0&&p.player!==next[next.length-1]);
+      if(!best)break;
+      best.n--;next.push(best.player);
+    }
+    if(legalRotation(next,side.attack))choices.set(id,next);
   }
   return choices;
 }
@@ -151,8 +165,38 @@ export function prepareMatch(t:Tournament,game:Fixture,pool:Map<string,Player>,i
 // ICC Standard D/L table, 15 and 20 overs left with all wickets in hand.
 // https://images.icc-cricket.com/image/upload/prd/orlbya4cqyhqaceje3b2.pdf#page=12
 export const rainTarget=(runs:number)=>Math.floor(runs*452/566)+1;
+export function validLineup(base:Side,team:Lineup,pool:Map<string,Player>,min=0,max=11){
+  const {xi,attack,captain,vice}=team;
+  const allowed=new Set(base.xi.concat(base.bench??[]));
+  if(!Array.isArray(xi)||xi.length!==11||new Set(xi).size!==11||!xi.every(id=>allowed.has(id)&&pool.has(id)))return false;
+  const overseas=xi.filter(id=>pool.get(id)?.isOverseas).length;
+  return overseas>=min&&overseas<=max&&xi.some(id=>pool.get(id)?.primaryRole==="Wicketkeeper")&&
+    xi.includes(captain)&&xi.includes(vice)&&captain!==vice&&Array.isArray(attack)&&attack.length===5&&
+    new Set(attack).size===5&&attack.every(id=>xi.includes(id)&&pool.get(id)?.primaryRole!=="Wicketkeeper");
+}
+
+// A decision belongs to a completed delivery. Both changes may be due on the same ball.
+export function decisionAt(game:Match,position:number){
+  const split=game.first.balls.length;
+  const chase=position>=split,bat=chase?game.second:game.first,field=chase?game.first:game.second;
+  const count=chase?position-split:position;
+  if(count<0||count>=bat.balls.length)return;
+  const last=bat.balls[count-1];
+  const batter=count===0?0:last?.out?last.wickets+1:-1;
+  const over=count%6===0?count/6:-1;
+  if(over<0&&(batter<0||batter>=10))return;
+  return {bat:bat.team,field:field.team,over,batter,count,chase};
+}
+export function nextDecision(game:Match,from:number){
+  const end=game.first.balls.length+game.second.balls.length;
+  for(let at=from;at<end;at++)if(decisionAt(game,at))return at;
+  return end;
+}
 export function matchSides(sides:Side[],plan:Plan,pool:Map<string,Player>){
-  return sides.map(side=>{
+  return sides.map(base=>{
+    const chosen=plan.lineups?.[base.id];
+    const roster=base.xi.concat(base.bench??[]);
+    const side=chosen&&validLineup(base,chosen,pool)?{...base,...chosen,bench:roster.filter(id=>!chosen.xi.includes(id))}:base;
     const [out,sub]=plan.sub?.[side.id]??[];
     const a=pool.get(out),b=pool.get(sub);
     if(!a||!b||!side.xi.includes(out)||!side.bench?.includes(sub)||a.primaryRole!==b.primaryRole||a.isOverseas!==b.isOverseas)return side;

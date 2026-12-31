@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {GameNav} from "@/components/GameNav";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import dynamic from "next/dynamic";
 import {useAuction,type AuctionSetup} from "@/context/AuctionContext";
@@ -157,22 +158,22 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
   const bid=game&&me&&p&&!d&&!completed?validateBid(nextPrice(game),p,me,game.amount||null,game.players,
     game.settings.minSquadSize,game.settings.maxSquadSize,limits(game.settings).tiers[0].price,game.settings):null;
   return <div className="hd ad stadium" data-mode={cup?"tournament":"practice"} data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}><main className="ad-main">
-    <header className="ad-wrap"><a className="ad-btn" href="/admin">← Dashboard</a><strong className="ad-grow">SOLO PRACTICE · {game?.settings.season??"PSL"}{game?.settings.careerNumber?" · S"+game.settings.careerNumber:""}</strong>
-      {!game&&<a className="ad-btn" href="/league">Play online</a>}{!game&&<a className="ad-btn ad-go" href="/arena">Game modes</a>}
+    <GameNav page="/practice">
+      <strong className="ad-grow">{cup?"TOURNAMENT":"SOLO PRACTICE"} · {game?.settings.season??"PSL"}{game?.settings.careerNumber?" · S"+game.settings.careerNumber:""}</strong>
       {!game&&<a className="ad-btn" href="/career#practice">Practice history</a>}
       {game&&<>{!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}
       {completed&&!cup&&<button className="ad-btn ad-go" onClick={()=>openCup(true)}>Open tournament</button>}
       <button className="ad-btn" onClick={()=>{if(leave)return leave();play(undefined);list([]);openCup(false)}}>Leave practice</button></>}
-    </header>
+    </GameNav>
     {building>0?<section className="future"><div className="future-box"><h2>Drafting practice squads…</h2><progress max="144" value={building}/></div></section>
     :game&&cup?<LocalCup practice={{team:mine,start:fresh=>{list([]);play(nextPractice(fresh,mine));openCup(false);window.scrollTo(0,0)}}} app={{settings:game.settings,players:game.players,franchises:game.franchises,role:"admin",
       updateSettings:patch=>play(current=>current&&({...current,settings:{...current.settings,...patch}}))}}/>
     :!game||!me?<section className="future">
       <div className="future-hero"><div><small>TRAINING GROUND · 7 AI OWNERS</small><h1>Pick your franchise</h1>
-      <p>Local session with the bundled PSL catalogue. Refreshing resets your progress. Live rooms and records stay unchanged.</p></div></div>
-      <div className="future-pair">{teams.map(t=><button key={t.id} style={colors(t)} aria-pressed={mine===t.id} className="future-seat" onClick={()=>choose(t.id)}>
+      <p>Play a draft, host an auction or jump into a T20 tournament. Refreshing resets this practice session.</p></div></div>
+      <div className="practice-sides">{teams.map(t=><button key={t.id} style={colors(t)} aria-pressed={mine===t.id} className="future-seat" onClick={()=>choose(t.id)}>
         <Crest team={t}/><strong>{t.name}</strong></button>)}</div>
-      <div className="ad-wrap"><select aria-label="Difficulty" value={level} onChange={e=>difficulty(e.target.value as typeof level)}>{["Easy","Medium","Hard"].map(l=><option key={l}>{l}</option>)}</select>
+      <div className="game-tools practice-actions"><label className="ad-grow">AI difficulty <select aria-label="Difficulty" value={level} onChange={e=>difficulty(e.target.value as typeof level)}>{["Easy","Medium","Hard"].map(l=><option key={l}>{l}</option>)}</select></label>
       <button className="ad-btn ad-go" onClick={()=>play(start(settings,mine,level,true))}>Start draft</button>
       <button className="ad-btn" onClick={()=>play(start(settings,mine,level,false))}>Start auction</button>
       <button className="ad-btn" onClick={preview}>Tournament preview · Auto-draft 8 teams</button></div>

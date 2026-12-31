@@ -5,9 +5,9 @@
 .hd .game-nav :is(a,button):hover{box-shadow:inset 0 0 0 1px #41d5bf}
 .hd:has(.game-nav[data-display=AMOLED]),.hd:has(.game-nav[data-display=AMOLED]) .ad-main{background:#000}
 .hd:has(.game-nav[data-display=AMOLED]) :is(.future-box,.game-nav){background:#05080c;border-color:#303841}
-.hd .game-nav[data-banner=Ember]~.future-hero{background:linear-gradient(105deg,#52162a,#a44621);color:white;--muted:#ffdfb4;--accent:#ffca81}
-.hd .game-nav[data-banner=Orchid]~.future-hero{background:linear-gradient(105deg,#281b5c,#6848a2);color:white;--muted:#f5deff;--accent:#efafff}
-.hd .game-nav:not([data-banner=Harbour])~.future-hero :is(h1,h2,p,small){color:inherit}
+.hd .game-bar:has([data-banner=Ember])~.future-hero{background:linear-gradient(105deg,#52162a,#a44621);color:white;--muted:#ffdfb4;--accent:#ffca81}
+.hd .game-bar:has([data-banner=Orchid])~.future-hero{background:linear-gradient(105deg,#281b5c,#6848a2);color:white;--muted:#f5deff;--accent:#efafff}
+.hd .game-bar:has(.game-nav:not([data-banner=Harbour]))~.future-hero :is(h1,h2,p,small){color:inherit}
 .hd .game-display{display:grid;gap:16px}
 .hd .game-display button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
 .hd .arena :is(select,label){max-width:100%;min-width:0}
@@ -27,4 +27,47 @@
  .hd .game-display{position:fixed;inset:auto 3vw calc(84px + env(safe-area-inset-bottom));z-index:40;background:#12283e;max-height:65vh;overflow:auto;box-shadow:0 0 0 100vmax #0006}
  .hd[data-theme=bright] .game-display{background:white}
  .hd .league .league-confirm{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:10;box-shadow:0 0 15px #0006}
+}
+
+.hd .game-bar,.hd .game-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex-wrap:wrap}
+.hd .game-bar{padding:14px 18px;background:linear-gradient(108deg,#17425a,#0c2139 60%,#143347);border:1px solid #84b7ce45;border-radius:21px;box-shadow:0 12px 28px #0314281c}
+.hd .game-bar .game-logo{display:flex;text-decoration:none;align-items:center}
+.hd .game-bar .hd-brand{color:#f4faff;display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;line-height:1}
+.hd .game-bar .hd-brand svg{flex:none;width:36px;height:36px}
+.hd .game-bar .game-home{min-height:44px;background:#ffffff0d;color:#eefaff;border:1px solid #ffffff38}
+.hd .game-nav{background:#091e33;flex-wrap:nowrap}
+.hd .game-tools{justify-content:flex-start}
+.hd .game-tools>.ad-grow{margin-right:auto}
+.hd .game-bar+.game-tools,.hd .game-bar+.future{margin-top:16px}
+.hd .future>.game-bar+.game-tools{margin-top:0}
+.hd .game-tools strong{font-size:12px;letter-spacing:.1em}
+.hd .game-tools .ad-btn,.hd .career-menu .ad-btn{min-height:44px;height:auto;justify-content:center;white-space:normal}
+.hd .practice-sides{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.hd .practice-sides .future-seat{display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center;padding:20px 10px;min-width:0;justify-content:center;min-height:122px}
+.hd .practice-actions,.hd .career-menu{padding:16px;border:1px solid var(--line);border-radius:18px;background:#609fbd0b}
+.hd .practice-actions label{display:flex;align-items:center;gap:10px;font-weight:700;flex-wrap:wrap}
+.hd .practice-actions select{width:auto;min-height:44px}
+.hd .career-menu{display:grid;gap:10px}
+.hd .career-menu>div{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.hd .career-menu small{width:110px;text-transform:uppercase}
+.hd .game-display{border-radius:16px;padding:16px;background:#112d43;color:#e6f8ff}
+.hd[data-theme=bright] .game-display{color:#142e43;background:#f6fbff}
+.hd[data-theme=bright] .game-bar{background:linear-gradient(110deg,#ecfcff,white);border-color:#05557335}
+.hd[data-theme=bright] .game-bar :is(.hd-brand,.game-home){color:#142942;border-color:#05557330}
+@media(min-width:641px) and (max-width:1030px){
+ .hd .game-bar .game-nav{order:3;flex:1 1 100%;justify-content:space-evenly}
+}
+@media(max-width:840px){.hd .practice-sides{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){
+ .hd .game-bar{border-radius:16px;padding:10px;gap:6px}
+ .hd .game-bar .hd-brand{font-size:16px;gap:6px}
+ .hd .game-bar .hd-brand svg{height:26px;width:26px}
+ .hd .game-bar .game-home{font-size:12px;gap:5px;padding:8px}
+ .hd .game-bar .game-nav{gap:1px;width:min(96vw,460px)}
+ .hd .game-nav :is(a,button){font-size:10px;min-width:0;min-height:48px}
+ .hd .career-menu small{width:100%}
+ .hd .career-menu .ad-btn,.hd .practice-actions .ad-btn{flex:1 1 120px}
+ .hd .practice-actions label{flex-basis:100%;justify-content:space-between}
+ .hd .game-tools .ad-btn{font-size:12px;padding:9px}
+ .hd .game-tools strong{font-size:11px}
 }

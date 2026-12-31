@@ -1,3 +1,4 @@
+import {PlayShortcuts} from "@/components/PlayShortcuts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Gavel, Shield } from "lucide-react";
 import { TabRefresh } from "@/components/TabRefresh";
@@ -79,15 +80,14 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
   const bucket=(status:string)=>status==="Completed"?2:status==="Live"||status==="Paused"?0:1;
   const sorted=byTeam?rows:rows.slice().sort((a,b)=>bucket(a.status)-bucket(b.status));
   return <section className="hd-owner-home" aria-label="Owner dashboard">
-    <div className="ad-wrap">
+    <div className="ad-wrap hub-welcome">
       <div className="ad-grow">
         <small>Franchise owner</small>
         <h1>{team ? <>Welcome, <span>{team.ownerName || teamName(team)}</span></> : "My other auctions"}</h1>
       </div>
       <a className="ad-btn" href="/career">Join room</a>
-      <a className="ad-btn" href="/practice">Practice</a>
-      <a className="ad-btn" href="/career#profile"><Shield/>Career</a>
-      <a className="ad-btn" href="/career#rankings">Rankings</a>
+      <a className="ad-btn" href="/join">Use invite</a>
+      <PlayShortcuts/>
       <TabRefresh label="Owner dashboard" reload={async () => {
         await Promise.all([refreshAuction(), load()]);
       }}/>
@@ -101,7 +101,6 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
       <Badge>{rows.filter(r=>r.status==="Live").length} live</Badge>
       <Badge>{rows.filter(r=>r.status==="Completed").length} completed</Badge>
       <a className="ad-btn" href="/career#achievements">Achievements</a>
-      <a className="ad-btn" href="/join">Use invite</a>
     </div>}
     {section==="overview"&&team&&!settings.draft&&<div className="ad-wrap">
       <a className="ad-btn ad-go" href="#room">Return to room</a>

@@ -277,8 +277,7 @@ export default function League(){
   useEffect(()=>set(new URLSearchParams(location.search).get("room")||""),[]);
   return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-mode="career" data-motion={moving?"on":"off"}>
     <main className="ad-main future arena league">
-      <header className="ad-wrap"><a className="ad-btn" href={room?"/league":"/arena"}><ArrowLeft/>{room?"My rooms":"Game modes"}</a><a className="ad-btn" href="/admin">Dashboard</a></header>
-      <GameNav page="/league"/>
+      <GameNav page="/league">{room?<a className="ad-btn" href="/league"><ArrowLeft/>My rooms</a>:null}</GameNav>
       {room===undefined?null:room?<Online id={room}/>:<Hub/>}
     </main>
   </div>;

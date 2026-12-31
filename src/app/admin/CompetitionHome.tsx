@@ -1,3 +1,4 @@
+import {PlayShortcuts} from "@/components/PlayShortcuts";
 import {useEffect,useState} from "react";
 import {ArrowRight,CalendarDays,Crown,Flag,Gavel,Layers,Plus,Shield,Trophy,Users} from "lucide-react";
 import {TabRefresh} from "@/components/TabRefresh";
@@ -45,13 +46,12 @@ export default function CompetitionHome({listing,screen,user,superAdmin,busy,ref
     <div className="hc-banner"><div><small>COMPETITION HUB</small><h1>Welcome, <span>{user}</span></h1>
       <p>{listing.length} hosted · {listing.filter(h=>h.status==="Live").length} live</p></div>
       <div className="ad-wrap"><button className="ad-btn ad-go" onClick={()=>navigate("create")}><Plus/>Create competition</button>
-        <a className="ad-btn" href="/career"><Users/>Join room</a><a className="ad-btn" href="/practice">Practice</a><a className="ad-btn" href="/league">Play online</a><a className="ad-btn" href="/arena">Game modes</a>
+        <a className="ad-btn" href="/career"><Users/>Join room</a><a className="ad-btn" href="/join">Use invite</a>
+        {superAdmin&&<button className="ad-btn" onClick={()=>navigate("platform")}><Crown/>Super admin</button>}
       </div>
     </div>
-    <nav className="ad-wrap" aria-label="Dashboard">{links.map(([id,label])=><button key={id} className={"ad-btn"+((id?screen===id:overview)?" ad-go":"")} onClick={()=>{search("");select("all");navigate(id)}}>{label}</button>)}
-      <a className="ad-btn" href="/career#profile"><Trophy/>Career</a><a className="ad-btn" href="/career#rankings">Rankings</a>
-      <a className="ad-btn" href="/join">Use invite</a>
-      {superAdmin&&<button className="ad-btn" onClick={()=>navigate("platform")}><Crown/>Super admin</button>}
+    <nav className="hub-tabs" aria-label="Dashboard">{links.map(([id,label])=><button key={id} className="ad-btn" aria-pressed={id?screen===id:overview} onClick={()=>{search("");select("all");navigate(id)}}>{label}</button>)}
+      <PlayShortcuts/>
     </nav>
     {screen==="teams"?<TeamMemberships/>:<>
       <div className="ad-wrap">

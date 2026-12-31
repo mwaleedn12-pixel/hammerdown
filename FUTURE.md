@@ -1,5 +1,11 @@
 # Hammerdown · future branch
 
+## Captain mode
+
+Try [/practice#tournament](http://127.0.0.1:3047/practice#tournament) locally. Confirm the playing XI for each team, then start a live match. Captain mode pauses for opening pairs, new batters and bowling changes. Auto-play rest finishes with the current plan. Instant result skips playback.
+
+For shared tournaments, run [match-controls.sql](supabase/staging/match-controls.sql) **after** the preview setup below. Keep the host in the match centre to receive owner choices. Owners confirm their XI before the host starts. The host can fill missing choices with Continue play. Spectators follow the score without making selections.
+
 ## Preview setup
 
 Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for auction replay, multiplayer tactics, Clubhouse and Insights even if a previous preview was installed. It adds the draft, room directory, archive, profile, policy and owner ranking procedures and their private tables. Super Admin requires the existing platform role check in [platform.sql](supabase/platform.sql). Operations uses the [operations migration](supabase/migrations/20261228120000_platform_operations.sql) and its prerequisites. It does not convert existing rooms. It can be run again.
