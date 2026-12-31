@@ -12,7 +12,7 @@ function Recap(){
   const [data,set]=useState<Career>();
   useEffect(()=>{
     let alive=true;
-    if(multiRoomEnabled)careerApi<Career>("hd_career").then(v=>{if(alive)set(v)}).catch(()=>{});
+    if(multiRoomEnabled)careerApi<Career>("hd_recap").then(v=>{if(alive)set(v)}).catch(()=>{});
     return ()=>{alive=false};
   },[]);
   const last=data?.history?.[0];
@@ -49,7 +49,7 @@ export default function CompetitionHome({listing,screen,user,superAdmin,busy,ref
       </div>
     </div>
     <nav className="ad-wrap" aria-label="Dashboard">{links.map(([id,label])=><button key={id} className={"ad-btn"+((id?screen===id:overview)?" ad-go":"")} onClick={()=>{search("");select("all");navigate(id)}}>{label}</button>)}
-      <a className="ad-btn" href="/career#history"><Trophy/>Career</a><a className="ad-btn" href="/career#rankings">Rankings</a>
+      <a className="ad-btn" href="/career#profile"><Trophy/>Career</a><a className="ad-btn" href="/career#rankings">Rankings</a>
       <a className="ad-btn" href="/join">Use invite</a>
       {superAdmin&&<button className="ad-btn" onClick={()=>navigate("platform")}><Crown/>Super admin</button>}
     </nav>

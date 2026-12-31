@@ -323,6 +323,129 @@ alter table public.hd_medals enable row level security;
 alter table public.hd_aliases enable row level security;
 revoke all on public.hd_directory,public.hd_seasons,public.hd_medals,public.hd_aliases from public,anon,authenticated;
 
+-- Private career profiles and competition policies. The public API exposes only the defaults.
+create table if not exists public.hd_profiles(
+ user_id uuid primary key, display_name text not null, portrait text
+);
+create table if not exists public.hd_policy(
+ singleton boolean primary key default true check(singleton),
+ drafts boolean not null default true, auctions boolean not null default true,
+ tournaments boolean not null default true, listings boolean not null default true,
+ difficulty text not null default 'Medium' check(difficulty in ('Easy','Medium','Hard')),
+ seconds int not null default 30 check(seconds in (15,30,45,60,90))
+);
+insert into public.hd_policy(singleton) values(true) on conflict do nothing;
+create table if not exists public.hd_unlisted(room_id text primary key references public.hd_rooms on delete cascade);
+create table if not exists public.hd_unranked(user_id uuid primary key);
+alter table public.hd_policy enable row level security;
+alter table public.hd_profiles enable row level security;
+alter table public.hd_unlisted enable row level security;
+alter table public.hd_unranked enable row level security;
+revoke all on public.hd_profiles,public.hd_policy,public.hd_unlisted,public.hd_unranked from public,anon,authenticated;
+
+create or replace function public.hd_features() returns jsonb language sql stable security definer set search_path='' as $$
+ select to_jsonb(p)-'singleton' from public.hd_policy p where singleton
+$$;
+
+create or replace function public.hd_profile(display_name text,portrait text) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null then raise insufficient_privilege; end if;
+ if coalesce(length(trim(display_name)),0) not between 1 and 36 or
+    (portrait is not null and (length(portrait)>48000 or portrait !~ '^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+=*$'))
+    then raise exception 'Check your name or choose a smaller photo'; end if;
+ insert into public.hd_profiles values(auth.uid(),trim(display_name),portrait)
+ on conflict(user_id) do update set display_name=excluded.display_name,portrait=excluded.portrait;
+end $$;
+
+create or replace function public.hd_archive_status(r text) returns jsonb language sql stable security definer set search_path='' as $$
+ select jsonb_build_object('next',s.successor) from public.hd_seasons s join public.hd_rooms h using(room_id)
+ where h.room_id=r and h.host_id=auth.uid()
+$$;
+revoke all on function public.hd_archive_status(text) from public,anon,authenticated;
+grant execute on function public.hd_archive_status(text) to authenticated;
+
+create or replace function public.hd_recap() returns jsonb language sql stable security definer set search_path='' as $$
+ with recent as (
+  select room_id,archived from public.hd_medals join public.hd_seasons using(room_id)
+  where user_id=auth.uid() order by archived desc limit 1
+ ), earned as (
+  select room_id,archived from public.hd_medals join public.hd_seasons using(room_id)
+  where user_id=auth.uid() and (title or best or master) order by archived desc limit 1
+ )
+ select jsonb_build_object('history',coalesce(jsonb_agg(jsonb_build_object(
+ 'title',m.title,'master',m.master,'best',m.best,'report',jsonb_build_object(
+ 'name',report->'name','champion',report->'champion','table',report->'table')) order by q.archived desc),'[]'))
+ from (select * from recent union select * from earned) q join public.hd_medals m using(room_id)
+ join public.hd_seasons h using(room_id) where m.user_id=auth.uid()
+$$;
+
+create or replace function public.hd_enforce_policy() returns trigger language plpgsql security definer set search_path='' as $$
+declare p public.hd_policy;
+begin
+ select * into p from public.hd_policy where singleton;
+ if p.auctions and p.drafts and p.tournaments then return new; end if;
+ if tg_op='INSERT' or jsonb_typeof(old.state#>'{settings,draft}') is distinct from jsonb_typeof(new.state#>'{settings,draft}') then
+   if jsonb_typeof(new.state#>'{settings,draft}')='object' then
+     if not p.drafts then raise exception 'New drafts are paused'; end if;
+   elsif not p.auctions then raise exception 'New auctions are paused'; end if;
+ end if;
+ if not p.tournaments and jsonb_typeof(new.state#>'{settings,tournament}')='object' and
+   (tg_op='INSERT' or jsonb_typeof(old.state#>'{settings,tournament}') is distinct from 'object'
+    or old.state#>>'{settings,tournament,seed}' is distinct from new.state#>>'{settings,tournament,seed}')
+   then raise exception 'New tournaments are paused'; end if;
+ return new;
+end $$;
+drop trigger if exists hd_policy_check on public.hd_rooms;
+create trigger hd_policy_check before insert or update of state on public.hd_rooms
+ for each row execute function public.hd_enforce_policy();
+
+create or replace function public.hd_control(op text,args jsonb default '{}') returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare target text; skip_rows int; rows_json jsonb;
+begin
+ if auth.uid() is null or hammerdown_private.psl_platform_admin() is not true then raise insufficient_privilege; end if;
+ target:=args->>'id';
+ skip_rows:=least(100000,greatest(0,(args->>'page')::int))*20;
+ if op='save' then
+   update public.hd_policy set auctions=(args->>'auctions')::boolean,drafts=(args->>'drafts')::boolean,
+   tournaments=(args->>'tournaments')::boolean,listings=(args->>'listings')::boolean,
+   difficulty=args->>'difficulty',seconds=(args->>'seconds')::int where singleton;
+ elsif op='hide' then
+   insert into public.hd_unlisted values(target) on conflict do nothing;
+   delete from public.hd_directory where room_id=target;
+ elsif op='release' then delete from public.hd_unlisted where room_id=target;
+ elsif op='suspend' then
+   insert into public.hd_unranked select user_id from public.hd_aliases where user_id=target::uuid on conflict do nothing;
+ elsif op='restore' then delete from public.hd_unranked where user_id=target::uuid;
+ elsif op='rankings' then
+   select jsonb_agg(to_jsonb(x)) into rows_json from (
+    select coalesce(a.user_id,u.user_id) id,a.nickname,u.user_id is not null blocked
+    from public.hd_aliases a full join public.hd_unranked u using(user_id)
+    order by blocked desc,nickname,id limit 21 offset skip_rows
+   ) x;
+ elsif op in ('rooms','tournaments') then
+   select jsonb_agg(to_jsonb(x)) into rows_json from (
+    select h.room_id id,h.state#>>'{settings,name}' as name,h.state#>>'{settings,season}' league,
+     jsonb_typeof(h.state#>'{settings,draft}')='object' draft,h.state->>'auctionStatus' status,
+     jsonb_array_length(h.state->'franchises') teams,h.state#>'{settings,tournament,played}' played,
+     (select item->>'name' from jsonb_array_elements(s.report->'table') item where item->>'team'=s.report->>'champion' limit 1) champion,
+     d.room_id is not null listed,u.room_id is not null blocked
+    from public.hd_rooms h left join public.hd_directory d using(room_id)
+    left join public.hd_unlisted u using(room_id) left join public.hd_seasons s using(room_id)
+    where h.state#>>'{settings,deleted}' is distinct from 'true' and
+      (op='rooms' or jsonb_typeof(h.state#>'{settings,tournament}')='object')
+    order by h.room_id limit 21 offset skip_rows
+   ) x;
+ elsif op is distinct from 'features' then raise exception 'Unknown action';
+ end if;
+ return jsonb_build_object('policy',public.hd_features(),'rows',coalesce(rows_json,'[]'));
+end $$;
+revoke all on function public.hd_control(text,jsonb),public.hd_profile(text,text),public.hd_features(),
+ public.hd_recap(),public.hd_enforce_policy() from public,anon,authenticated;
+grant execute on function public.hd_control(text,jsonb),public.hd_profile(text,text),public.hd_recap() to authenticated;
+grant execute on function public.hd_features() to authenticated,anon;
+
 create or replace function public.hd_visibility(r text,visibility text default 'read')
 returns text language plpgsql security definer set search_path=pg_catalog,public as $$
 declare s jsonb;
@@ -331,6 +454,8 @@ begin
  if s is null then raise exception 'Host required'; end if;
  if visibility='private' then delete from public.hd_directory where room_id=r;
  elsif visibility in ('watch','open') then
+   if not (select listings from public.hd_policy) or exists(select from public.hd_unlisted where room_id=r)
+    then raise exception 'Public listing unavailable'; end if;
    if s#>>'{settings,deleted}'='true' or s->>'auctionStatus' not in ('Ready','Live','Paused') then raise exception 'Room unavailable'; end if;
    insert into public.hd_directory(room_id,open_teams) values(r,visibility='open')
      on conflict(room_id) do update set open_teams=excluded.open_teams,published=now();
@@ -350,7 +475,8 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,pu
    and not exists(select from public.hd_seats m where m.room_id=d.room_id and m.franchise_id=t->>'id'))
  else '[]'::jsonb end) item
  from public.hd_directory d join public.hd_rooms h using(room_id) cross join lateral (select h.state s) a
- where s->>'auctionStatus' in ('Ready','Live','Paused') and s#>>'{settings,deleted}' is distinct from 'true'
+ where (select listings from public.hd_policy) and not exists(select from public.hd_unlisted where room_id=d.room_id)
+ and s->>'auctionStatus' in ('Ready','Live','Paused') and s#>>'{settings,deleted}' is distinct from 'true'
  order by d.published desc limit 100) q
 $$;
 
@@ -360,6 +486,7 @@ declare s jsonb; ticket uuid;
 begin
  select state into s from public.hd_rooms where room_id=r for update;
  if auth.uid() is null or s is null or s->>'auctionStatus' is distinct from 'Ready' or s#>>'{settings,deleted}'='true'
+   or not (select listings from public.hd_policy) or exists(select from public.hd_unlisted where room_id=r)
    or not exists(select from public.hd_directory where room_id=r and open_teams)
    or not exists(select from jsonb_array_elements(s->'franchises') t where t->>'id'=club and t->>'isClaimed' is distinct from 'true')
    or exists(select from public.hd_seats where room_id=r and (user_id=auth.uid() or franchise_id=club))
@@ -453,6 +580,9 @@ end $$;
 create or replace function public.hd_career()
 returns jsonb language sql stable security definer set search_path=pg_catalog,public as $$
  select jsonb_build_object('signed',auth.uid() is not null,
+ 'competitions',(select count(*) from public.hd_seats where user_id=auth.uid()),
+ 'profile',(select jsonb_build_object('name',display_name,'portrait',portrait) from public.hd_profiles where user_id=auth.uid()),
+ 'unranked',exists(select from public.hd_unranked where user_id=auth.uid()),
  'nickname',(select nickname from public.hd_aliases where user_id=auth.uid()),
  'history',coalesce((select jsonb_agg(jsonb_build_object('id',m.room_id,'team',m.team,'date',h.archived,
   'report',h.report,'next',h.successor,'title',m.title,'best',m.best,'master',m.master) order by h.archived desc)
@@ -461,6 +591,7 @@ returns jsonb language sql stable security definer set search_path=pg_catalog,pu
   select a.nickname,count(*) seasons,sum(m.wins) wins,count(*) filter(where m.title) titles,
     count(*) filter(where m.best) best,count(*) filter(where m.master) masters
   from public.hd_medals m join public.hd_aliases a using(user_id) where m.team is not null
+   and not exists(select from public.hd_unranked where user_id=m.user_id)
   group by a.nickname order by titles desc,wins desc,best desc,nickname limit 100
  ) q),'[]'))
 $$;

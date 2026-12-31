@@ -1,5 +1,6 @@
 import {useMemo,useState} from "react";
 import {ArrowLeft,ArrowRight,Bot,Check,Gavel,Globe,Layers,Lock,Users} from "lucide-react";
+import {useCompetitionPolicy} from "@/lib/useCompetitionPolicy";
 import {multiRoomEnabled} from "@/lib/supabase";
 import {worldOptions} from "@/lib/worldCatalogue";
 import {tradeRules,validTradeRules,type TradeRules} from "@/lib/tradeRules";
@@ -38,14 +39,17 @@ export function CompetitionWizard({entry,busy,create,exit}:{entry:string;busy:bo
   const mine=included.find(f=>f.id===owner)?.id??included[0]?.id;
   const [human,reserve]=useState<string[]>([]);
   const [aiStyles,style]=useState<Creation["aiStyles"]>({});
-  const [level,difficulty]=useState<typeof levels[number]>("Medium");
+  const policy=useCompetitionPolicy();
+  const [levelOverride,difficulty]=useState<typeof levels[number]>();
+  const level=levelOverride??policy.difficulty;
   const bots=included.filter(f=>solo?f.id!==mine:mixed&&!human.includes(f.id));
   const [visibility,publish]=useState<Creation["visibility"]>("private");
   const [name,rename]=useState<string>();
   const title=name??leagues[league]+(draft?" Draft":" Auction");
   const [date,schedule]=useState(""),[time,at]=useState("");
   const start=date&&time?date+"T"+time+":00+05:00":"";
-  const [seconds,clock]=useState(30),[snake,reverse]=useState(true);
+  const [timer,clock]=useState<number>(),[snake,reverse]=useState(true);
+  const seconds=timer??policy.seconds;
   const [purse,budget]=useState<number>(defaults.purse);
   const [retain,keep]=useState(defaults.retentions>0);
   const [rules,change]=useState(()=>tradeRules({allowTradesBeforeAuction:defaults.before,allowTradesAfterAuction:defaults.after}));
@@ -55,7 +59,9 @@ export function CompetitionWizard({entry,busy,create,exit}:{entry:string;busy:bo
   const roster=choices.find(c=>c.id===pool)?.label??"Empty pool";
   const money=(ipl?"INR ":"PKR ")+purse+" Cr";
   const slots=draft?18:ipl?18:defaults.minimum;
-  const problem=included.length<2?"Select at least two teams.":
+  const problem=!solo&&!(draft?policy.drafts:policy.auctions)?"New shared "+(draft?"drafts":"auctions")+" are paused. You can still play solo.":
+    !solo&&visibility!=="private"&&!policy.listings?"Choose invite only while public listings are paused.":
+    included.length<2?"Select at least two teams.":
     !title.trim()||title.trim().length<3?"Enter a name with at least three characters.":
     !solo&&(!start||!Number.isFinite(Date.parse(start)))?"Choose a date and time.":
     mixed&&(!bots.length||bots.length===included.length)?"Mixed play needs at least one human and one AI team.":
@@ -88,7 +94,8 @@ export function CompetitionWizard({entry,busy,create,exit}:{entry:string;busy:bo
       <Icon/><strong>{d?"PSL draft":"Auction"}</strong><span>{d?"Build a squad over 18 rounds, one pick at a time.":"Bid against other franchises in PSL, IPL or International."}</span><ArrowRight/></button>})}</div>}
     {step===1&&<div className="hc-grid">{leagues.slice(0,draft?1:3).map((label,i)=><button className="hc-choice" key={label} data-hue={["green","blue","purple"][i]} aria-pressed={league===i} onClick={()=>{if(i!==league)resetLeague(i);go(2)}}>
       <img alt="" src={["/hammerdown/psl.png","/ipl/ipl.png","/hammerdown/world.svg"][i]}/><strong>{label}</strong><span>{[8,10,18][i]} teams · {draft?"18 picks per team":i===1?"INR":"PKR"}</span><ArrowRight/></button>)}</div>}
-    {step===2&&<div className="hc-grid">{modes.map((label,i)=>{const Icon=[Users,Bot,Globe][i];return <button className="hc-choice" key={label} disabled={!multiRoomEnabled&&i!==1&&(draft||i===2)} aria-pressed={experience===label} onClick={()=>{
+    {step===2&&!(draft?policy.drafts:policy.auctions)&&<p role="status">Shared play is paused for this format. Solo practice is available.</p>}
+    {step===2&&<div className="hc-grid">{modes.map((label,i)=>{const Icon=[Users,Bot,Globe][i];return <button className="hc-choice" key={label} disabled={i!==1&&(!(draft?policy.drafts:policy.auctions)||!multiRoomEnabled&&(draft||i===2))} aria-pressed={experience===label} onClick={()=>{
       if(label!==experience){
         choose(label);
         if(i===2)reserve(included.slice(0,1).map(t=>t.id));
@@ -104,7 +111,7 @@ export function CompetitionWizard({entry,busy,create,exit}:{entry:string;busy:bo
           <label>Player catalogue<select value={pool} onChange={e=>select(e.target.value)}>{choices.map(c=><option key={c.id} value={c.id}>{c.label} · {c.players.length}</option>)}{!draft&&!solo&&<option value="empty">Start empty</option>}</select></label>
           {draft?<><label>Time per pick<select value={seconds} onChange={e=>clock(+e.target.value)}>{[15,30,45,60,90].map(n=><option key={n} value={n}>{n} seconds</option>)}</select></label><label>Pick order<select value={snake?"snake":"fixed"} onChange={e=>reverse(e.target.value==="snake")}><option value="snake">Reverse each round</option><option value="fixed">Repeat the draw</option></select></label></>:
             <label>Team purse · {ipl?"INR":"PKR"} Cr<input type="number" min="0.01" step="0.01" max="10000" value={purse||""} onChange={e=>budget(Number(e.target.value))}/></label>}
-          {!solo&&multiRoomEnabled&&<label>Room visibility<select value={visibility} onChange={e=>publish(e.target.value as Creation["visibility"])}><option value="private">Unlisted · invite only</option><option value="watch">Public · viewers only</option><option value="open">Public · open teams</option></select></label>}
+          {!solo&&multiRoomEnabled&&<label>Room visibility<select value={visibility} onChange={e=>publish(e.target.value as Creation["visibility"])}><option value="private">Unlisted · invite only</option><option disabled={!policy.listings} value="watch">Public · viewers only</option><option disabled={!policy.listings} value="open">Public · open teams</option></select></label>}
           {solo&&<label>Play as<select value={mine} onChange={e=>own(e.target.value)}>{included.map(f=><option key={f.id} value={f.id}>{teamName(f)}</option>)}</select></label>}
           {(solo||mixed)&&<label>AI difficulty<select value={level} onChange={e=>difficulty(e.target.value as typeof level)}>{levels.map(l=><option key={l}>{l}</option>)}</select></label>}
         </div>

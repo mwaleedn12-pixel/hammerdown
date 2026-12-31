@@ -1,6 +1,12 @@
 import type { CSSProperties } from "react";
 import { palette } from "@/data/initialFranchises";
-import type { Franchise } from "@/types/auction";
+import type { AuctionSettings, Franchise } from "@/types/auction";
+
+export function competitionMode(settings:AuctionSettings,tab:string){
+  if(tab==="tournament")return "tournament";
+  if(settings.draft)return "draft";
+  return settings.season==="International"?"world":settings.currency==="INR"?"ipl":"psl";
+}
 
 // Pair each franchise's two jersey colors in one soft pool of light.
 const lights = [

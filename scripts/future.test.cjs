@@ -20,6 +20,10 @@ const assertOk=(condition,text)=>{assert.ok(condition);console.log("PASS",text)}
 async function main(){
  await db.exec("create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select current_setting('qa.uid')::uuid$$; create table psl_user_roles(user_id uuid,role text,display_name text);");
  await db.exec(build());
+ const operator=uid();
+ await db.exec(`create schema if not exists hammerdown_private;
+ create function hammerdown_private.psl_platform_admin() returns boolean language sql as $$select auth.uid()='${operator}'::uuid$$;`);
+ const control=async(op,args={})=>(await query("select hd_control($1,$2) data",op,JSON.stringify(args))).data;
  for(const file of ["migrations/20261226180000_compact_live","migrations/20261230110000_fast_live","staging/future-draft","staging/future-draft"])
    await db.exec(fs.readFileSync("supabase/"+file+".sql","utf8"));
  await login(host);
@@ -174,7 +178,7 @@ async function main(){
    console.log("PASS pitch, toss, live speed, timeout, protected overs, deterministic tactics, scorecards and tournament XI");
  }
  {
-   const {makeReport,nextSeason}=require("@/lib/career");
+   const {makeReport,nextSeason,careerStats}=require("@/lib/career");
    await login(host);
    const cupId=uid(),winner=uid();
    const room={...final,settings:{...final.settings,id:cupId,name:"Cup",roomCode:cupId,totalPursePerTeam:45e7,tournament:t}};
@@ -195,6 +199,29 @@ async function main(){
    assert.equal((await career()).history[0].title,true);
    assert.equal((await career()).leaders.length,0);
    await query("select hd_alias('Falcon')");
+   assert.equal((await query("select hd_archive_status($1) data",cupId)).data,null);
+   await login(host);
+   assert.ok((await query("select hd_archive_status($1) data",cupId)).data);
+   await login(winner);
+   assert.equal((await career()).competitions,1);
+   const stats=careerStats((await career()).history);
+   assert.equal(stats.owned,1);assert.equal(stats.titles,1);
+   assert.equal(stats.played,summary.table.length-1);
+   assert.equal(stats.wins,summary.table.find(t=>t.team===result.champion).won);
+   assert.equal(summary.development.length,summary.table.length*3);
+   assert(summary.development.every(x=>x.after>=x.before&&x.after<=99));
+   await query("select hd_profile('Private Name',null)");
+   assert.equal((await career()).profile.name,"Private Name");
+   await assert.rejects(query("select hd_profile('X','bad')"),/smaller photo/);
+   assert.ok((await query("select hd_recap() data")).data.history.length);
+   await login(operator);
+   assert.equal((await career()).profile,null);
+   assert.ok((await control("tournaments")).rows.length);
+   assert.ok((await control("rankings")).rows.some(x=>x.nickname==="Falcon"));
+   await control("suspend",{id:winner});
+   assert.equal((await career()).leaders.length,0);
+   await control("restore",{id:winner});
+   assertOk(true,"profile privacy, compact recap and reversible ranking moderation");
    await login(other);
    assert.equal((await career()).history.length,0);
    assert.equal((await career()).leaders[0].titles,1);
@@ -251,6 +278,27 @@ async function main(){
  const join=club=>query("select hd_open_seat($1,$2,'Team owner')",listed,club);
  assert.equal((await browse()).length,0);
  await publish("watch");
+ await assert.rejects(control("rooms"),/permission|privilege/);
+ await login(operator);
+ const {policy,rows}=await control("rooms");
+ assert.ok(rows.length);
+ await control("hide",{id:listed});
+ await login(host);
+ await assert.rejects(publish("open"),/listing unavailable/);
+ await login(operator);
+ await control("release",{id:listed});
+ await control("save",{...policy,drafts:false,auctions:false,listings:false,tournaments:false,difficulty:"Hard"});
+ assert.equal((await query("select hd_features() data")).data.difficulty,"Hard");
+ await login(host);
+ await assert.rejects(testRoom(uid()),/drafts are paused/);
+ await assert.rejects(publish("open"),/listing unavailable/);
+ await query("update hd_rooms set state=state where room_id=$1",listed);
+ await assert.rejects(query("update hd_rooms set state=jsonb_set(state,'{settings,tournament}','{}') where room_id=$1",listed),/tournaments are paused/);
+ await login(operator);
+ await control("save",policy);
+ await login(host);
+ await publish("watch");
+ assertOk(true,"super admin policies, existing room continuity and listing moderation");
  assert.equal((await browse())[0].available.length,0);
  await publish("open");
  await query("select hd_private($1,'issue',$2)",listed,JSON.stringify({team:teams[0].id}));

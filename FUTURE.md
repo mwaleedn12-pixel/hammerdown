@@ -2,7 +2,7 @@
 
 ## Preview setup
 
-Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for Part 3 even if a previous draft preview was installed. It adds the draft, room directory, archive and owner ranking procedures and their private tables. It does not convert existing rooms. It can be run again.
+Use a separate Supabase development project with Hammerdown accounts, multi-room tables, room procedures, compact live updates, squad limits and fast live installed. Run [future-draft.sql](supabase/staging/future-draft.sql) once in its SQL Editor. Reapply this file for steps 6–10 even if a previous preview was installed. It adds the draft, room directory, archive, profile, policy and owner ranking procedures and their private tables. Super Admin requires the existing platform role check in [platform.sql](supabase/platform.sql). Operations uses the [operations migration](supabase/migrations/20261228120000_platform_operations.sql) and its prerequisites. It does not convert existing rooms. It can be run again.
 
 Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to that project's values in .env.local or the Vercel Preview environment. Set NEXT_PUBLIC_ISOLATED_ROOMS=true for a separate project. Restart the development server after changing these values. Run npm ci, then npm run dev. Open http://localhost:3000.
 
@@ -52,6 +52,20 @@ After a tournament final, the host can use Archive season in Match centre. Each 
 Use Continue to season to make one new unlisted room with the same owners, rules and teams. Tournament XI players gain 1–3 estimated overall points based on simulated impact, up to 99. In a PSL draft the host can keep one returning player per team instead of the first round. Auction rooms carry previous squads and prices into the existing retention settings. The new room has no previous trades, shortlists, chat or invitations. The original tournament remains accessible from Season history.
 
 In solo practice, choose Tournament preview, start the tournament, finish the fixtures, and archive the result. Practice history stores the last 100 reports in this browser and is separate from public scores. Continue before leaving practice to start the next season. Refreshing the page discards the active game.
+
+## Career and competition controls
+
+Open **Career → My career** from either dashboard. The private profile stores a name and a small JPEG thumbnail. The public leaderboard uses a separate opt-in nickname. Competitions count shared room memberships. Win rate counts archived league matches played as an owner, excluding playoffs and host-only seasons. New reports include the three largest projected rating changes per team. Existing reports remain readable.
+
+In **Super Admin → Competitions**, use Rooms or Tournaments to inspect shared rooms and block public listings. Releasing a block lets the host list the room again. Hiding a leaderboard entry keeps the owner's history. Under Feature access, set the default AI level and pick timer for the creation wizard. Switches govern new shared competitions. The public directory switch temporarily hides listings and blocks public seat claims. Private invitations remain available.
+
+## Preview release checks
+
+1. Run the SQL twice on a separate preview database and verify normal hosts cannot change platform settings.
+2. Create a PSL draft and an auction. Test invites, reconnects, public listing restrictions, private picks and advancement to the next season.
+3. Verify each mode in light and dark with motion on and off. Check phone widths of 320 and 390 pixels, a 768 pixel tablet and desktop. Test real iOS and Android devices before production.
+4. Run a full tournament. From six completed matches onwards the browser calculates standings in a worker using only XI inputs. Verify replay parity, the worker fallback and the shorter dashboard recap. Monitor bid latency and room load times on a preview deployment.
+5. Keep the branch separate from production until the hosted checks pass. Reverting the preview frontend preserves archived data. Leave the policy switches enabled for compatibility with earlier builds.
 
 ## Offline verification
 

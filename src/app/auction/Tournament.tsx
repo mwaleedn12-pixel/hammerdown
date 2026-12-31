@@ -1,7 +1,9 @@
 import {useMemo,useState} from "react";
 import {Trophy,Radio,CalendarDays,Medal,Download} from "lucide-react";
 import {useAuction} from "@/context/AuctionContext";
-import {makeSide,season,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
+import {useCompetitionPolicy} from "@/lib/useCompetitionPolicy";
+import {useSeason} from "./useSeason";
+import {makeSide,battingOrder,swapAt,matchSeed,playMatch,tossWinner,type Fixture,type Plan,type Pace,type Pitch,type Side,type Tournament as Competition} from "@/lib/tournament";
 import {seasonXI} from "@/lib/matchStats";
 import type {Player,Franchise} from "@/types/auction";
 import {Crest,Photo} from "../admin/ui";
@@ -86,7 +88,8 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const clubs=useMemo(()=>new Map(franchises.map(f=>[f.id,f])),[franchises]);
   const teams=new Map(franchises.map(f=>[f.id,f.shortName]));
   // Rebuild past results only after a match ends, never on ticks or tactical changes.
-  const competition=useMemo(()=>t?season(t,players):null,[t?.seed,t?.played,t?.sides,players]);
+  const competition=useSeason(t,players);
+  const policy=useCompetitionPolicy(admin&&!t&&!practice);
 
   const sides=useMemo(()=>t?[]:franchises.map(f=>{
     const side=makeSide(f,players,settings.maxOverseasPlayingXI??4,settings.season==="International"?0:settings.minOverseasPlayingXI??0);
@@ -98,12 +101,13 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
   const active=useMemo(()=>t?.live&&next?
     playMatch(next,t.sides,names,matchSeed(t.seed,t.played),planForMatch):null,
     [next,t?.seed,t?.played,t?.sides,!!t?.live,names,planForMatch]);
+  if(t&&!competition)return <div className="future"><p role="status" className="future-box">Calculating standings…</p></div>;
   if(!t||!competition){
     const participating=sides.filter((s,i)=>!excluded.includes(franchises[i].id));
     const n=participating.length,fixtures=n*(n-1)/2;
     const ready=participating.length>=2 && participating.every(Boolean);
     const start=()=>{
-      if(!admin || !ready)return;
+      if(!admin || !ready || !policy.tournaments)return;
       updateSettings({tournament:{defaultPitch:pitch,defaultSpeed:pace,seed:crypto.getRandomValues(new Uint32Array(1))[0],played:0,
         sides:(participating as Side[]).map(s=>({...s,attack:plans[s.id]?.every(id=>s.xi.includes(id))?plans[s.id]:s.attack}))}});
     };
@@ -112,7 +116,8 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
         <p>Check the batting order before starting. Empty spots are filled from each squad. The XI is locked when you start. You can change the batting order and bowling rotation for each match.</p>
         <p>Simulated results use estimated ratings, pitch conditions and a shared random draw.</p></div>
         {activeFranchise && <a className="ad-btn" href="#xi">Edit my XI</a>}
-        {admin && <button className="ad-btn ad-go" disabled={!ready} onClick={start}>Start tournament · {participating.length} teams</button>}
+        {admin&&!policy.tournaments&&<p>New tournaments are paused.</p>}
+        {admin && <button className="ad-btn ad-go" disabled={!ready||!policy.tournaments} onClick={start}>Start tournament · {participating.length} teams</button>}
       </header>
       {admin&&<section className="future-box">
         <div className="ad-wrap"><h2 className="ad-grow">Tournament settings</h2>

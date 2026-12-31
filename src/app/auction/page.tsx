@@ -52,7 +52,7 @@ import { DeskLoading, PanelRecovery } from "@/components/PanelRecovery";
 
 import type { Franchise } from "@/types/auction";
 import "../admin/admin.css";
-import { stadiumSurface } from "@/lib/stadiumSurface";
+import { competitionMode, stadiumSurface } from "@/lib/stadiumSurface";
 import "./room.css";
 import "../admin/desk-refresh.css";
 import { currency, leagueLogo, isInternational } from "@/data/ipl";
@@ -270,7 +270,8 @@ export default function Auction() {
     <div
       className="hd ad stadium"
       data-room={compact}
-      style={stadiumSurface(role === "team_owner" ? mine : undefined)}
+      data-mode={competitionMode(settings,tab)}
+      style={role==="team_owner"&&mine?stadiumSurface(mine):undefined}
       data-theme={bright ? "bright" : "dark"}
       data-motion={moving ? "on" : "off"}
     >

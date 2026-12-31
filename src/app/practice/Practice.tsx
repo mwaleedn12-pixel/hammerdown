@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import dynamic from "next/dynamic";
 import {useAuction,type AuctionSetup} from "@/context/AuctionContext";
 import {newDraft,teams,colors,leagueMoney,limits} from "../admin/model";
@@ -100,6 +101,8 @@ function Countdown({end}:{end:number}){
 
 export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:string};leave?:()=>void}={}){
 
+  const [bright]=usePreference("hammerdown.bright",false);
+  const {moving}=useMotionPreference();
   const {settings}=useAuction();
   const [mine,choose]=useState(initial?.mine??teams[0].id);
   const [level,difficulty]=useState<"Easy"|"Medium"|"Hard">("Medium");
@@ -153,7 +156,7 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
   },[game,items,fast,turn,d,p,mine,completed,cup]);
   const bid=game&&me&&p&&!d&&!completed?validateBid(nextPrice(game),p,me,game.amount||null,game.players,
     game.settings.minSquadSize,game.settings.maxSquadSize,limits(game.settings).tiers[0].price,game.settings):null;
-  return <div className="hd ad stadium" data-theme="dark" data-room="false" data-motion="on"><main className="ad-main">
+  return <div className="hd ad stadium" data-mode={cup?"tournament":"practice"} data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}><main className="ad-main">
     <header className="ad-wrap"><a className="ad-btn" href="/admin">← Dashboard</a><strong className="ad-grow">SOLO PRACTICE · {game?.settings.season??"PSL"}{game?.settings.careerNumber?" · S"+game.settings.careerNumber:""}</strong>
       {!game&&<a className="ad-btn" href="/career#practice">Practice history</a>}
       {game&&<>{!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}

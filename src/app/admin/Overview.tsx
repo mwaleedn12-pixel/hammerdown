@@ -32,7 +32,7 @@ export function Overview(){
       wait(true);fail(false);
       try{
         const result=await getSupabase()?.rpc("psl_platform_overview",{page_index:page});
-        if(!result?.data || result.error)throw Error();
+        if(!Array.isArray(result?.data?.reviews) || result?.error)throw Error();
         if(alive)setData(result.data);
       }catch{if(alive)fail(true)}
       finally{if(alive)wait(false)}

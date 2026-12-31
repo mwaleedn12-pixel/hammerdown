@@ -86,7 +86,7 @@ export function OwnerDashboard({ team }: { team?: Franchise }) {
       </div>
       <a className="ad-btn" href="/career">Join room</a>
       <a className="ad-btn" href="/practice">Practice</a>
-      <a className="ad-btn" href="/career#history"><Shield/>Career</a>
+      <a className="ad-btn" href="/career#profile"><Shield/>Career</a>
       <a className="ad-btn" href="/career#rankings">Rankings</a>
       <TabRefresh label="Owner dashboard" reload={async () => {
         await Promise.all([refreshAuction(), load()]);

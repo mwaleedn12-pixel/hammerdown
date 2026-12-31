@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "@/components/playerIdentity.css";
 import "./identity.css";
+import "./competitionModes.css";
 import { AuctionProvider } from "@/context/AuctionContext";
 import { AuctionLayoutShell } from "@/components/AuctionLayoutShell";
 

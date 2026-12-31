@@ -18,3 +18,14 @@
  .hd .career-page header{gap:6px;justify-content:space-between}
  .hd .career-page .future-pair,.hd .career-page .future-awards{grid-template-columns:minmax(0,1fr)}
 }
+
+.hd .profile-card{gap:20px}
+.hd .profile-card a,.hd .career-page .future-box a:not(.ad-btn){color:var(--accent);font-weight:650}
+.hd .profile-face{width:78px;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;border:2px solid var(--accent);overflow:hidden;font-size:26px;background:#bd944426}
+.hd .profile-face img{width:100%;height:100%;object-fit:cover}
+.hd .profile-card form label.ad-btn{position:relative;display:flex;cursor:pointer}
+.hd .profile-card .profile-file{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.hd .profile-card label:focus-within{outline:2px solid var(--accent)}
+.hd .profile-stats{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.hd .profile-stats>div{border:1px solid var(--line);padding:14px;border-radius:14px;background:#d6b2650d}
+.hd .profile-stats strong{font-size:30px;font-variant-numeric:tabular-nums}

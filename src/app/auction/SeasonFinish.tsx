@@ -3,7 +3,7 @@ import {Archive,ArrowRight,Trophy} from "lucide-react";
 import type {AuctionSettings,Franchise,Player} from "@/types/auction";
 import {scoped,visitRoom} from "@/lib/supabase";
 import {careerApi} from "@/lib/careerApi";
-import {makeReport,nextSeason,practiceHistory,practiceKey,type Career,type Cup,type FreshSeason} from "@/lib/career";
+import {makeReport,nextSeason,practiceHistory,practiceKey,type Cup,type FreshSeason} from "@/lib/career";
 import {Crest} from "../admin/ui";
 
 export type PracticeCareer={team:string;start:(season:FreshSeason)=>void};
@@ -22,8 +22,7 @@ export function SeasonFinish(props:Props){
   useEffect(()=>{
     let valid=true;
     if(practice)mark(practiceHistory().some(row=>row.id===s.id));
-    else if(scoped&&host)careerApi<Career>("hd_career").then(data=>{
-      const row=data.history.find(row=>row.id===s.id);
+    else if(scoped&&host)careerApi<{next:string|null}|null>("hd_archive_status",{r:s.id}).then(row=>{
       if(valid&&row){mark(true);setChild(row.next??"")}
     }).catch(e=>{if(valid)tell(e.message)});
     return ()=>{valid=false};

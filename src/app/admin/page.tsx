@@ -22,7 +22,7 @@ import {applyHistory} from "./History";
 import { worldOptions } from "@/lib/worldCatalogue";
 import { PoolDialog } from "./Players";
 import { RosterDialog } from "./Rosters";
-import { stadiumSurface } from "@/lib/stadiumSurface";
+import { competitionMode } from "@/lib/stadiumSurface";
 import "./admin.css";
 import "./competition.css";
 import CompetitionHome from "./CompetitionHome";
@@ -38,10 +38,10 @@ import { hostedSummary, hostedCard, type CardSummary, type HostedSummary } from 
 import {AccountBar} from "@/components/AccountBar";
 import {SurfaceMotion} from "@/components/SurfaceMotion";
 
-function Header({children}:{children:ReactNode}){
+function Header({children,mode}:{children:ReactNode;mode:string}){
  const [bright]=usePreference("hammerdown.bright",false);
  const {moving}=useMotionPreference();
- return <div className="hd ad" style={stadiumSurface()} data-theme={bright?"bright":"dark"} data-motion={moving?"on":"off"}>
+ return <div className="hd ad" data-mode={mode} data-theme={bright?"bright":"dark"} data-motion={moving?"on":"off"}>
  <SurfaceMotion/><AccountBar/><main className="ad-main">{children}</main></div>
 }
 
@@ -306,7 +306,7 @@ function Workspace({user}:{user:AdminUser}){
   }, [room.players, liveId, defaults.hidden]);
   const deskRoom = {...room, players:visiblePlayers};
   if(solo)return <LocalGame initial={solo} leave={()=>{startSolo(undefined);navigate()}}/>;
-  return <Header>
+  return <Header mode={selected?competitionMode(room.settings,tab):"hub"}>
     <DeskContext.Provider value={{room:deskRoom,catalogue,iplCatalogue,defaults,active,locked,show,close,save,changeTab,notice,feedback,invites,setInvite,activate,reload:selected?refreshDesk:undefined}}>
     {!room.settings.draft&&<PauseRequests/>}
     {app.roomIssue && <p className="ad-note" role="status">{app.roomIssue} <button onClick={()=>location.reload()}>Retry</button></p>}

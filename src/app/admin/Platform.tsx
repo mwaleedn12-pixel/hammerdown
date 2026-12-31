@@ -8,7 +8,9 @@ import {catalogue} from "@/data/expandedPlayers";
 import {iplPlayers, iplTeams} from "@/data/ipl";
 import {DeskContext, newDraft, useDesk, type Popup, leagueMoney, roleList} from "./model";
 import {Overview} from "./Overview";
-import {Operations} from "./Operations";
+import dynamic from "next/dynamic";
+const Operations=dynamic(()=>import("./Operations").then(m=>m.Operations));
+const CompetitionControl=dynamic(()=>import("./CompetitionControl"));
 import {playerColors} from "@/components/PlayerIdentity";
 import {catalogueOptions, PoolDialog} from "./Players";
 import {ratingsFor,ratingKeys} from "@/lib/ratings";
@@ -78,14 +80,15 @@ export function Platform({data,update}:{data:PlatformData;update:(v:PlatformData
     <div className="hp-banner ad-wrap">
       <span className="hp-icon"><Crown/></span>
       <div className="ad-grow"><Badge>SUPER ADMIN · {data.storage}</Badge>
-        <h1>Super Admin</h1><p>Manage PSL and IPL players, auction settings and reviews.</p>
+        <h1>Super Admin</h1><p>Manage players, competitions and platform access.</p>
       </div>
       <a className="ad-btn" href="/account"><KeyRound/>Change password</a>
     </div>
     <nav className="ad-tabs hp-nav" aria-label="Super admin">
-      {["Overview","Auction defaults","Player catalogue","Operations"].map(v=>
+      {["Overview","Auction defaults","Player catalogue","Competitions","Operations"].map(v=>
         <button key={v} aria-pressed={v===view} onClick={()=>selectView(v)}>{v}</button>)}
     </nav>
+    {view==="Competitions" && data.elevated && <CompetitionControl/>}
     {view==="Operations" && data.elevated && <Operations/>}
     {(view==="Overview" || view==="Player catalogue") && <div className="hp-leagues" role="group" aria-label="League catalogues">
       {[false,true].map(india=>{

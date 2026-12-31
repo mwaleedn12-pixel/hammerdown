@@ -9,7 +9,7 @@ require.extensions[".css"]=()=>{};
 const stub=(id,exports)=>require.cache[require.resolve(id)]={exports};
 let app,request;
 stub("@/context/AuctionContext",{useAuction:()=>app});
-stub("@/lib/supabase",{scoped:false,getSupabase:()=>({rpc:(name,args)=>{request={name,args};return Promise.resolve({error:null})}})});
+stub("@/lib/supabase",{scoped:false,multiRoomEnabled:false,getSupabase:()=>({rpc:(name,args)=>{request={name,args};return Promise.resolve({error:null})}})});
 const {platformCatalogue,baseline}=require("@/lib/platform");
 const {INITIAL_FRANCHISES}=require("@/data/initialFranchises");
 const {eligibleDraft}=require("@/lib/franchiseAI");
@@ -113,6 +113,38 @@ async function main(){
    assert.equal(app.settings.tournament.played,1);
    assert(text(view.root).includes("PLAYER OF THE MATCH"));
    console.log("PASS live match speed, timeout, viewer controls, result, standings and awards");
+   const {competitionMode}=require("@/lib/stadiumSurface");
+   assert.equal(competitionMode(app.settings,"room"),"draft");
+   assert.equal(competitionMode(app.settings,"tournament"),"tournament");
+   assert.equal(competitionMode({season:"International"},"room"),"world");
+   assert.equal(competitionMode({currency:"INR"},"room"),"ipl");
+   assert.equal(competitionMode({currency:"PKR"},"room"),"psl");
+
+   // Compare the compact worker input against full players. A live clock change must not replay the season.
+   const {useSeason}=require("@/app/auction/useSeason");
+   const {season}=require("@/lib/tournament");
+   const replay={...app.settings.tournament,played:6};
+   const reference=season(replay,players);
+   let called=0,output;
+   global.Worker=class {};
+   stub("@/lib/startSeasonWorker",{startSeasonWorker:()=>({
+     postMessage(input){
+       called++;
+       assert.equal(input[1].length,22);
+       assert(!input[1].some(p=>"photoUrl" in p));
+       this.onmessage({data:season(...input)});
+     },terminate(){}
+   })});
+   function Replay(){output=useSeason(replay,players);return null}
+   await act(async()=>{view.update(React.createElement(Replay))});
+   assert.deepEqual(output,reference);
+   replay.live={at:21,position:3,speed:1,paused:false};
+   replay.plans={...replay.plans,6:{pitch:"Green"}};
+   await act(async()=>{view.update(React.createElement(Replay))});
+   assert.equal(called,1);
+   assert.deepEqual(output,reference);
+   delete global.Worker;
+   console.log("PASS distinct mode selection, compact replay parity and live clock isolation");
  } finally{if(view)act(()=>view.unmount())}
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

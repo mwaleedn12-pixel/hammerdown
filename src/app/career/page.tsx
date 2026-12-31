@@ -9,8 +9,9 @@ import "../admin/admin.css";
 import "../admin/desk-refresh.css";
 import "../auction/future.css";
 import "./career.css";
+import Profile from "./Profile";
 
-const tabs={rooms:"Public rooms",rankings:"Leaderboard",achievements:"Achievements",history:"Season history",practice:"Practice history"};
+const tabs={profile:"My career",rooms:"Public rooms",rankings:"Leaderboard",achievements:"Achievements",history:"Season history",practice:"Practice history"};
 type Tab=keyof typeof tabs;
 type Listed={id:string;name:string;league:string;draft:boolean;status:string;start?:string;teams:number;available:{id:string;name:string}[]};
 function Rooms({rooms}:{rooms:Listed[]}){
@@ -48,6 +49,7 @@ function Rankings({data,reload}:{data:Career;reload:()=>void}){
     <section className="future-box">
       <h2>Global top 100</h2>
       <p>Ranked by titles, then league wins and Best Squad awards. Only shared tournaments confirmed by the host count.</p>
+      {data.unranked&&<p>Your scores are currently hidden by a moderator.</p>}
       {data.signed&&<form onSubmit={e=>{e.preventDefault();save(name.trim())}}>
         <label>Public name<input maxLength={24} placeholder="Choose a nickname" value={name} onChange={e=>set(e.target.value)}/></label>
         <button className="ad-btn ad-go" disabled={busy||name.trim().length<3||name.trim()===data.nickname}>{data.nickname?"Update name":"Publish my scores"}</button>
@@ -126,7 +128,7 @@ export default function CareerPage(){
     return ()=>{active=false};
   },[source,refresh]);
   const reload=()=>update(v=>v+1);
-  return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}>
+  return <div className="hd ad stadium" data-mode="career" data-theme={bright?"bright":"dark"} data-room="false" data-motion={moving?"on":"off"}>
     <main className="ad-main future career-page">
       <header className="ad-wrap"><a className="ad-btn" href="/"><ArrowLeft/>Hammerdown</a><div className="ad-grow"/>
         <a className="ad-btn" href="/practice">Solo practice</a><button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/></button></header>
@@ -136,6 +138,7 @@ export default function CareerPage(){
       {error?<div role="alert" className="future-box"><p>{error}</p><div><button className="ad-btn" onClick={reload}>Try again</button></div></div>:
         tab==="practice"?<History records={local} local awards={false}/>:
         tab==="rooms"&&rooms?<Rooms rooms={rooms}/>:
+        tab==="profile"&&data?data.signed?<Profile data={data} reload={reload}/>:<a className="ad-btn ad-go" href="/#login">Sign in to see your career</a>:
         tab==="rankings"&&data?<Rankings data={data} reload={reload}/>:
         (tab==="history"||tab==="achievements")&&data?data.signed?<History records={data.history} awards={tab==="achievements"} local={false}/>:
         <div><a className="ad-btn ad-go" href="/#login">Sign in to see your career</a></div>:
