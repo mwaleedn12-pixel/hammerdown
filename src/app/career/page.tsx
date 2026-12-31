@@ -10,12 +10,15 @@ import "../admin/admin.css";
 import "../admin/desk-refresh.css";
 import "../auction/future.css";
 import "./career.css";
+import {ResultCard} from "@/components/ResultCard";
 import Profile from "./Profile";
 import dynamic from "next/dynamic";
 import {points,tier} from "@/lib/ownerLevel";
+const Progress=dynamic(()=>import("./Progress"));
 const Clubhouse=dynamic(()=>import("./Clubhouse"));
 
-const tabs={profile:"My career",rooms:"Public rooms",rankings:"Leaderboard",achievements:"Achievements",history:"Season history",practice:"Practice history",social:"Clubhouse"};
+const tabs={profile:"My career",progress:"Solo rewards",rooms:"Public rooms",rankings:"Leaderboard",achievements:"Achievements",history:"Season history",practice:"Practice history",social:"Clubhouse"};
+const groups=[["My record","profile","progress","achievements","history","practice"],["Community","rooms","rankings","social"]] as const;
 type Tab=keyof typeof tabs;
 type Listed={id:string;name:string;league:string;draft:boolean;status:string;start?:string;teams:number;available:{id:string;name:string}[]};
 function Rooms({rooms}:{rooms:Listed[]}){
@@ -94,6 +97,8 @@ function History({records,local,awards}:{records:RecordRow[];local:boolean;award
         <div className="ad-wrap"><h2 className="ad-grow">{r.name}</h2>{entry.team?club(entry.team):"Host"}</div>
         <div className="ad-wrap"><Trophy/><strong>{club(r.champion)} won the final</strong>
           {earned.map(([key,label])=><span className="career-status" key={key}>{label}</span>)}</div>
+        <ResultCard label="Champion card" title="Champions" subtitle={club(r.champion)??r.champion}
+          lines={[r.name+" · Season "+r.number,...r.awards.slice(0,3).map(a=>a.label+" · "+a.player+" · "+a.stat)]}/>
         <details><summary>Standings & records</summary>
           <div className="future-awards">{r.awards.map(a=><div key={a.label}><small>{a.label}</small><strong>{a.player}</strong><p>{a.stat}</p></div>)}</div>
           <div className="future-table"><table><thead><tr><th>Team</th><th>Wins</th><th>NRR</th><th>Squad rating</th></tr></thead>
@@ -120,11 +125,12 @@ export default function CareerPage(){
     change();window.addEventListener("hashchange",change);
     return ()=>window.removeEventListener("hashchange",change);
   },[]);
-  const source=tab==="rooms"||tab==="practice"?tab:tab?"career":undefined;
+  const source=tab==="rooms"||tab==="progress"||tab==="practice"?tab:tab?"career":undefined;
   useEffect(()=>{
     if(!source)return;
     let active=true;
     tell("");list(undefined);set(undefined);
+    if(source==="progress")return;
     if(source==="practice"){read(practiceHistory());return}
     const call=source==="rooms"?careerApi<Listed[]>("hd_browse").then(r=>{if(active)list(r)}):
       careerApi<Career>("hd_career").then(r=>{if(active)set(r)});
@@ -137,9 +143,17 @@ export default function CareerPage(){
       <GameNav page="/career"/>
       <section className="future-hero"><div><small>HAMMERDOWN / CAREER</small><h1>{tab?tabs[tab]:"Career"}</h1></div>
         <button className="ad-btn" onClick={reload} aria-label="Refresh"><RefreshCw/> Refresh</button></section>
-      <nav aria-label="Career" className="career-menu">{[["My record","profile","achievements","history","practice"],["Community","rooms","rankings","social"]].map(([group,...items])=>
+      <label className="career-picker"><small>Career menu</small>
+        <select value={tab??"rooms"} onChange={e=>{location.hash=e.target.value}}>
+          {groups.map(([group,...items])=><optgroup key={group} label={group}>
+            {items.map(key=><option key={key} value={key}>{tabs[key]}</option>)}
+          </optgroup>)}
+        </select>
+      </label>
+      <nav aria-label="Career" className="career-menu">{groups.map(([group,...items])=>
         <div key={group}><small>{group}</small>{items.map(key=><a key={key} className={"ad-btn"+(tab===key?" ad-go":"")} aria-current={tab===key?"page":undefined} href={"#"+key}>{tabs[key as keyof typeof tabs]}</a>)}</div>)}</nav>
       {error?<div role="alert" className="future-box"><p>{error}</p><div><button className="ad-btn" onClick={reload}>Try again</button></div></div>:
+        tab==="progress"?<Progress key={refresh}/>:
         tab==="practice"?<History records={local} local awards={false}/>:
         tab==="rooms"&&rooms?<Rooms rooms={rooms}/>:
         tab==="social"&&data?<Clubhouse signed={data.signed}/>:

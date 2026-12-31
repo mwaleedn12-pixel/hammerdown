@@ -89,6 +89,8 @@ require("node:fs").mkdirSync("build",{recursive:true});
     await page.getByText(/player of the match/i).first().waitFor();
     await page.locator(".mc-report").waitFor();
     await verify("result");
+    await page.locator(".reward-banner").waitFor();
+    assert.equal(await page.locator(".reward-banner").getAttribute("target"),"_blank");
     await button("Cinema").click();
     await page.locator(".mc[data-cinema=true]").waitFor();
     await verify("cinema");
@@ -119,6 +121,44 @@ require("node:fs").mkdirSync("build",{recursive:true});
       await button("Play again").waitFor();
       assert.equal(await button("Start live match").count(),0);
       await verify("quick-result");
+      await page.locator(".reward-banner").waitFor();
+      const record=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("hd.rewards.v1")));
+      const earned=await record();
+      assert.equal(earned.played,2);
+      assert.equal(earned.cabinet.length,0);
+      assert.equal(earned.xp,50+10*earned.wins+(earned.daily.wickets>=5?15:0)+(earned.wins>=2?25:0));
+      const [card]=await Promise.all([page.waitForEvent("download"),button("Match card").click()]);
+      assert.equal(card.suggestedFilename(),"Hammerdown-Match result.png");
+      assert.equal(require("node:fs").readFileSync(await card.path()).subarray(1,4).toString(),"PNG");
+      await page.locator(".reward-banner").click();
+      await page.locator(".reward-missions").waitFor();
+      assert.equal(await page.locator(".rank-options button:disabled").count(),earned.xp>=100?4:5);
+      assert.deepEqual(await record(),earned);
+      await verify("rewards");
+    }else{
+      await button("Finish all matches").click();
+      await button("Champion card").waitFor();
+      await page.locator(".reward-banner").waitFor();
+      const [poster]=await Promise.all([page.waitForEvent("download"),button("Champion card").click()]);
+      assert.equal(poster.suggestedFilename(),"Hammerdown-Champions.png");
+      await page.locator(".reward-banner").click();
+      await page.locator(".rank-options button").first().click();
+      await page.reload();
+      await page.locator(".rank-options button").first().waitFor();
+      await page.waitForFunction(()=>document.querySelector(".rank-options button")?.getAttribute("aria-pressed")==="true");
+      assert.equal(await page.locator(".rank-options button:enabled").count()>=2,true);
+      await page.locator(".reward-missions").waitFor();
+      await verify("rewards");
+    }
+    if(width<=600){
+      const menu=page.getByRole("combobox",{name:"Career menu"});
+      await menu.selectOption("practice");
+      await page.getByRole("heading",{name:"Practice history"}).waitFor();
+      await menu.selectOption("progress");
+      await page.locator(".reward-missions").waitFor();
+      await page.locator(".reward-missions").scrollIntoViewIfNeeded();
+      assert(await page.locator(".reward-heading h2").evaluate(el=>el.offsetHeight<=parseFloat(getComputedStyle(el).lineHeight)+1));
+      await verify("missions");
     }
     console.log("PASS",width,"landing, XI, toss, captain choices, result");
    }catch(e){

@@ -12,6 +12,8 @@ import {Crest,Photo} from "../admin/ui";
 import {colors} from "../admin/model";
 import {SeasonFinish,type PracticeCareer} from "./SeasonFinish";
 import {DayReport,Records} from "./MatchExtras";
+import {MatchRewards} from "@/components/MatchRewards";
+import {ResultCard,downloadCard} from "@/components/ResultCard";
 import {MatchCentre} from "./MatchCentre";
 import "./future.css";
 import "./match.css";
@@ -133,25 +135,6 @@ function MatchSetup({solo,reveal,t,fixture,names,clubs,begin,room,owner,admin,mi
   </section>;
 }
 
-function downloadCard(title:string,subtitle:string,lines:string[]){
-  const canvas=document.createElement("canvas");
-  canvas.width=1080;canvas.height=370+lines.length*84;
-  const g=canvas.getContext("2d");
-  if(!g)return;
-  const gradient=g.createLinearGradient(0,0,1080,canvas.height);
-  gradient.addColorStop(0,"#10213c");gradient.addColorStop(1,"#045459");
-  g.fillStyle=gradient;g.fillRect(0,0,1080,canvas.height);
-  g.fillStyle="#66ffe3";g.fillRect(0,0,1080,12);
-  g.font="bold 30px sans-serif";g.fillText("HAMMERDOWN    /    T20 SIMULATION",64,88);
-  g.font="bold 66px sans-serif";g.fillStyle="white";g.fillText(title,64,184,950);
-  g.font="36px sans-serif";g.fillStyle="#ffbf86";g.fillText(subtitle,64,248,950);
-  lines.forEach((text,i)=>{
-    g.fillStyle="#ffffff0d";g.fillRect(60,298+i*84,960,76);
-    g.fillStyle="white";g.fillText(text,86,348+i*84,910);
-  });
-  const a=document.createElement("a");a.download="Hammerdown-"+title+".png";a.href=canvas.toDataURL();a.click();
-}
-
 export default function Tournament(){
   return <TournamentView app={useAuction()}/>;
 }
@@ -239,6 +222,7 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
     </div>
   }
   const {results,table,games,total,champion,orange,purple,mvp,stats}=competition;
+  const final=results[results.length-1];
   const game=results[index??results.length-1]??results[results.length-1];
   const publish=(patch:Partial<Competition>)=>{if(admin)updateSettings({tournament:{...t,...patch}})};
   const run=(played:number,p?:Plan)=>{
@@ -268,9 +252,12 @@ export function TournamentView({app,practice}:{app:Props;practice?:PracticeCaree
       {entered&&<button className="ad-btn" onClick={()=>downloadCard("My tournament XI",fullName(entered.id),entered.xi.map((id,i)=>
         (i+1)+".  "+names.get(id)?.name+(id===entered.captain?" (C)":id===entered.vice?" (VC)":"")+" · "+names.get(id)?.primaryRole))}><Download/>My XI card</button>}
       {top&&t.friendly&&<button className="ad-btn ad-go" onClick={()=>window.location.reload()}>Play again</button>}
-      {top&&!t.friendly&&<button className="ad-btn" onClick={()=>downloadCard("Champions",top.name,["T20 · "+total+" matches","Final · "+teams.get(game.home)+" vs "+teams.get(game.away),
-        "MVP · "+names.get(mvp.id)?.name,mvp.runs+" runs · "+mvp.wickets+" wickets"])}><Download/>Champion card</button>}
+      {top&&!t.friendly&&<ResultCard label="Champion card" title="Champions" subtitle={top.name}
+        lines={["T20 · "+total+" matches","Final · "+teams.get(final.home)+" vs "+teams.get(final.away),
+          "MVP · "+names.get(mvp.id)?.name,mvp.runs+" runs · "+mvp.wickets+" wickets"]}/>}
     </header>
+    {practice&&results.length>0&&<MatchRewards keepOpen={!champion} id={"practice/"+t.seed} team={practice.team} name={fullName(practice.team)}
+      games={results} champion={t.friendly?undefined:champion}/>}
     <nav className="ad-wrap mc-nav" aria-label="Tournament">{tabs.map(([label,Icon])=>
       <button key={label} className="ad-btn" aria-pressed={view===label} onClick={()=>{navigate(label);if(label==="Match centre")select(null)}}><Icon/>{label}</button>)}</nav>
     {top&&!t.friendly&&view==="Match centre"&&<SeasonFinish settings={settings} players={players} franchises={franchises} competition={competition} host={admin} practice={practice}/>}

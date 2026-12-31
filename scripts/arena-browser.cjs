@@ -13,7 +13,11 @@ for(const [i,mode] of ["mini","world","blind","career","legends","knockout","meg
    const url=r.request().url();if(url.startsWith(root+"/"))return r.continue();
    const respond=json=>r.fulfill({json,headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"POST,OPTIONS"}});
    if(r.request().method()==="OPTIONS")return respond({});
-   if(url.endsWith("/hd_career"))return respond({signed:true,nickname:"Me",history:[],leaders:[]});
+   if(url.endsWith("/hd_career"))return respond({signed:true,nickname:"Me",leaders:[],history:[3,2,1].map(n=>({
+     id:String(n),date:"2027-01-0"+n,team:n===2?null:"iu",title:n!==2,best:false,master:false,
+     report:{number:n,name:"Test league",league:"PSL",champion:"iu",awards:[],
+       table:[{team:"iu",name:"Islamabad United",won:1,score:84},{team:"kk",name:"Karachi Kings",won:0,score:80}]}
+   }))});
    if(url.endsWith("/hd_social"))return respond(r.request().postDataJSON().op==="profile"?card:{self:{name:"Me"},links:[{...card,state:"Friend"}],leagues:[{name:"Friends cup",code:"xxxx",people:[card]}]});
    return r.abort();
  });
@@ -41,6 +45,14 @@ for(const [i,mode] of ["mini","world","blind","career","legends","knockout","meg
  }
  if(mode==="career")await click("Play league");
  await click("Play cup");
+ await page.locator(".reward-banner").waitFor();
+ const progress=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("hd.rewards.v1")));
+ const points=await progress();
+ assert(points.played>0&&points.xp>=30);
+ await page.reload();
+ await click(/Resume/);
+ await page.locator(".reward-banner").waitFor();
+ assert.deepEqual(await progress(),points);
  await page.locator(".arena-score").first().waitFor();
  await verify("results",true);
  const download=page.waitForEvent("download");await click("Download winners poster");assert((await download).suggestedFilename().endsWith(".png"));
@@ -61,6 +73,16 @@ for(const [i,mode] of ["mini","world","blind","career","legends","knockout","meg
     await page.locator(".arena-tile").first().waitFor();await verify("renewed");
  }
  if(i===0||i===3){
+   await page.goto(root+"/career#profile");
+   await page.locator(".profile-card .rank-head").waitFor();
+   await verify("owner-rank");
+   assert.match(await page.locator(".profile-card .rank-head").innerText(),/260 XP/);
+   assert.match(await page.locator(".club-trophies").innerText(),/Islamabad United/);
+   assert.equal(await page.locator(".club-trophies b").textContent(),"× 2");
+   await page.getByText(/Consecutive titles · 2 current · 2 best/).waitFor();
+   await page.goto(root+"/career#history");
+   await page.getByRole("button",{name:"Champion card",exact:true}).first().waitFor();
+   await verify("history");
    await page.goto(root+"/career?owner=Falcon#social");
    await page.getByText("Friends cup").waitFor();
    await verify("club",true);

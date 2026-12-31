@@ -1,4 +1,5 @@
 "use client";
+import {MatchRewards} from "@/components/MatchRewards";
 import {GameNav} from "@/components/GameNav";
 import {useEffect,useMemo,useState} from "react";
 import dynamic from "next/dynamic";
@@ -98,6 +99,7 @@ function Results({g,save}:Props){
   return <>
     <div className="future-hero cup-reveal"><div><small>{winner===g.clubs[0].id?"YOU WON THE CUP":"CHAMPIONS"}</small>
       <h2>{clubs.get(winner)?.name}</h2></div><Trophy size={44}/></div>
+    <MatchRewards id={["arena",g.mode,g.seed,g.year].join("/")} games={games} team={g.clubs[0].id} name={g.clubs[0].name} champion={winner}/>
     <div className="ad-wrap"><button className="ad-btn" onClick={()=>poster(g)}>Download winners poster</button>
       {g.mode==="career"&&<button className="ad-btn ad-go" onClick={()=>save(offseason(g))}>Review contracts · Season {g.year+1}</button>}</div>
     {g.mode==="career"&&<><div className="ad-wrap"><strong>Next season · +{g.history.at(-1)?.bonus??0} sponsor credits</strong>

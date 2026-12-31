@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from "react";
+import {ResultCard} from "@/components/ResultCard";
 import {MatchReport} from "./MatchReport";
 import {FastForward,Pause,Play,Maximize2,Minimize2} from "lucide-react";
 import type {Franchise,Player} from "@/types/auction";
@@ -175,7 +176,13 @@ export function MatchCentre({game,names,clubs,live,plan}:Props){
     {live?.change&&!live.solo&&!deciding&&clock.paused&&!complete&&<Timeout live={live} game={game} position={position} names={names}/>}
     {stage}
     {ball&&<div className="mc-ticker" key={position}><b>{overs(count)}</b><span>{names.get(ball.bowl)?.name} to {names.get(ball.bat)?.name} · {commentary(ball,position-1)}</span></div>}
-    {complete&&<MatchReport game={game} names={names}/>}
+    {complete&&<>
+      <MatchReport game={game} names={names}/>
+      <ResultCard label="Match card" title="Match result" subtitle={clubs.get(game.winner)?.name+" won"}
+        lines={[game.stage+" · "+game.pitch+" pitch",...[game.first,game.second].map(inn=>
+          clubs.get(inn.team)?.name+"   "+inn.runs+"/"+inn.wickets+"   ("+overs(inn.balls.length)+" ov)"),
+          ...(game.tieBreak?[game.tieBreak]:game.target?["Target · "+game.target]:[])]}/>
+    </>}
     {chase&&game.target&&<p>Rain adjustment · Standard D/L · {game.target} from 15 overs</p>}
     {chase&&<Chances game={game} count={count} complete={complete} clubs={clubs}/>}
     {complete&&game.superOvers?.map((pair,i)=><div key={i} className="future-box">

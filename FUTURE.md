@@ -133,3 +133,11 @@ Run `node scripts/league.test.cjs` to install the generated SQL twice in an embe
 For browser tests, run a local production build with preview multi-room settings at http://127.0.0.1:3047. Provide Playwright and its Chromium binary, optionally setting PLAYWRIGHT_PATH to the Playwright module directory. Run `node scripts/arena-browser.cjs` and `node scripts/league-browser.cjs`. They intercept remote calls, using fixtures for the clubhouse and embedded PostgreSQL for league games. They do not create live accounts.
 
 Run `node scripts/arena-benchmark.cjs` to time the same eight local formats nine times after warm-up. It checks that the choices and champions repeat. Compare runs in the same week because the weekly challenge changes. Browser tests use an in-process channel relay for ranked games and disable sockets to exercise private room fallback.
+
+## Career rewards
+
+Open Career → Solo rewards or /career#progress. Quick Play, local tournaments and solo seasons grant 20 XP per completed match for your franchise, 10 more for a win and 100 for a championship. Finishing a match, taking five wickets and winning twice grant daily bonuses of 10, 15 and 25 XP. The counters reset at local midnight. Replays and resumed results use the original fixture index. Weekly challenge retries share one record for the week.
+
+This browser stores solo progress and frame preferences. Clearing site data clears them. Shared owner XP still comes from archived seasons, with 20 XP per owned season, 10 per league win and 100 per championship. Solo rewards never enter online rankings. No additional database migration is needed for rewards.
+
+Run `node scripts/rewards.test.cjs` for scoring and daily rollover. With the local preview running, `node scripts/captain-browser.cjs` tests the captain controls, rewards, frame persistence and result downloads at four widths. `node scripts/arena-browser.cjs` checks saved games and replay protection in all eight solo formats.

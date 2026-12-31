@@ -105,3 +105,6 @@
   .hd .season-finish>.ad-wrap>.ad-grow,.hd .season-finish .ad-field{flex-basis:100%}
   .hd .season-finish .future-pair{grid-template-columns:minmax(0,1fr)}
 }
+
+.hd .future .reward-banner{justify-self:start;display:flex;flex-wrap:wrap;gap:8px;white-space:normal;height:auto;padding:11px 16px;background:linear-gradient(105deg,#17cead27,#579aed14);border-color:var(--line)}
+.hd .future .reward-banner :is(b,svg){color:var(--accent)}

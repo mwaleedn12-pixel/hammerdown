@@ -1,0 +1,42 @@
+const assert=require("node:assert/strict"),ts=require("typescript"),fs=require("node:fs");
+require.extensions[".ts"]=(mod,file)=>mod._compile(ts.transpileModule(fs.readFileSync(file,"utf8"),{
+  compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}
+}).outputText,file);
+const {credit,newProgress,readProgress,rewardKey,saveRun}=require("../src/lib/rewards.ts");
+const {tier,points}=require("../src/lib/ownerLevel.ts");
+const monday=new Date(2027,0,4,23,59),tuesday=new Date(2027,0,5);
+const game=(winner,wickets=3)=>({home:"A",away:"B",winner,first:{team:"A",wickets:9},second:{team:"B",wickets}});
+const run={id:"practice/34",name:"United",team:"A",games:[game("A")]};
+const old=newProgress(monday);
+const one=credit(old,run,monday);
+assert.equal(old.played,0);
+assert.equal(one.daily.wickets,3);
+assert.equal(one.xp,40);
+assert.equal(credit(one,run,tuesday),one);
+const full={...run,games:[game("A"),{home:"B",away:"C",winner:"B"},game("A"),game("B"),game("A")],champion:"A"};
+const result=credit(one,full,monday);
+assert.deepEqual(result,credit(old,full,monday));
+assert.equal(result.xp,points(4,3,1)+50);
+assert.equal(result.streak,1);
+assert.equal(result.best,2);
+assert.equal(result.cabinet[0].count,1);
+assert.equal(credit(result,run,tuesday),result);
+const next=credit(result,{...full,id:"arena/mini/1/1"},tuesday);
+assert.equal(next.cabinet[0].count,2);
+assert.equal(next.daily.played,4);
+assert.equal(next.xp,result.xp*2);
+assert.equal(next.best,3);
+assert.deepEqual([0,99,100,300,600,1000,1600].map(tier),["Bronze","Bronze","Silver","Gold","Platinum","Diamond","Elite"]);
+const store=new Map();
+global.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
+store.set(rewardKey,JSON.stringify(result));
+assert.equal(readProgress(tuesday).daily.played,0);
+assert.equal(readProgress(tuesday).streak,1);
+store.clear();
+Promise.all([saveRun(full),saveRun(full)]).then(([a,b])=>{
+  assert.equal(a.gain+b.gain,result.xp);
+  assert.equal(readProgress().played,4);
+  store.set(rewardKey,"broken");
+  assert.throws(()=>readProgress());
+  console.log("PASS ranks, daily resets, streaks, team filtering, championships, retries and storage failure");
+}).catch(e=>{console.error(e);process.exitCode=1});

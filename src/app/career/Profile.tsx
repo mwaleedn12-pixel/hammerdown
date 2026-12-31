@@ -1,7 +1,9 @@
 import {useState} from "react";
 import {Award,Camera,Medal,Trophy} from "lucide-react";
 import {careerStats,type Career} from "@/lib/career";
-import {points,tier} from "@/lib/ownerLevel";
+import {Rank,Trophies} from "./Rank";
+import {trophy,type Cabinet} from "@/lib/rewards";
+import {points} from "@/lib/ownerLevel";
 import {careerApi} from "@/lib/careerApi";
 
 async function thumbnail(file:File){
@@ -24,6 +26,13 @@ export default function Profile({data,reload}:{data:Career;reload:()=>void}){
   const [editing,edit]=useState(false),[error,tell]=useState(""),[busy,wait]=useState(false);
   const stats=careerStats(data.history);
   const xp=points(stats.owned,stats.wins,stats.titles);
+  const cabinet:Cabinet=[];
+  let streak=0,best=0;
+  for(const entry of data.history.filter(r=>r.team).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date))){
+    streak=entry.title?streak+1:0;
+    best=Math.max(best,streak);
+    if(entry.title)trophy(cabinet,entry.report.table.find(c=>c.team===entry.team)?.name??entry.team!);
+  }
   const rank=data.leaders.findIndex(x=>x.nickname===data.nickname)+1;
   const latest=data.history.find(x=>x.team&&Array.isArray(x.report.development));
   const growth=latest?.report.development?.filter(p=>p.team===latest.team);
@@ -34,12 +43,12 @@ export default function Profile({data,reload}:{data:Career;reload:()=>void}){
   return <>
     <section className="future-box profile-card">
       <div className="ad-wrap">
-        <span className="profile-face">{photo?<img alt="" src={photo}/>:display.trim().slice(0,2).toUpperCase()}</span>
+
         <div className="ad-grow"><small>OWNER PROFILE</small><h2>{name}</h2>
           <a href="#rankings">{data.unranked?"Scores hidden":!data.nickname?"Join the global leaderboard":rank?"Global rank #"+rank:"Outside the top 100"}</a></div>
         <button disabled={busy} className="ad-btn" onClick={()=>{edit(!editing);rename(name);change(data.profile?.portrait??null);tell("")}}>{editing?"Cancel":"Edit profile"}</button>
       </div>
-      <div className="ad-wrap"><b>{tier(xp)} · Level {1+Math.floor(xp/100)}</b><span>{xp} XP</span><progress value={xp%100} max={100}/></div>
+      <Rank xp={xp} avatar={photo?<img alt="" src={photo}/>:display.trim().slice(0,2).toUpperCase()}/>
       <small>Earn 20 XP per shared season, 10 per league win and 100 per title as an owner.</small>
       <a className="ad-btn" href="/arena#career">Start or resume franchise career</a>
       {editing&&<><p>Your name and photo stay private. Choose a public nickname separately on the leaderboard.</p>
@@ -58,6 +67,8 @@ export default function Profile({data,reload}:{data:Career;reload:()=>void}){
       <p>{stats.wins} wins in {stats.played} league matches · Results from archived shared seasons · <a href="#history">Season history →</a></p>
     </section>
     <section className="future-box"><div className="ad-wrap"><h2 className="ad-grow">Trophy cabinet</h2><a href="#achievements">Achievements →</a></div>
+      <p>Consecutive titles · {streak} current · {best} best</p>
+      <Trophies clubs={cabinet}/>
       <div className="future-awards">{([["title","Champion",Trophy],["best","Best Squad",Medal],["master","Auction Master",Award]] as const).map(([key,label,Icon])=>{
         const earned=data.history.filter(x=>x[key]);
         return <div className={"future-box"+(earned.length?" career-medal":"")} key={key}><Icon/><b>{label} · {earned.length}</b>
