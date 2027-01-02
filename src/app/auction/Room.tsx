@@ -1,3 +1,4 @@
+import { playerSearch } from "@/lib/playerSearch";
 import {StepBack} from "@/components/StepBack";
 import {useSecondsLeft} from "@/components/useSecondsLeft";
 import { aiLevel } from "@/lib/franchiseAI";
@@ -199,21 +200,22 @@ export function PlayerList({
     return {prices:Array.from(prices).sort((a,b)=>b[0]-a[0]),roles,overseas,uncapped};
   },[manage,pool]);
   const priceLabels=useMemo(()=>mode?Array.from(new Set(players.map(p=>p.basePrice)),money):[],[players,mode,money]);
-  const needle=q.trim().toLowerCase();
+  const needle=q.trim();
   const searchRows=useMemo(()=>{
     if(!mode||view===1)return [];
     const prices=new Map<number,string>();
     return pool.map(p=>{
       if(!prices.has(p.basePrice))prices.set(p.basePrice,money(p.basePrice));
-      return {p,text:(p.name+" "+p.nationality).toLowerCase(),price:prices.get(p.basePrice),
+      return {p,price:prices.get(p.basePrice),
         origin:world?playerCountry(p):p.isOverseas?"Overseas":local};
     });
   },[pool,view,mode,world,local,money]);
   const matches=useMemo(()=>{
     if(view===1)return queued;
     if(!needle&&!filter.some(Boolean))return pool;
-    return searchRows.filter(({p,text,origin,price})=>
-      (!needle||text.includes(needle))&&
+    const matchesPlayer=playerSearch(needle);
+    return searchRows.filter(({p,origin,price})=>
+      matchesPlayer(p)&&
       (!filter[0]||filter[0]===p.primaryRole)&&
       (!filter[1]||filter[1]===price)&&
       (!filter[2]||filter[2]===origin)&&

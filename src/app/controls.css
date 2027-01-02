@@ -109,3 +109,14 @@ body .hd.ad .hd-auto.ad-inset button[aria-checked=true],body .hd.ad .timer-prese
   .hd .draft-search :is(input,button){scroll-margin-block:12px}
   body .hd.ad .draft-search input[type=search]{font-size:16px}
 }
+
+.hd .draft-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(148px,32%);gap:10px}
+.hd .draft-filters :is(.draft-search,select){min-width:0;width:100%}
+body .hd.ad .draft-filters select{min-height:50px;margin:0;font-size:15px}
+.hd .draft-board{scroll-margin-top:14px}
+.hd .draft-board h2{margin-right:auto}
+.hd .draft-confirm .ad-btn{flex-shrink:0}
+@media(max-width:640px){
+  .hd .draft-filters{grid-template-columns:minmax(0,1fr);gap:8px}
+  body .hd.ad .draft-filters select{min-height:44px;font-size:16px}
+}

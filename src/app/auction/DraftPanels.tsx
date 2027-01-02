@@ -1,3 +1,4 @@
+import { playerSearch } from "@/lib/playerSearch";
 import {useDeferredValue,useMemo,useState} from "react";
 import type {Player} from "@/types/auction";
 import {Heart} from "lucide-react";
@@ -19,15 +20,16 @@ export function DraftPool({setup,saved=false}:{saved?:boolean;setup?:{players:Pl
   const players=setup?.players??app.players;
   const mine=app.role==="team_owner"?app.activeFranchise:null;
   const [input,type]=useState(""), [category,choose]=useState(""), [filter,view]=useState(saved?"saved":"available");
-  const query=useDeferredValue(input.trim().toLowerCase());
+  const query=useDeferredValue(input.trim());
+  const matches=useMemo(()=>playerSearch(query),[query]);
   const map=useMemo(()=>new Map(players.map(p=>[p.id,p])),[players]);
   const list=useMemo(()=>watchlists.filter(w=>mine&&w.franchiseId===mine.id),[watchlists,mine?.id]);
   const wanted=useMemo(()=>new Set(list.map(w=>w.playerId)),[list]);
   const rows=useMemo(()=>players.filter(p=>
     (filter==="all"||filter==="available"&&!p.soldToFranchiseId||filter==="saved"&&wanted.has(p.id)&&!p.soldToFranchiseId)&&
     (!category||(category==="Emerging"?p.isUncapped&&!p.isOverseas:p.category===category))&&
-    (!query||[p.name,p.primaryRole,p.nationality].join(" ").toLowerCase().includes(query))
-  ),[query,players,filter,category,wanted]);
+    matches(p)
+  ),[matches,players,filter,category,wanted]);
   return <div className="future">
     {mine&&<Shortlist find={map} items={list} busy={wishlistBusy} save={app.saveWishlist}/>}
     {mine&&app.wishlistIssue&&<p role="alert">{app.wishlistIssue}</p>}

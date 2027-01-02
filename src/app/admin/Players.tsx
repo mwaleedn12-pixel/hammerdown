@@ -1,3 +1,4 @@
+import { playerSearch } from "@/lib/playerSearch";
 import {ratingsFor} from "@/lib/ratings";
 import dynamic from "next/dynamic";
 import { CatalogueRows } from "@/components/CatalogueRows";
@@ -150,9 +151,9 @@ function Browser({catalogue}: {catalogue:Player[]}) {
       new Set(pool.map((p) => p.id)),
   );
   const filtered = useMemo(()=>{
-    const needle=query.toLowerCase().trim();
+    const matches=playerSearch(query);
     return pool.filter(p => (role==="All" || p.primaryRole===role) && (!country || playerCountry(p)===country) &&
-      (!needle || (p.name+" "+p.nationality).toLowerCase().includes(needle)));
+      matches(p));
   },[pool,role,query,country]);
   const select = (items: Player[], yes: boolean) => {
     const next = new Set(marked);

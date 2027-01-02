@@ -19,8 +19,7 @@ import "../auction/room.css";
 import "../admin/desk-refresh.css";
 import "../auction/future.css";
 
-const loadDraft=()=>import("../auction/DraftRoom").then(m=>m.DraftView);
-const DraftView=dynamic(loadDraft,{loading:()=> <p role="status">Opening draft board…</p>});
+import {DraftView} from "../auction/DraftRoom";
 const loadCup=()=>import("../auction/Tournament").then(m=>m.TournamentView);
 const LocalCup=dynamic(loadCup,{loading:()=> <p>Opening match centre…</p>});
 function shuffle<T>(list:T[]){
@@ -289,7 +288,6 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
           ["cup",Trophy,"Tournament preview","Auto-draft eight teams."]
         ] as const).map(([kind,Icon,title,description])=>
           <button key={kind} aria-label={title} className="training-format"
-            onPointerEnter={()=>{if(kind==="draft")void loadDraft().catch(()=>{})}}
             onClick={()=>launch(kind)}>
             <span><Icon/><ArrowUpRight/></span><strong>{title}</strong><p>{description}</p>
           </button>)}</div>

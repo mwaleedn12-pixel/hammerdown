@@ -15,6 +15,11 @@ const {INITIAL_FRANCHISES}=require("@/data/initialFranchises");
 const {eligibleDraft}=require("@/lib/franchiseAI");
 const Draft=require("@/app/auction/DraftRoom").default,Tournament=require("@/app/auction/Tournament").default;
 const {act}=renderer;
+const {playerSearch}=require("@/lib/playerSearch");
+const sample={name:"René O’Brien",primaryRole:"All-Rounder",nationality:"South Africa"};
+assert(playerSearch("africa  rene O'BRIEN allrounder")(sample));
+assert(playerSearch("  ")(sample));
+assert(!playerSearch("rene bowler")(sample));
 const players=platformCatalogue(baseline).map(p=>({...p})),teams=INITIAL_FRANCHISES.slice(0,2).map(t=>({...t,isClaimed:true}));
 const {recommendations,personalities}=require("@/lib/ratings");
 for(const style of personalities){
@@ -43,7 +48,8 @@ async function main(){
      assert(!buttons("Pick").length && !buttons("Undo").length);
    }
    app.activeFranchise=teams[0];render(Draft);
-   await act(async()=>{await buttons("Pick")[0].props.onClick()});
+   assert.equal(buttons("Pick now")[0].props.disabled,true);
+   await act(async()=>{await buttons("Pick").find(b=>!b.props.disabled).props.onClick()});
    assert.equal(request.name,"hd_psl_draft");
    assert.equal(request.args.choice,eligibleDraft(players,order[0],1).players[0].id);
    console.log("PASS host, spectator, off-turn and on-turn draft controls");

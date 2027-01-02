@@ -22,7 +22,12 @@ async function inspect(page,selector,animated) {
   });
   const initial=await sample();
   await card.hover();
-  await page.waitForTimeout(510);
+  if(animated){
+    await page.waitForFunction(selector=>{
+      const card=document.querySelector(selector);
+      return card?.matches(":hover")&&getComputedStyle(card,"::after").opacity==="1";
+    },selector,{timeout:3000});
+  }
   const hover=await sample();
   assert(initial.stripes && hover.stripes,selector+" is missing the striped container");
   assert(hover.bands,selector+" is missing the angled highlight");
@@ -82,11 +87,27 @@ async function inspect(page,selector,animated) {
       await click("Start draft");
       await page.locator(".draft-option").first().waitFor();
       await page.locator(".future-turn").filter({hasText:"YOUR PICK"}).waitFor();
+      await click("View board");
+      const current=page.locator(".future-slot[aria-current=step]");
+      await current.waitFor();
       assert.equal(await page.locator(".future-slot.draft-card").count(),144);
+      await page.waitForFunction(()=>{
+        const cell=document.querySelector(".future-slot[aria-current=step]");
+        const rect=cell.getBoundingClientRect(),area=cell.closest(".future-table").getBoundingClientRect();
+        return rect.right<=area.right+1&&rect.left>=area.left&&rect.top>=area.top&&rect.bottom<=area.bottom+1;
+      });
+      await click("Back to players");
+      const search=page.getByRole("searchbox",{name:"Find draft players"});
+      assert(await search.evaluate(el=>document.activeElement===el));
+      const roles=page.getByLabel("Filter draft by role");
+      const role=await roles.locator("option:enabled").nth(1).getAttribute("value");
+      await roles.selectOption(role);
+      assert(await page.locator(".draft-option").first().innerText().then(text=>text.includes(role)));
+      await roles.selectOption("");
       if(width>700){
         await inspect(page,".draft-option",true);
         await check("draft-hover");
-        await inspect(page,".future-slot:disabled",true);
+        await inspect(page,'.future-slot[aria-current="step"]:disabled',true);
         await inspect(page,".future-line.draft-card",true);
         await page.emulateMedia({reducedMotion:"reduce"});
         await inspect(page,".draft-option",false);
@@ -99,8 +120,16 @@ async function inspect(page,selector,animated) {
       await option.scrollIntoViewIfNeeded();
       await check("draft-pool");
       if(width<700){
-        await option.getByText("Select",{exact:true}).click();
         const confirm=page.locator(".draft-confirm");
+        const submit=confirm.getByRole("button",{name:"Pick now"});
+        assert(await submit.isDisabled());
+        await option.getByText("Select",{exact:true}).click();
+        assert(await submit.isEnabled());
+        await search.fill("unmatched999");
+        assert(await submit.isDisabled());
+        await click("Clear draft search");
+        assert(await submit.isDisabled());
+        await option.getByText("Select",{exact:true}).click();
         assert(await confirm.evaluate(el=>getComputedStyle(el).backgroundImage.includes("repeating-linear-gradient")));
         assert.equal(await confirm.locator("b").innerText(),player);
         await click("Pick now");

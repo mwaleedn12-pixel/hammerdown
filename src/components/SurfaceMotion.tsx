@@ -9,7 +9,13 @@ export function SurfaceMotion() {
       root = light.closest<HTMLElement>(".hd")!;
     let frame = 0,
       block: HTMLElement | null = null;
+    let previous: Element | null = null;
+    let bounds: DOMRect | undefined;
+    let measuredAt = 0;
+    const invalidate = () => { bounds = undefined; };
     const clear = () => {
+      previous = null;
+      invalidate();
       cancelAnimationFrame(frame);
       light.hidden = true;
       block?.removeAttribute("data-lit");
@@ -22,11 +28,16 @@ export function SurfaceMotion() {
       }
       const target = e.target as Element;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(now => {
         const x = e.clientX,
           y = e.clientY;
-        const next=target.closest<HTMLElement>(surfaceSelector);
-        const bounds=next?.getBoundingClientRect();
+        // Reuse geometry across pointer frames. Recheck periodically during hover transitions.
+        const next = previous === target ? block : target.closest<HTMLElement>(surfaceSelector);
+        previous = target;
+        if (next !== block || !bounds || now - measuredAt > 160) {
+          bounds = next?.getBoundingClientRect();
+          measuredAt = now;
+        }
         light.hidden = false;
         light.style.transform = "translate3d(" + x + "px," + y + "px,0)";
         if (block !== next) {
@@ -43,11 +54,15 @@ export function SurfaceMotion() {
     root.addEventListener("pointermove", move, { passive: true });
     root.addEventListener("pointerleave", clear);
     window.addEventListener("blur", clear);
+    window.addEventListener("resize", invalidate);
+    window.addEventListener("scroll", invalidate, { capture: true, passive: true });
     return () => {
       clear();
       root.removeEventListener("pointermove", move);
       root.removeEventListener("pointerleave", clear);
       window.removeEventListener("blur", clear);
+      window.removeEventListener("resize", invalidate);
+      window.removeEventListener("scroll", invalidate, true);
     };
   }, []);
   return <div className="hd-cursor" hidden aria-hidden ref={ref} />;
