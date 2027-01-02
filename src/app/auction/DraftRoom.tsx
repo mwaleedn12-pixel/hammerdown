@@ -68,8 +68,9 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
   const [focus,select]=useState("");
   const picker=useRef<HTMLInputElement>(null);
   const tips=useMemo(()=>team?recommendations(pool.players,players,team.id,undefined,3):[],[team?.id,pool,players]);
+  const [forecastOpen,showForecast]=useState(false);
   const forecasts=useMemo(()=>{
-    if(!team)return [];
+    if(!team||!forecastOpen)return [];
     let remaining=players;
     return turns.slice(k,k+3).map((id,i)=>{
       const choices=i===0?pool.players:eligibleDraft(remaining,id,Math.floor((k+i)/n)+1).players;
@@ -77,7 +78,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
       if(pick)remaining=remaining.map(p=>p.id===pick.id?{...p,status:"sold" as const,soldToFranchiseId:id}:p);
       return {id,pick};
     });
-  },[team?.id,players,turns,k,n,settings.aiStyles,pool]);
+  },[forecastOpen,team?.id,players,turns,k,n,settings.aiStyles,pool]);
   // Warm only the next tier's first few small images during idle time.
   const nextTier=round<18?draftTier(round+1):"";
   const tier=draftTier(round);
@@ -183,7 +184,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
         </div>
         {canPick && focused && <div className="future-row draft-confirm"><b>{focused.name}</b>
           <button disabled={busy} className="ad-btn ad-go" onClick={()=>command("pick",focused.id)}>Pick now</button></div>}
-        <div className="future-pool" key={k+"-"+wish}>
+        <div className="future-pool" key={tier+"-"+wish}>
           {!rows.length && <div className="draft-empty"><p role="status">{!pool.players.length?"No eligible players left.":wish&&!term?"No eligible shortlisted players.":"No matching players."}</p>
             {!!pool.players.length&&<button className="ad-btn" onClick={()=>{filter(false);search("");picker.current?.focus()}}>Show eligible players</button>}</div>}
           <CatalogueRows items={rows} className="hd-list-batch" render={p=>
@@ -199,7 +200,7 @@ export function DraftView({app,local}:{app:DraftApp;local?:(op:string,id?:string
         <h2>Suggested for {team.shortName}</h2>
         {tips.map(({p,reason})=><button key={p.id} className="future-row future-line draft-card" style={playerColors(p)} onClick={()=>{filter(false);search(p.name);select(p.id);picker.current?.scrollIntoView({block:"center"})}}>
           <Photo p={p}/><span className="ad-grow"><b>{p.name}</b><small>{reason}</small></span>↗</button>)}
-        <details className="draft-forecast"><summary className="draft-card">Projected picks</summary>
+        <details className="draft-forecast" onToggle={event=>showForecast(event.currentTarget.open)}><summary className="draft-card">Projected picks</summary>
           <small>Estimates based on eligible players and team balance. Private lists are excluded.</small>
           {forecasts.map(({id,pick},i)=>pick&&<div key={i} className="ad-line draft-card" style={playerColors(pick)}><Photo p={pick}/><b>{pick.name}</b><small>{club(id)?.shortName}</small></div>)}
         </details>

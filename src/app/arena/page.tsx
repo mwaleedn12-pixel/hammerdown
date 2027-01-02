@@ -185,31 +185,54 @@ export default function ArenaPage(){
   const [mode,select]=useState<Mode>(),[choice,choose]=useState(""),[saved,set]=useState<Arena>(),[g,play]=useState<Arena>(),[note,say]=useState("");
   const countries=useMemo(()=>mode==="world"?nations():[],[mode]);
   function open(m?:Mode){
-    window.history.replaceState(null,"",m?"#"+m:location.pathname);
+    if(m)history.pushState({hdInternal:true,hdArena:"setup"},"","#"+m);
+    else history.replaceState(history.state,"",location.pathname);
     play(undefined);select(m);choose("");say("");set(m?load(m):undefined);
     window.scrollTo(0,0);
   }
   useEffect(()=>{
     const m=location.hash.slice(1) as Mode;
-    if(modesList.includes(m))open(m);
+    function restore(event?:PopStateEvent){
+      if(location.pathname!=="/arena")return;
+      const target=location.hash.slice(1) as Mode;
+      const next=modesList.includes(target)?target:undefined;
+      const previous=next?load(next):undefined;
+      select(next);set(previous);choose("");say("");
+      // A full reload offers Resume. Forward can restore a saved game directly.
+      play(event?.state?.hdArena==="play"?previous:undefined);
+    }
+    if(modesList.includes(m))restore();
+    window.addEventListener("popstate",restore);
     try{
       const last=localStorage.getItem("hd.arena.last") as Mode;
       if(modesList.includes(last)&&load(last))remember(last);
     }catch{}
+    return ()=>window.removeEventListener("popstate",restore);
   },[]);
+  function enter(next:Arena){
+    if(history.state?.hdArena!=="play")
+      history.pushState({hdInternal:true,hdArena:"play"},"","#"+next.mode);
+    play(next);
+  }
+  function back(){
+    if(history.state?.hdArena){history.back();return}
+    if(g){play(undefined);window.scrollTo(0,0)}
+    else open();
+  }
   function save(next:Arena){
-    play(next);set(next);
+    if(!g)enter(next);else play(next);
+    set(next);
     try{localStorage.setItem(saveKey(next.mode),JSON.stringify(next));localStorage.setItem("hd.arena.last",next.mode);remember(next.mode);say("")}catch{say("Storage unavailable. This session will only last until you leave.")}
     if(next.phase!=="recruit"||slotOf(next)<0)window.scrollTo(0,0);
   }
   return <div className="hd ad stadium" data-theme={bright?"bright":"dark"} data-mode="career" data-motion={moving?"on":"off"}>
     <main className="ad-main future arena">
-      <GameNav page="/arena" onBack={g?()=>{play(undefined);window.scrollTo(0,0)}:mode?()=>open():undefined}/>
+      <GameNav page="/arena" onBack={g||mode?back:undefined}/>
       {note&&<p role="alert">{note}</p>}
       {g?<Desk g={g} save={save}/>:mode?<section className="future-box">
         <small>SOLO · {mode==="challenge"?"WEEK "+weekOf()+" · "+(55+5*(weekOf()%4))+" CREDITS":"3 AI RIVALS"}</small>
         <h1>{modes[mode][0]}</h1><p>{modes[mode][1]}</p>
-        {saved&&<button className="ad-btn ad-go" onClick={()=>play(saved)}>Resume {saved.clubs[0].name} · Season {saved.year}</button>}
+        {saved&&<button className="ad-btn ad-go" onClick={()=>enter(saved)}>Resume {saved.clubs[0].name} · Season {saved.year}</button>}
         <label>Choose your {mode==="world"?"country":"franchise"}
           <select value={choice} onChange={e=>choose(e.target.value)}><option value="">Select a side</option>
           {mode==="world"?countries.map(n=><option key={n}>{n}</option>):INITIAL_FRANCHISES.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
@@ -218,7 +241,7 @@ export default function ArenaPage(){
         <section className="future-hero"><div><small>HAMMERDOWN / SOLO</small><h1>Game modes</h1>
           <p>Four teams. One cup. Each mode saves separately on this browser.</p></div><Calendar size={44}/></section>
         {recent&&<button className="future-box arena-resume" onClick={()=>{
-          const latest=load(recent);open(recent);if(latest)play(latest);
+          const latest=load(recent);open(recent);if(latest)enter(latest);
         }}><span><small>CONTINUE PLAYING</small><strong>{modes[recent][0]}</strong></span><ArrowRight/></button>}
         <div className="arena-cards">{modesList.map((m,i)=>{const Icon=icons[i];return <button key={m} className="future-box arena-tile" onClick={()=>open(m)}>
           <div className="arena-tile-head"><Icon size={26}/><small>{m==="mini"?"3 picks":m==="knockout"?"Instant":m==="career"?"Multi-season":m==="challenge"?"Weekly":"11 picks"}</small></div><h2>{modes[m][0]}</h2><p>{modes[m][1]}</p><span>Play <ArrowRight size={16}/></span></button>})}</div></>}

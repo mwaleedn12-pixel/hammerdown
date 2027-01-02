@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import {StepBack} from "@/components/StepBack";
 
 
@@ -48,9 +49,13 @@ export function GameNav({page,children,onBack,fallback}:{page:string;onBack?:()=
   const current=bright?"Light":black?"AMOLED":"Dark";
   return <>
     <header className="game-bar">
-      <a className="game-logo" aria-label="Hammerdown home" href="/"><Brand/></a>
+      <a className="game-logo" aria-label="Hammerdown home" href="/#home"><Brand/></a>
       <nav aria-label="Game centre" className="game-nav" data-display={current} data-banner={banner}>
-      {destinations.map(({href,label,Icon})=><a key={href} href={href} aria-current={page===href?"page":undefined}><Icon/>{label}</a>)}
+      {destinations.map(({href,label,Icon})=>page===href?
+        <a key={href} href={href} aria-current="page" onClick={e=>{
+          if(!location.search&&!location.hash&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)e.preventDefault();
+        }}><Icon/>{label}</a>:
+        <Link key={href} href={href} prefetch={false}><Icon/>{label}</Link>)}
       <button ref={toggle} aria-controls={show?id:undefined} onClick={()=>set(!show)} aria-expanded={show}>{bright?<Sun/>:black?<Moon/>:<Settings2/>}Display</button>
       </nav>
       <StepBack className="game-home" overlay={show?close:undefined} onBack={onBack} fallback={fallback}/>

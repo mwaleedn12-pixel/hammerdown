@@ -187,7 +187,7 @@ interface AuctionContextType {
   addNewPlayerDuringAuction: (player: Partial<Player>) => void;
 }
 
-const DEFAULT_SETTINGS: AuctionSettings = {
+export const DEFAULT_SETTINGS: AuctionSettings = {
   id: "psl-12-default",
   name: "PSL 12 Official Mock Auction Room",
   roomCode: "PSL12-AUCTION-2027",

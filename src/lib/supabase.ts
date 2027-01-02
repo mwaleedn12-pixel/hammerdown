@@ -26,9 +26,17 @@ function selectedRoom(){
 const selected = multiRoomEnabled ? selectedRoom() : "";
 export const scoped = !!selected;
 export const DEFAULT_ROOM_ID = selected || "psl12-main";
-export function visitRoom(id:string,owner=false){
+// Profile restoration must not turn a public home visit into another
+// navigation. Explicit login and invitation flows still resolve a seat.
+function publicHome(){
+  return location.pathname==="/" && (location.hash==="#home" || location.hash==="#contact" ||
+    (!location.hash&&!new URLSearchParams(location.search).has("mode")));
+}
+export function visitRoom(id:string,owner=false,replace=false){
   sessionStorage.setItem("hd.room",id);
-  location.assign(owner?"/auction?auction="+encodeURIComponent(id)+"#squad":"/admin?auction="+encodeURIComponent(id)+"#"+id);
+  const destination=owner?"/auction?auction="+encodeURIComponent(id)+"#squad":"/admin?auction="+encodeURIComponent(id)+"#"+id;
+  if(replace)location.replace(destination);
+  else location.assign(destination);
 }
 export async function originalProfile(client:SupabaseClient,userId:string){
   const profile=await client.from("psl_user_roles").select("role,franchise_id,display_name").eq("user_id",userId).maybeSingle();
@@ -37,7 +45,7 @@ export async function originalProfile(client:SupabaseClient,userId:string){
   const seat=await client.from("hd_seats").select("room_id").eq("user_id",userId)
     .eq("role","team_owner").order("joined",{ascending:false}).limit(1).maybeSingle();
   if(seat.error)return {data:null,error:seat.error};
-  if(seat.data)visitRoom(seat.data.room_id,true);
+  if(seat.data&&!publicHome())visitRoom(seat.data.room_id,true,true);
   return profile;
 }
 export async function scopedProfile(client:SupabaseClient,userId:string) {
@@ -48,14 +56,14 @@ export async function scopedProfile(client:SupabaseClient,userId:string) {
   if(current)return {data:current,error:null};
   const result=await client.from("psl_user_roles").select("role,franchise_id,display_name").eq("user_id",userId).maybeSingle();
   if(result.data?.role==="admin" && (!DEFAULT_ROOM_ID || location.pathname==="/admin" || location.pathname==="/")){
-    if(DEFAULT_ROOM_ID && !current && location.pathname!=="/join"){
+    if(DEFAULT_ROOM_ID && !current && location.pathname!=="/join" && !publicHome()){
       sessionStorage.removeItem("hd.room");
       location.replace("/admin");
     }
     return result;
   }
-  if(data.length && location.pathname!=="/join" && location.pathname!=="/career"){
-    visitRoom(data[0].room_id,data[0].role==="team_owner");
+  if(data.length && !publicHome() && location.pathname!=="/join" && location.pathname!=="/career"){
+    visitRoom(data[0].room_id,data[0].role==="team_owner",true);
   }
   return {data:null,error:result.error};
 }

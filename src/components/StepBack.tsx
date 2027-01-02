@@ -40,18 +40,23 @@ export function useTabTrail<T>(current:T,set:(value:T)=>void,scope=""){
 type BrowserNavigation={canGoBack:boolean;currentEntry?:{index:number};entries:()=>{url?:string}[]};
 // Older WebKit browsers lack the Navigation API. Tag same-document steps
 // so a direct room link followed by a tab switch still has a way back.
-export function useInternalHistory(){
+export function useInternalHistory(pathname:string){
+  const previousPath=useRef(pathname);
   useEffect(()=>{
     if(typeof window==="undefined"||"navigation" in window)return;
     function mark(){
       if(history.state?.hdInternal==null)
         history.replaceState({...history.state,hdInternal:true},"");
     }
-    if(history.state?.hdInternal==null)
-      history.replaceState({...history.state,hdInternal:!!document.referrer&&new URL(document.referrer).origin===location.origin},"");
+    const changed=previousPath.current!==pathname;
+    previousPath.current=pathname;
+    if(history.state?.hdInternal==null){
+      const internal=changed||!!document.referrer&&new URL(document.referrer).origin===location.origin;
+      history.replaceState({...history.state,hdInternal:internal},"");
+    }
     window.addEventListener("hashchange",mark);
     return ()=>window.removeEventListener("hashchange",mark);
-  },[]);
+  },[pathname]);
 }
 
 export function previousPage(fallback="/#home"){

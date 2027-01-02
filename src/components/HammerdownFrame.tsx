@@ -8,6 +8,7 @@ import { getSupabase } from "@/lib/supabase";
 type FrameProps = {
   children: ReactNode;
   home: boolean;
+  dashboard?: boolean;
   onBack?: () => void;
   onSignIn: () => void;
   onSignUp: () => void;
@@ -224,6 +225,7 @@ export function HammerdownFrame({
   children,
   home,
   onBack,
+  dashboard,
   onSignIn,
   onSignUp,
 }: FrameProps) {
@@ -286,12 +288,13 @@ export function HammerdownFrame({
               >
                 Contact us
               </a>
+              {dashboard?<button className="hd-cta" onClick={onSignIn}>Dashboard <ArrowRight size={16}/></button>:<>
               <button className="hd-nav-link" onClick={onSignIn}>
                 Sign in
               </button>
               <button className="hd-cta" onClick={onSignUp}>
                 Sign up free <ArrowRight size={16} />
-              </button>
+              </button></>}
             </>
           ) : (
             motionControl
@@ -307,7 +310,7 @@ export function HammerdownFrame({
               <InfoLink type="Privacy">Privacy</InfoLink>
               <InfoLink type="Terms">Terms</InfoLink>
               <a href={composeMail} target="_blank" rel="noopener noreferrer">Contact</a>
-              <button onClick={onSignIn}>Sign in</button>
+              <button onClick={onSignIn}>{dashboard?"Dashboard":"Sign in"}</button>
             </nav>
           )}
           {home ? motionControl : <small>THE GAME STARTS WITH YOU.</small>}

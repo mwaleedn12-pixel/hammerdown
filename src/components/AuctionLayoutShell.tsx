@@ -5,7 +5,7 @@ import {StepBack,useInternalHistory} from "@/components/StepBack";
 import Link from "next/link";
 import React from "react";
 import { usePathname } from "next/navigation";
-import { useAuction } from "@/context/AuctionContext";
+import { AuctionProvider, useAuction } from "@/context/AuctionContext";
 import { stadiumSurface } from "@/lib/stadiumSurface";
 import { Navbar } from "./Navbar";
 import {getSupabase} from "@/lib/supabase";
@@ -41,14 +41,24 @@ function useServiceStatus(){
 }
 
 export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { role, activeFranchise, themeMode, authIssue, logoutToSpectator } = useAuction();
   const pathname = usePathname();
-  useInternalHistory();
-  const isDark = themeMode === "broadcast_dark";
+  useInternalHistory(pathname);
   const service=useServiceStatus();
+  // Standalone games have their own data. Keep the service gate, but don't
+  // load a previous auction, its private messages or its live clock here.
+  if(["/practice","/arena","/league","/career"].includes(pathname)){
+    return <ServiceGate pathname={pathname} service={service}>{children}</ServiceGate>;
+  }
+  return <AuctionProvider><RoomShell pathname={pathname} service={service}>{children}</RoomShell></AuctionProvider>;
+};
+
+type ShellProps={pathname:string;service?:Service;children:React.ReactNode};
+function RoomShell({children,pathname,service}:ShellProps){
+  const { role, activeFranchise, themeMode, authIssue, logoutToSpectator } = useAuction();
+  const isDark = themeMode === "broadcast_dark";
 
   // Landing page gets fullscreen treatment — no navbar/footer
-  const isLandingPage = pathname === "/career" || pathname === "/practice" || pathname === "/league" || pathname === "/arena" || pathname === "/" || pathname === "/admin" || pathname === "/auction" || pathname === "/join" || pathname === "/account" || pathname === "/reset-password";
+  const isLandingPage = pathname === "/" || pathname === "/admin" || pathname === "/auction" || pathname === "/join" || pathname === "/account" || pathname === "/reset-password";
 
   if(authIssue && pathname!=="/reset-password")return <main className="min-h-screen bg-slate-950 text-white grid place-items-center">
     <div role="alert" className="p-8 rounded-2xl bg-slate-900">{authIssue}
@@ -56,20 +66,7 @@ export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ ch
     <button onClick={logoutToSpectator}>Sign out</button></div></div></main>;
 
   if (isLandingPage) {
-    const blocked=service && !service.operator && (service.suspended || service.maintenance);
-    if(blocked && (pathname==="/career" || pathname==="/admin" || pathname==="/auction" || pathname==="/join"))
-      return <main className="min-h-screen bg-slate-950 text-white grid place-items-center">
-        <section className="max-w-lg p-8 rounded-2xl bg-slate-900" role="alert">
-          <h1 className="text-2xl font-bold">{service.suspended?"Auction access suspended":"Maintenance in progress"}</h1>
-          <p className="my-4">{service.suspended?"Contact support.hammerdown@gmail.com to review your account.":service.announcement||"Please check back soon."}</p>
-          <div className="flex gap-6"><StepBack/><Link href="/">Home</Link><button onClick={()=>location.reload()}>Retry</button>
-            <button onClick={logoutToSpectator}>Sign out</button></div>
-        </section>
-      </main>;
-    return <>{service && (service.announcement || service.maintenance) &&
-      <div className="relative z-10 bg-sky-100 text-sky-950 text-center font-semibold p-2 break-words" role="status">
-        {service.maintenance && "Maintenance mode · "}{service.announcement||"Auction access is paused."}
-      </div>}{children}</>;
+    return <ServiceGate pathname={pathname} service={service} signOut={logoutToSpectator}>{children}</ServiceGate>;
   }
 
   return (
@@ -101,3 +98,24 @@ export const AuctionLayoutShell: React.FC<{ children: React.ReactNode }> = ({ ch
     </div>
   );
 };
+
+async function signOutGame(){
+  sessionStorage.removeItem("hd.room");
+  await getSupabase()?.auth.signOut();
+}
+function ServiceGate({children,pathname,service,signOut=signOutGame}:ShellProps&{signOut?:()=>void}){
+    const blocked=service && !service.operator && (service.suspended || service.maintenance);
+    if(blocked && (pathname==="/career" || pathname==="/admin" || pathname==="/auction" || pathname==="/join"))
+      return <main className="min-h-screen bg-slate-950 text-white grid place-items-center">
+        <section className="max-w-lg p-8 rounded-2xl bg-slate-900" role="alert">
+          <h1 className="text-2xl font-bold">{service.suspended?"Auction access suspended":"Maintenance in progress"}</h1>
+          <p className="my-4">{service.suspended?"Contact support.hammerdown@gmail.com to review your account.":service.announcement||"Please check back soon."}</p>
+          <div className="flex gap-6"><StepBack/><Link href="/">Home</Link><button onClick={()=>location.reload()}>Retry</button>
+            <button onClick={signOut}>Sign out</button></div>
+        </section>
+      </main>;
+    return <>{service && (service.announcement || service.maintenance) &&
+      <div className="relative z-10 bg-sky-100 text-sky-950 text-center font-semibold p-2 break-words" role="status">
+        {service.maintenance && "Maintenance mode · "}{service.announcement||"Auction access is paused."}
+      </div>}{children}</>;
+}

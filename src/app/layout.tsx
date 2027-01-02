@@ -7,7 +7,6 @@ import "./matchday.css";
 import "./polish.css";
 import "./controls.css";
 import "./surfaces.css";
-import { AuctionProvider } from "@/context/AuctionContext";
 import { AuctionLayoutShell } from "@/components/AuctionLayoutShell";
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, userScalable: true };
@@ -28,9 +27,7 @@ export default function RootLayout({
         <link rel="preload" href="/hammerdown/dm-sans-semibold.ttf" as="font" type="font/ttf" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen">
-        <AuctionProvider>
-          <AuctionLayoutShell>{children}</AuctionLayoutShell>
-        </AuctionProvider>
+        <AuctionLayoutShell>{children}</AuctionLayoutShell>
       </body>
     </html>
   );

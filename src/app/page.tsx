@@ -34,16 +34,23 @@ export default function LandingPage() {
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // If already authenticated, redirect appropriately
+  // A public home entry is a real destination, including when Back restores it.
+  // Only an explicit account/creation entry should redirect after authentication.
+  const dashboard=adminUser?"/admin":role==="team_owner"?"/auction#dashboard":null;
+  const [redirecting,redirect]=useState(false);
   useEffect(() => {
-    if (!authReady || location.hash==="#home") return;
+    const intent = new URLSearchParams(window.location.search).get("mode");
+    if (!authReady || !dashboard || (home && (!intent || location.hash==="#home"))) {
+      redirect(false);
+      return;
+    }
+    redirect(true);
     if (adminUser) {
-      const intent = new URLSearchParams(window.location.search).get("mode");
       router.replace(intent==="draft"?"/admin#create-draft":intent==="auction"?"/admin#create-auction":intent==="tournament"?"/admin#tournaments":"/admin");
     } else if (role === "team_owner") {
       router.replace("/auction#dashboard");
     }
-  }, [authReady, adminUser, role, router]);
+  }, [authReady, adminUser, role, router, home, dashboard]);
 
   const openScreen = (screen: HammerdownAuthMode) => {
     showHome(false);
@@ -78,6 +85,7 @@ export default function LandingPage() {
   }, []);
 
   const navigateTo = (screen: HammerdownAuthMode) => {
+    if(authReady && dashboard){router.push(dashboard);return}
     const url = "#" + screen;
     if(location.hash!==url)window.history.pushState({hdInternal:true}, "", url);
     openScreen(screen);
@@ -118,7 +126,7 @@ export default function LandingPage() {
     }
   };
 
-  if (adminUser || role === "team_owner")
+  if (redirecting || (dashboard && !home))
     return (
       <main className="hd hd-auth grid place-items-center">
         Restoring your session…
@@ -133,7 +141,7 @@ export default function LandingPage() {
   if (home)
     return (
       <HammerdownFrame
-        home
+        home dashboard={!!dashboard}
         onSignIn={() => navigateTo("login")}
         onSignUp={() => navigateTo("signup")}
       >

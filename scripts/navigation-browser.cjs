@@ -8,7 +8,12 @@ fs.mkdirSync("build",{recursive:true});
   try{
     for(const width of [990,320,390,768,1366]){
       const page=await browser.newPage({viewport:{width,height:900},isMobile:width<=768,hasTouch:width<=768,reducedMotion:width===320?"reduce":"no-preference"});
-      const errors=[];
+      const errors=[],documents=[],roomReads=[];
+      page.on("request",r=>{
+        const path=new URL(r.url()).pathname;
+        if(r.isNavigationRequest())documents.push(path);
+        if(/\/(psl_auction_rooms|hd_rooms|hd_seats|psl_user_roles)$/.test(path))roomReads.push(path);
+      });
       page.on("pageerror",e=>errors.push(e.message));
       await page.route("**/*",r=>r.request().url().startsWith(root+"/")?r.continue():r.abort());
       await page.routeWebSocket("**/*",ws=>ws.close());
@@ -58,8 +63,10 @@ fs.mkdirSync("build",{recursive:true});
               assert.equal(await field.inputValue(),"");
               await page.locator(".draft-option").first().waitFor();
             }
-            await back();
+            if(mode==="draft")await page.goBack();
+            else await back();
             await page.locator(".training-resume").click();
+            assert.equal(new URL(page.url()).pathname,"/practice");
             await page.getByText("Leave practice").first().waitFor();
             await back();
             await page.locator(".training").waitFor();
@@ -78,13 +85,15 @@ fs.mkdirSync("build",{recursive:true});
           await page.locator("select").first().selectOption({index:1});
           await click("Start new game");
           await page.locator(".arena-tile").first().waitFor();
-          await back();
+          await page.goBack();
           await page.getByRole("button",{name:/Resume /}).first().waitFor();
           await back();
           await page.locator(".arena-cards").waitFor();
           await back();
           await page.locator(".training").waitFor();
+          assert.deepEqual(documents,["/practice"],"Game modes should not reload or bounce through home");
         }
+        assert.deepEqual(roomReads,[],"Standalone games must not load the user's last auction");
         await page.getByRole("link",{name:"Practice history"}).click();
         await page.getByRole("heading",{name:"Practice history"}).waitFor();
         if(width<=600)await page.getByRole("combobox",{name:"Career menu"}).selectOption("progress");

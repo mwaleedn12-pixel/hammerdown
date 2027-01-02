@@ -5,7 +5,7 @@ import {useSecondsLeft} from "@/components/useSecondsLeft";
 import {GameNav} from "@/components/GameNav";
 import {useMotionPreference,usePreference} from "@/components/HammerdownFrame";
 import dynamic from "next/dynamic";
-import {useAuction,type AuctionSetup} from "@/context/AuctionContext";
+import {DEFAULT_SETTINGS,type AuctionSetup} from "@/context/AuctionContext";
 import {newDraft,teams,colors,code,teamName,leagueMoney,limits} from "../admin/model";
 import {Crest,Photo} from "../admin/ui";
 
@@ -19,7 +19,8 @@ import "../auction/room.css";
 import "../admin/desk-refresh.css";
 import "../auction/future.css";
 
-const DraftView=dynamic(()=>import("../auction/DraftRoom").then(m=>m.DraftView),{loading:()=> <p role="status">Opening draft board…</p>});
+const loadDraft=()=>import("../auction/DraftRoom").then(m=>m.DraftView);
+const DraftView=dynamic(loadDraft,{loading:()=> <p role="status">Opening draft board…</p>});
 const loadCup=()=>import("../auction/Tournament").then(m=>m.TournamentView);
 const LocalCup=dynamic(loadCup,{loading:()=> <p>Opening match centre…</p>});
 function shuffle<T>(list:T[]){
@@ -107,7 +108,7 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
 
   const [bright]=usePreference("hammerdown.bright",false);
   const {moving}=useMotionPreference();
-  const {settings}=useAuction();
+  const settings=initial?.room.settings??DEFAULT_SETTINGS;
   const [mine,choose]=useState(initial?.mine??teams[0].id);
   const [level,difficulty]=useState<"Easy"|"Medium"|"Hard">("Medium");
   const [game,play]=useState<Game|undefined>(()=>initial?nextPractice({...initial.room,settings:{...initial.room.settings,draft:initial.room.settings.draft&&{...initial.room.settings.draft}},franchises:initial.room.franchises.map(f=>({...f}))},initial.mine):undefined);
@@ -120,18 +121,36 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
   const [fromSquad,markSquad]=useState(false);
   const chosen=teams.find(team=>team.id===mine)??teams[0];
   const previewRun=useRef(0);
-  function back(){
+  // Keep the game itself in memory. History only stores a marker, never a squad.
+  const practiceStep=useRef(false);
+  function enterGame(){
+    if(initial||practiceStep.current)return;
+    if(history.state?.hdPractice){practiceStep.current=true;return}
+    history.pushState({hdInternal:true,hdPractice:true},"",location.pathname+location.search);
+    practiceStep.current=true;
+  }
+  const leaving=useRef(false);
+  function closeGame(){
     previewRun.current++;
     progress(0);
-    if(cup&&fromSquad){openCup(false);return}
     if(leave){leave();return}
-    if(game)park({game,cup,at:Date.now(),level,items});
+    if(game&&!leaving.current)park({game,cup,at:Date.now(),level,items});
+    leaving.current=false;
     play(undefined);openCup(false);list([]);markSquad(false);
     if(location.hash)history.replaceState(history.state,"",location.pathname+location.search);
     window.scrollTo(0,0);
   }
+  function back(){
+    if(cup&&fromSquad){openCup(false);return}
+    if(practiceStep.current && history.state?.hdPractice){
+      history.back();
+      return;
+    }
+    closeGame();
+  }
   function resume(){
     if(!paused)return;
+    enterGame();
     const game=paused.game,elapsed=Date.now()-paused.at;
     const {draft,tournament}=game.settings;
     const live=tournament?.live;
@@ -142,16 +161,37 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
     play({...game,settings,deadline:game.deadline+elapsed});park(undefined);
   }
   function launch(kind:string){
+    enterGame();
     park(undefined);
     if(kind==="draft"||kind==="auction")play(start(settings,mine,level,kind==="draft"));
     else void preview(kind==="quick");
     window.scrollTo(0,0);
   }
+  const controls=useRef({closeGame,resume});
+  controls.current={closeGame,resume};
+  useEffect(()=>{
+    if(initial)return;
+    function sync(event:PopStateEvent){
+      if(location.pathname!=="/practice")return;
+      const inside=!!event.state?.hdPractice;
+      if(inside===practiceStep.current)return;
+      practiceStep.current=inside;
+      if(inside)controls.current.resume();
+      else controls.current.closeGame();
+    }
+    window.addEventListener("popstate",sync);
+    return ()=>{
+      window.removeEventListener("popstate",sync);
+    };
+  },[initial]);
   const opened=useRef(false);
   useEffect(()=>{
     if(!initial&&!opened.current&&["#tournament","#quick"].includes(location.hash)){
       opened.current=true;
-      void preview(location.hash==="#quick");
+      const quick=location.hash==="#quick";
+      history.replaceState(history.state,"",location.pathname+location.search);
+      enterGame();
+      void preview(quick);
     }
   },[]);
   async function preview(quick=false){
@@ -215,7 +255,7 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
 
       {!cup&&!completed&&<button className="ad-btn" onClick={()=>speed(!fast)}>AI pace · {fast?"Fast":"Normal"}</button>}
       {completed&&!cup&&<button className="ad-btn ad-go" onClick={()=>{markSquad(true);openCup(true)}}>Open tournament</button>}
-      <button className="ad-btn" onClick={()=>{if(leave)return leave();play(undefined);list([]);openCup(false)}}>Leave practice</button>
+      <button className="ad-btn" onClick={()=>{if(leave)return leave();leaving.current=true;if(practiceStep.current)history.back();else closeGame()}}>Leave practice</button>
       </>}
     </GameNav>
     {building>0?<section className="future"><div className="future-box"><h2 role="status">Drafting practice squads…</h2><progress aria-label="Players drafted" max="144" value={building}/></div></section>
@@ -248,7 +288,9 @@ export function Practice({initial,leave}:{initial?:{room:AuctionSetup;mine:strin
           ["quick",Zap,"Quick match","Play a single T20."],
           ["cup",Trophy,"Tournament preview","Auto-draft eight teams."]
         ] as const).map(([kind,Icon,title,description])=>
-          <button key={kind} aria-label={title} className="training-format" onClick={()=>launch(kind)}>
+          <button key={kind} aria-label={title} className="training-format"
+            onPointerEnter={()=>{if(kind==="draft")void loadDraft().catch(()=>{})}}
+            onClick={()=>launch(kind)}>
             <span><Icon/><ArrowUpRight/></span><strong>{title}</strong><p>{description}</p>
           </button>)}</div>
         <p>Practice stays in this tab. Refreshing clears the session.</p>

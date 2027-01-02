@@ -125,9 +125,9 @@ function Workspace({user}:{user:AdminUser}){
     if(error){notice(error.message);return}
     setHosted(data.filter(row=>row.deleted!=="true").map(hostedCard));
   }
-  const [screen,setScreen]=useState("");
+  const [screen,setScreen]=useState(()=>typeof location==="undefined"?"":location.hash.slice(1));
   const [popup,setPopup]=useState<Popup|null>(null);
-  const [tab,setTab]=useState<Tab>("Teams");
+  const [tab,setTab]=useState<Tab>(()=>typeof window==="undefined"?"Teams":tabs.find(t=>t===sessionStorage.getItem(user.id+":"+location.hash))||"Teams");
   const [feedback,notice]=useState("");
   const [next,setNext]=useState<"room"|"owner"|"viewer">("room");
   const [invites,setInvites]=useState<Record<string,string>>({});
